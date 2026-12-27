@@ -8,7 +8,7 @@ import { getEntitlements, getPlans } from "@/lib/api-billing";
 import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { featureLabelFor } from "@/lib/feature-labels";
-import CrownIcon from "@/components/billing/CrownIcon";
+import PlanUnlockCat from "@/components/billing/PlanUnlockCat";
 import {
   SURFACE_FEATURES,
   cheapestPlanFor,
@@ -151,14 +151,12 @@ export default function PlanGate({
           aria-labelledby="plan-gate-title"
           // Not aria-modal: the sidebar stays live on purpose.
           onClick={(event) => event.stopPropagation()}
-          className="w-full max-w-sm rounded-[8px] bg-white p-6 text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_24px_48px_-16px_rgba(20,16,31,0.45)] dark:bg-ink dark:text-fog dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_24px_48px_-16px_rgba(0,0,0,0.8)]"
+          className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-[8px] bg-white p-6 text-center text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_24px_48px_-16px_rgba(20,16,31,0.45)] dark:bg-ink dark:text-fog dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_24px_48px_-16px_rgba(0,0,0,0.8)]"
         >
-          <div className="flex h-11 w-11 items-center justify-center rounded-[8px] bg-[#FFF4D6] text-[#8A5A00] dark:bg-[#3A2C12] dark:text-[#F2C14E]">
-            <CrownIcon className="h-5 w-5" />
-          </div>
+          <PlanUnlockCat size="lg" />
           <h2
             id="plan-gate-title"
-            className="mt-4 text-[18px] font-bold tracking-tight"
+            className="mt-2 text-[18px] font-bold tracking-tight"
           >
             {title}
           </h2>
@@ -193,7 +191,7 @@ export default function PlanGate({
 function LockedPreview() {
   return (
     <div aria-hidden className="h-full overflow-hidden p-4 sm:p-6">
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <div className="h-7 w-44 rounded-full bg-[var(--ui-line)]" />
         <div className="mt-2.5 h-3 w-72 max-w-full rounded-full bg-[var(--ui-line)]" />
         <div className="mt-6 grid gap-3 sm:grid-cols-3">

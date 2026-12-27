@@ -32,10 +32,10 @@ const MAX_IMAGES = 10;
 const MESSAGE_MAX = 5000;
 
 const FIELD =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
 const TOOL =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-50";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-50";
 
 type Entry = {
   key: string;
@@ -257,7 +257,7 @@ export default function FacebookPostComposer({
           <PlatformMark platform="facebook" size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-bold leading-tight text-[var(--ui-ink)]">
+          <p className="truncate text-[14px] font-bold leading-tight text-[var(--ui-text)]">
             {pageName || t.channelHub.facebook.pageBadge}
           </p>
           <p className="text-[11.5px] text-[var(--ui-ink-2)]">{c.pageHint}</p>
@@ -267,7 +267,7 @@ export default function FacebookPostComposer({
             type="button"
             onClick={() => setOpen(false)}
             aria-label={c.cancel}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-line)] text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ui-line)] text-[var(--ui-ink-2)] transition hover:bg-[var(--ui-sunken)] hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           >
             ✕
           </button>
@@ -384,7 +384,7 @@ export default function FacebookPostComposer({
                       ) : null}
                     </span>
                     {e.busy && (
-                      <span className="absolute inset-0 flex items-center justify-center rounded-[8px] bg-[var(--ui-surface)]/80 text-[11px] font-bold text-[var(--ui-ink)]">
+                      <span className="absolute inset-0 flex items-center justify-center rounded-[8px] bg-[var(--ui-surface)]/80 text-[11px] font-bold text-[var(--ui-text)]">
                         {c.uploading}
                       </span>
                     )}
@@ -458,7 +458,7 @@ export default function FacebookPostComposer({
             </p>
           )}
           {done && (
-            <p role="status" className="mt-3 text-[12px] font-semibold text-[var(--ui-ink)]">
+            <p role="status" className="mt-3 text-[12px] font-semibold text-[var(--ui-text)]">
               {done}
             </p>
           )}

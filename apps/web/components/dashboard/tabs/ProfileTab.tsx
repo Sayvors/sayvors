@@ -50,7 +50,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
           </div>
           <div className="min-w-0">
             <h3 className="text-[18px] font-bold text-ink">{channelName}</h3>
-            <p className="mt-0.5 text-[12px] text-ink/50">
+            <p className="mt-0.5 text-[12px] text-ink/65">
               {rows.length > 0
                 ? `${rows.length} connected branch${rows.length === 1 ? "" : "es"}`
                 : t.channelHub.chanSettings.notConnected}
@@ -59,7 +59,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
         </div>
 
         {channelsQuery.isPending ? (
-          <p className="mt-5 text-[12px] text-ink/40">{t.common.loading}</p>
+          <p className="mt-5 text-[12px] text-ink/65">{t.common.loading}</p>
         ) : channelsQuery.isError ? (
           <p role="alert" className="mt-5 text-[12px] font-medium text-red-600">
             {channelsQuery.error instanceof Error
@@ -67,7 +67,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
               : "Could not load this channel."}
           </p>
         ) : rows.length === 0 ? (
-          <p className="mt-5 rounded-[8px] bg-ink/[0.02] px-4 py-3 text-[12px] text-ink/50">
+          <p className="mt-5 rounded-[8px] bg-ink/[0.02] px-4 py-3 text-[12px] text-ink/65">
             Nothing is connected for {channelName} yet.{" "}
             <Link href="/dashboard/channels" className="font-semibold text-deep-violet hover:underline">
               Connect it
@@ -81,7 +81,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
                   <p className="truncate text-[13px] font-semibold text-ink">
                     {row.display_name || row.platform}
                   </p>
-                  <p className="truncate font-mono text-[10px] text-ink/35">{row.id}</p>
+                  <p className="truncate font-sans text-[10px] text-ink/65">{row.id}</p>
                 </div>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
@@ -100,7 +100,7 @@ export default function ProfileTab({ channelSlug, channelName }: ProfileTabProps
 
       <div className="rounded-[8px] border-2 border-white bg-white/80 p-5 sm:p-6">
         <h3 className="text-[14px] font-bold text-ink">{tb.editProfile}</h3>
-        <p className="mt-1 text-[12px] text-ink/50">
+        <p className="mt-1 text-[12px] text-ink/65">
           Business details, hours and categories are edited on the Locations page; channel
           behaviour (auto-reply, response style) lives in the channel settings.
         </p>

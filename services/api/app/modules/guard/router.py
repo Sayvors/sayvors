@@ -12,14 +12,21 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_current_user, get_db
 from ...core.upstream_errors import upstream_http_error
 from ..auth.rate_limit import rate_limit
+from ..billing.entitlements import (
+    entitlement_403,
+    get_entitlements,
+    require_feature,
+)
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import brand_protection, evidence_packet, report_guide, service
+from . import brand_protection, evidence_packet, media_protection, report_guide, service
+from .models import GuardAlert
 from .schemas import (
     GuardAcknowledgeIn,
     GuardAlertCaseIn,
@@ -52,14 +59,82 @@ from .schemas import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/guard", tags=["guard"])
+router = APIRouter(
+    prefix="/api/v1/guard",
+    tags=["guard"],
+    dependencies=[Depends(require_feature("guard"))],
+)
 
 CHECK_RATE_LIMIT = 30
 CHECK_RATE_WINDOW_SECONDS = 3600
+MEDIA_DELETE_RATE_LIMIT = 20
+MEDIA_DELETE_RATE_WINDOW_SECONDS = 3600
+
+BRAND_ONLY_ALERT_TYPES = tuple(
+    alert_type
+    for alert_type in brand_protection.ALERT_TYPES
+    if alert_type != brand_protection.ALERT_TYPE_MEDIA
+)
 
 
 def _change_out(row) -> GuardChangeOut:
     return GuardChangeOut(**service.serialize_change(row))
+
+
+async def _require_alert_access(
+    db: AsyncSession,
+    tenant_id: str,
+    alert_id: str,
+    *,
+    allow_media: bool = True,
+) -> None:
+    """Growth gets Guard media alerts; every other alert type is Enterprise."""
+    ent = await get_entitlements(tenant_id, db)
+    if ent.has_feature("brand_protection"):
+        return
+    alert_type = (
+        await db.execute(
+            select(GuardAlert.alert_type).where(
+                GuardAlert.id == str(alert_id),
+                GuardAlert.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if alert_type is None:
+        return
+    if allow_media and alert_type == brand_protection.ALERT_TYPE_MEDIA:
+        return
+    raise entitlement_403(
+        "Brand Protection is not included in your plan.",
+        "brand_protection",
+    )
+
+
+async def _require_bulk_alert_access(
+    db: AsyncSession, tenant_id: str, alert_ids: list[str]
+) -> None:
+    ent = await get_entitlements(tenant_id, db)
+    if ent.has_feature("brand_protection"):
+        return
+    ids = [str(value) for value in alert_ids if value]
+    if not ids:
+        return
+    other = (
+        await db.execute(
+            select(GuardAlert.id)
+            .where(
+                GuardAlert.tenant_id == tenant_id,
+                GuardAlert.id.in_(ids),
+                GuardAlert.alert_type.in_(BRAND_ONLY_ALERT_TYPES),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if other is not None:
+        raise entitlement_403(
+            "Brand Protection is not included in your plan.",
+            "brand_protection",
+        )
 
 
 @router.get("/locations", response_model=GuardLocationsOut)
@@ -371,7 +446,11 @@ async def request_guard_restore(
 # ── Brand protection: fake listing + unauthorized edit alerts ───────────────
 
 
-@router.get("/brand", response_model=GuardBrandOverviewOut)
+@router.get(
+    "/brand",
+    response_model=GuardBrandOverviewOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def get_guard_brand(
     ctx: TenantContext = Depends(require_perm("locations.view")),
     user: User = Depends(get_current_user),
@@ -383,7 +462,11 @@ async def get_guard_brand(
     )
 
 
-@router.put("/brand", response_model=GuardBrandOverviewOut)
+@router.put(
+    "/brand",
+    response_model=GuardBrandOverviewOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def update_guard_brand(
     body: GuardBrandUpdateIn,
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -401,7 +484,11 @@ async def update_guard_brand(
     )
 
 
-@router.get("/brand/scans/{scan_id}", response_model=GuardBrandScanDetailOut)
+@router.get(
+    "/brand/scans/{scan_id}",
+    response_model=GuardBrandScanDetailOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def get_guard_brand_scan(
     scan_id: str,
     ctx: TenantContext = Depends(require_perm("locations.view")),
@@ -414,7 +501,12 @@ async def get_guard_brand_scan(
     return GuardBrandScanDetailOut(**detail)
 
 
-@router.post("/brand/keywords", response_model=GuardBrandOverviewOut, status_code=201)
+@router.post(
+    "/brand/keywords",
+    response_model=GuardBrandOverviewOut,
+    status_code=201,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def add_guard_brand_keyword(
     body: GuardBrandKeywordIn,
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -432,7 +524,11 @@ async def add_guard_brand_keyword(
     )
 
 
-@router.delete("/brand/keywords/{keyword_id}", response_model=GuardBrandOverviewOut)
+@router.delete(
+    "/brand/keywords/{keyword_id}",
+    response_model=GuardBrandOverviewOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def delete_guard_brand_keyword(
     keyword_id: str,
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -452,7 +548,12 @@ async def delete_guard_brand_keyword(
     )
 
 
-@router.post("/brand/whitelist", response_model=GuardBrandOverviewOut, status_code=201)
+@router.post(
+    "/brand/whitelist",
+    response_model=GuardBrandOverviewOut,
+    status_code=201,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def add_guard_whitelist_location(
     body: GuardWhitelistLocationIn,
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -471,7 +572,9 @@ async def add_guard_whitelist_location(
 
 
 @router.post(
-    "/brand/whitelist/validate", response_model=GuardWhitelistValidationOut
+    "/brand/whitelist/validate",
+    response_model=GuardWhitelistValidationOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
 )
 async def validate_guard_whitelist_locations(
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -486,7 +589,11 @@ async def validate_guard_whitelist_locations(
     )
 
 
-@router.delete("/brand/whitelist/{whitelist_id}", response_model=GuardBrandOverviewOut)
+@router.delete(
+    "/brand/whitelist/{whitelist_id}",
+    response_model=GuardBrandOverviewOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def remove_guard_whitelist_location(
     whitelist_id: str,
     ctx: TenantContext = Depends(require_perm("locations.manage")),
@@ -506,7 +613,11 @@ async def remove_guard_whitelist_location(
     )
 
 
-@router.post("/brand/scan-now", response_model=GuardBrandScanNowOut)
+@router.post(
+    "/brand/scan-now",
+    response_model=GuardBrandScanNowOut,
+    dependencies=[Depends(require_feature("brand_protection"))],
+)
 async def scan_guard_brand_now(
     ctx: TenantContext = Depends(require_perm("locations.manage")),
     user: User = Depends(get_current_user),
@@ -554,6 +665,7 @@ async def scan_guard_brand_now(
 async def list_guard_alerts(
     alert_type: str | None = Query(None, max_length=32),
     status: str | None = Query(None, max_length=16),
+    channel_id: str | None = Query(None, max_length=64),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0, le=100000),
     ctx: TenantContext = Depends(require_perm("locations.view")),
@@ -564,11 +676,22 @@ async def list_guard_alerts(
         raise HTTPException(status_code=400, detail="Unknown alert type")
     if status and status.upper() not in brand_protection.ALERT_STATUSES:
         raise HTTPException(status_code=400, detail="Unknown alert status")
+    tenant_id = tenant_id_of(user)
+    ent = await get_entitlements(tenant_id, db)
+    if not ent.has_feature("brand_protection"):
+        wanted = alert_type.upper() if alert_type else None
+        if wanted and wanted != brand_protection.ALERT_TYPE_MEDIA:
+            raise entitlement_403(
+                "Brand Protection is not included in your plan.",
+                "brand_protection",
+            )
+        alert_type = brand_protection.ALERT_TYPE_MEDIA
     rows, total = await brand_protection.list_alerts(
         db,
-        tenant_id_of(user),
+        tenant_id,
         alert_type=alert_type,
         status=status,
+        channel_id=channel_id,
         limit=limit,
         offset=offset,
     )
@@ -587,6 +710,7 @@ async def get_guard_alert_report_guide(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_alert_access(db, tenant_id_of(user), alert_id, allow_media=True)
     try:
         guide = await report_guide.build_report_guide(
             db, tenant_id_of(user), alert_id, user=user
@@ -609,6 +733,7 @@ async def get_guard_alert_evidence_packet(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_alert_access(db, tenant_id_of(user), alert_id, allow_media=False)
     try:
         packet = await evidence_packet.build_evidence_packet(
             db, tenant_id_of(user), alert_id, locale=locale
@@ -627,6 +752,7 @@ async def bulk_update_guard_alert_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_bulk_alert_access(db, tenant_id_of(user), body.alert_ids)
     try:
         updated, skipped = await brand_protection.bulk_update_alert_status(
             db,
@@ -648,6 +774,7 @@ async def bulk_whitelist_guard_alert_locations(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_bulk_alert_access(db, tenant_id_of(user), body.alert_ids)
     updated, skipped = await brand_protection.bulk_whitelist_alerts(
         db,
         tenant_id_of(user),
@@ -665,6 +792,7 @@ async def update_guard_alert_status(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_alert_access(db, tenant_id_of(user), alert_id, allow_media=True)
     try:
         row = await brand_protection.update_alert_status(
             db,
@@ -681,6 +809,39 @@ async def update_guard_alert_status(
     return GuardAlertOut(**brand_protection.serialize_alert(row))
 
 
+@router.post("/alerts/{alert_id}/media/delete", response_model=GuardAlertOut)
+async def delete_guard_alert_media(
+    alert_id: str,
+    ctx: TenantContext = Depends(require_perm("locations.manage")),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Explicit owner action: delete a flagged gallery photo from Google."""
+    tenant_id = tenant_id_of(user)
+    await _require_alert_access(db, tenant_id, alert_id, allow_media=True)
+    if not await rate_limit(
+        f"guard:media-delete:{tenant_id}",
+        MEDIA_DELETE_RATE_LIMIT,
+        MEDIA_DELETE_RATE_WINDOW_SECONDS,
+        fail_closed=True,
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many media deletion attempts. Try again later.",
+        )
+    try:
+        row = await media_protection.delete_gallery_media_for_alert(
+            db, tenant_id, alert_id, actor_id=user.id
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except media_protection.MediaDeleteError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from None
+    if row is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return GuardAlertOut(**brand_protection.serialize_alert(row))
+
+
 @router.post("/alerts/{alert_id}/case", response_model=GuardAlertOut)
 async def update_guard_alert_case(
     alert_id: str,
@@ -689,6 +850,7 @@ async def update_guard_alert_case(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_alert_access(db, tenant_id_of(user), alert_id, allow_media=True)
     try:
         row = await brand_protection.update_alert_case(
             db,
@@ -714,6 +876,7 @@ async def whitelist_guard_alert_location(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_alert_access(db, tenant_id_of(user), alert_id, allow_media=False)
     try:
         row = await brand_protection.whitelist_alert_location(
             db, tenant_id_of(user), alert_id, actor_id=user.id

@@ -142,7 +142,7 @@ export default function ConnectImportLauncher() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed right-4 top-1/2 z-[60] -translate-y-1/2 rounded-full border border-ink/10 bg-white px-3 py-2 text-[11px] font-bold text-ink/55 shadow-[0_8px_24px_rgba(20,16,31,0.12)]"
+        className="fixed right-4 top-1/2 z-[60] -translate-y-1/2 rounded-full border border-ink/10 bg-white px-3 py-2 text-[11px] font-bold text-ink/65 shadow-[0_8px_24px_rgba(20,16,31,0.12)]"
         aria-label="Open Google import progress"
       >
         Importing…
@@ -197,7 +197,7 @@ export default function ConnectImportLauncher() {
           </svg>
           <span className="text-[10px] font-bold tabular-nums text-deep-violet">{pct}%</span>
         </span>
-        <span className="max-w-[68px] truncate text-[9px] font-bold text-ink/50">{label}</span>
+        <span className="max-w-[68px] truncate text-[9px] font-bold text-ink/65">{label}</span>
       </button>
       {open && (
         <ConnectImportModal

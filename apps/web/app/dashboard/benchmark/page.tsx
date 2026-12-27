@@ -212,7 +212,7 @@ export default function BenchmarkPage() {
         <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#FF4F6E]/6" />
         <span aria-hidden className="pointer-events-none absolute right-12 top-8 h-3 w-3 rounded-full bg-[#FF4F6E]/40" />
 
-        <div className="relative mx-auto max-w-3xl">
+        <div className="relative w-full">
           <h1 className="text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
             {b.title}
           </h1>
@@ -220,7 +220,7 @@ export default function BenchmarkPage() {
             {b.subtitle}
           </p>
 
-          <div className="mt-5 flex w-full max-w-3xl items-center gap-3">
+          <div className="mt-5 flex w-full items-center gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,16,31,0.06)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-[#3B2D5E]" aria-hidden>
               <circle cx="11" cy="11" r="7" />
@@ -306,7 +306,7 @@ export default function BenchmarkPage() {
               {searchRes?.nearby.length && searchRes?.other.length ? (
                 <div className="flex items-center gap-3 px-4 py-2">
                   <div className="h-px flex-1 bg-[var(--ui-line)]" />
-                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#7C7392]">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-[#5A5270]">
                     {b.otherLocations}{searchRes.location?.country ? ` · ${searchRes.location.country}` : ""}
                   </span>
                   <div className="h-px flex-1 bg-[var(--ui-line)]" />
@@ -351,7 +351,7 @@ export default function BenchmarkPage() {
 
       {/* 4 — Saved business cards */}
       <section aria-label={b.savedBusinesses.replace("{n}", String(saved.length))}>
-        <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-ink)]">
+        <h2 className="mb-1 text-[14px] font-bold text-[var(--ui-text)]">
           {b.savedBusinesses.replace("{n}", String(saved.length))}
         </h2>
 
@@ -378,7 +378,7 @@ export default function BenchmarkPage() {
               </span>
             ) : null}
             {failedCount > 0 ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDE8EC] px-2 py-0.5 font-semibold text-[#B3123A]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDEDEB] px-2 py-0.5 font-semibold text-[#B42318]">
                 {b.needsRetry.replace("{count}", String(failedCount))}
               </span>
             ) : null}
@@ -386,7 +386,7 @@ export default function BenchmarkPage() {
         ) : null}
         {actionError ? (
           <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-            <p className="text-[12px] font-semibold text-[#B32442]">{actionError}</p>
+            <p className="text-[12px] font-semibold text-[#B42318]">{actionError}</p>
             <button
               type="button"
               onClick={() => void retrySavedPlaces()}
@@ -400,7 +400,7 @@ export default function BenchmarkPage() {
           <p className="text-[12px] text-[var(--ui-ink-2)]">{b.loading}</p>
         ) : savedQuery.isError ? (
           <div className="rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
-            <p role="alert" className="text-[12px] font-semibold text-[#B32442]">{b.loadFailed}</p>
+            <p role="alert" className="text-[12px] font-semibold text-[#B42318]">{b.loadFailed}</p>
             <button
               type="button"
               onClick={() => void savedQuery.refetch()}
@@ -443,18 +443,18 @@ export default function BenchmarkPage() {
               const statusClass = fetching
                 ? "bg-[#EDE6F7] text-[#3D1D6E]"
                 : stage === "ready"
-                  ? "bg-[#E6F4EA] text-[#1B7A43]"
+                  ? "bg-[#E8F4EE] text-[#0B6B47]"
                   : stage === "failed"
-                    ? "bg-[#FDE8EC] text-[#B3123A]"
+                    ? "bg-[#FDEDEB] text-[#B42318]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#EDE6F7] text-[#3D1D6E]"
-                      : "bg-white text-[#7C7392]";
+                      : "bg-white text-[#5A5270]";
               const statusDot = fetching
                 ? "bg-[#3D1D6E]"
                 : stage === "ready"
-                  ? "bg-[#2E9E5B]"
+                  ? "bg-[#0F7A52]"
                   : stage === "failed"
-                    ? "bg-[#B3123A]"
+                    ? "bg-[#B42318]"
                     : stage === "details" || stage === "sentiment"
                       ? "bg-[#3D1D6E]"
                       : "bg-[#9C94AE]";
@@ -524,11 +524,11 @@ export default function BenchmarkPage() {
                       <p className="mt-0.5 truncate text-[11px] text-[#3B2D5E]" title={place.address}>{place.address}</p>
                     ) : null}
                     <div className="mt-3 flex items-center gap-1.5">
-                      <span className="font-mono text-[20px] font-bold leading-none text-[#14101F]">
+                      <span className="font-display text-[20px] font-bold leading-none text-[#14101F]">
                         {place.rating != null ? place.rating.toFixed(1) : "—"}
                       </span>
                       <span className="text-[14px] text-[#F5A623]">★</span>
-                      <span className="text-[11px] text-[#7C7392]">{reviewCount} {b.reviews}</span>
+                      <span className="text-[11px] text-[#5A5270]">{reviewCount} {b.reviews}</span>
                     </div>
                     <div className="mt-2" aria-live="polite">
                       <span
@@ -554,7 +554,7 @@ export default function BenchmarkPage() {
                               />
                             ))}
                           </div>
-                          <span className="shrink-0 text-[9px] font-semibold text-[#7C7392]">
+                          <span className="shrink-0 text-[9px] font-semibold text-[#5A5270]">
                             {b.stageProgress.replace("{current}", String(stageStep)).replace("{total}", "3")}
                           </span>
                         </div>
@@ -592,7 +592,7 @@ export default function BenchmarkPage() {
                             {b.compareAction}
                           </Link>
                         ) : (
-                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#7C7392]">{b.notReadyForBenchmarking}</button>
+                          <button type="button" disabled className="w-full rounded-[8px] px-2.5 py-2 text-left text-[11px] font-semibold text-[#5A5270]">{b.notReadyForBenchmarking}</button>
                         )}
                         <button
                           type="button"

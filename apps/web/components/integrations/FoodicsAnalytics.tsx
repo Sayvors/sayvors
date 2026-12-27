@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -111,7 +113,7 @@ function Bars({
           />
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[9.5px] tabular-nums text-ink/35 dark:text-fog/35">
+      <div className="mt-1 flex justify-between text-[9.5px] tabular-nums text-ink/65 dark:text-fog/65">
         <span>{labels[0]}</span>
         <span>{labels[labels.length - 1]}</span>
       </div>
@@ -122,13 +124,13 @@ function Bars({
 function Kpi({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.07] dark:bg-ink">
-      <p className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-ink/40 dark:text-fog/40">
+      <p className="text-[9.5px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
         {label}
       </p>
       <p className="mt-1 text-[19px] font-bold leading-none tabular-nums text-ink dark:text-fog">
         {value}
       </p>
-      {note && <p className="mt-1 text-[10.5px] text-ink/40 dark:text-fog/40">{note}</p>}
+      {note && <p className="mt-1 text-[10.5px] text-ink/65 dark:text-fog/65">{note}</p>}
     </div>
   );
 }
@@ -138,6 +140,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
   const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
   const [data, setData] = useState<AnalyticsOut | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -146,7 +149,12 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
         if (!cancelled) setData(out as AnalyticsOut);
       },
       (e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : copy.loadFail);
+        if (cancelled) return;
+        if (isEntitlementError(e)) {
+          setLockedFeature(e.feature ?? "integrations_api");
+        } else {
+          setError(e instanceof Error ? e.message : copy.loadFail);
+        }
       },
     );
     return () => {
@@ -154,6 +162,9 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
     };
   }, [days, copy.loadFail]);
 
+  if (lockedFeature) {
+    return <PlanRequiredCard feature={lockedFeature} />;
+  }
   if (error) {
     return (
       <div role="alert" className="rounded-[8px] bg-red-50 px-3 py-2.5 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
@@ -173,7 +184,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
   if (!data.connected) {
     return (
       <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-8 text-center">
-        <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{copy.notConnected}</p>
+        <p className="text-[13px] font-semibold text-[var(--ui-text)]">{copy.notConnected}</p>
         <Link
           href="/dashboard/channels/foodics"
           className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white"
@@ -191,7 +202,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{copy.title}</h2>
+        <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
         <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">{copy.sub}</p>
       </div>
 
@@ -220,7 +231,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
         <>
           <div className="grid gap-3 lg:grid-cols-2">
             <section className="rounded-[8px] border border-ink/[0.06] bg-white p-3.5 dark:border-fog/[0.07] dark:bg-ink">
-              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45 dark:text-fog/45">
+              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
                 {copy.revenueTrend}
               </p>
               <div className="mt-2">
@@ -232,7 +243,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
               </div>
             </section>
             <section className="rounded-[8px] border border-ink/[0.06] bg-white p-3.5 dark:border-fog/[0.07] dark:bg-ink">
-              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45 dark:text-fog/45">
+              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
                 {copy.peakHours}
               </p>
               <div className="mt-2">
@@ -247,7 +258,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
           </div>
 
           <section className="rounded-[8px] border border-ink/[0.06] bg-white p-3.5 dark:border-fog/[0.07] dark:bg-ink">
-            <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45 dark:text-fog/45">
+            <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
               {copy.topItems}
             </p>
             <ul className="mt-2 space-y-1.5">
@@ -255,11 +266,11 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
                 const max = Math.max(1, ...data.top_items.map((i) => i.quantity));
                 return (
                   <li key={item.name} className="flex items-center gap-2 text-[12px]">
-                    <span className="w-4 shrink-0 tabular-nums text-ink/35 dark:text-fog/35">{index + 1}</span>
+                    <span className="w-4 shrink-0 tabular-nums text-ink/65 dark:text-fog/65">{index + 1}</span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className="truncate font-semibold text-ink dark:text-fog">{item.name}</span>
-                        <span className="shrink-0 tabular-nums text-ink/45 dark:text-fog/45">
+                        <span className="shrink-0 tabular-nums text-ink/65 dark:text-fog/65">
                           {copy.qty.replace("{n}", String(item.quantity))} · {money(item.revenue)}
                         </span>
                       </span>
@@ -275,7 +286,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
         </>
       ) : (
         <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] px-4 py-6 text-center">
-          <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{copy.noOrders}</p>
+          <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">{copy.noOrders}</p>
           <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">{copy.emptyHint}</p>
         </div>
       )}

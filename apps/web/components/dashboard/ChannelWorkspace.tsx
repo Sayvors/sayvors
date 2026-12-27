@@ -76,8 +76,8 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   if (channelsQuery.isSuccess && !connected) {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-md">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+          <div className="w-full max-w-md">
             <div className="rounded-[8px] border-2 border-white bg-white/80 p-6">
               <div className="flex flex-col items-center text-center">
                 <div className="flex h-16 w-16 items-center justify-center rounded-[8px] bg-deep-violet text-[32px] text-white shadow-lg">
@@ -124,7 +124,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   if (channelsQuery.isPending) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-[13px] text-ink/40">{t.common.loading}</p>
+        <p className="text-[13px] text-ink/65">{t.common.loading}</p>
       </div>
     );
   }
@@ -133,7 +133,7 @@ export default function ChannelWorkspace({ slug }: ChannelWorkspaceProps) {
   // /dashboard/channels/inbox), pre-filtered to this platform. The other tabs
   // are unchanged.
   return (
-    <div className="flex h-full flex-col bg-[#f3f0ff]">
+    <div className="flex h-full flex-col bg-fog dark:bg-ink">
       <ChannelHeader
         channelName={channel.name}
         channelSlug={slug}

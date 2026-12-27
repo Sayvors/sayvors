@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -48,6 +50,7 @@ export default function FoodicsChannelCard() {
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   // undefined = still loading, null = no connection
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,9 +58,15 @@ export default function FoodicsChannelCard() {
       (rows) => {
         if (!cancelled) setConnection((rows as Connection[])[0] ?? null);
       },
-      () => {
-        // A failed read must not hide the row: show it as not connected.
-        if (!cancelled) setConnection(null);
+      (e: unknown) => {
+        if (cancelled) return;
+        if (isEntitlementError(e)) {
+          setLockedFeature(e.feature ?? "integrations_api");
+          setConnection(null);
+        } else {
+          // A failed read must not hide the row: show it as not connected.
+          setConnection(null);
+        }
       },
     );
     return () => {
@@ -79,9 +88,12 @@ export default function FoodicsChannelCard() {
     <section className="space-y-3">
       <div>
         <h2 className="text-[15px] font-semibold text-ink dark:text-fog">{copy.title}</h2>
-        <p className="text-[11px] text-ink/35 dark:text-fog/35">{copy.sub}</p>
+        <p className="text-[11px] text-ink/65 dark:text-fog/65">{copy.sub}</p>
       </div>
 
+      {lockedFeature ? (
+        <PlanRequiredCard feature={lockedFeature} compact />
+      ) : (
       <Link
         href="/dashboard/channels/foodics"
         className="flex items-center gap-3 rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 hover:bg-ink/[0.02] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] dark:border-fog/[0.06] dark:bg-ink dark:hover:bg-fog/[0.04]"
@@ -96,7 +108,7 @@ export default function FoodicsChannelCard() {
           <span className="block truncate text-[13.5px] font-semibold text-ink dark:text-fog">
             {copy.foodics}
           </span>
-          <span className="block truncate text-[11.5px] text-ink/45 dark:text-fog/45">
+          <span className="block truncate text-[11.5px] text-ink/65 dark:text-fog/65">
             {connection?.business_name || copy.body}
           </span>
         </span>
@@ -104,15 +116,16 @@ export default function FoodicsChannelCard() {
           className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
             live
               ? "bg-emerald-500/10 text-emerald-600"
-              : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+              : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
           }`}
         >
           {status}
         </span>
-        <span aria-hidden className="shrink-0 text-ink/30 dark:text-fog/30">
+        <span aria-hidden className="shrink-0 text-ink/65 dark:text-fog/65">
           →
         </span>
       </Link>
+      )}
     </section>
   );
 }

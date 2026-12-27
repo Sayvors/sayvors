@@ -352,7 +352,7 @@ function StepTrail({
         <span className="min-w-0 flex-1 truncate text-[11.5px] font-semibold text-ink/75 dark:text-fog/75">
           {headline}
         </span>
-        <span className="shrink-0 text-[10px] tabular-nums text-ink/35 dark:text-fog/35">
+        <span className="shrink-0 text-[10px] tabular-nums text-ink/65 dark:text-fog/65">
           {running
             ? seconds
               ? `${seconds}s`
@@ -362,7 +362,7 @@ function StepTrail({
         <svg
           aria-hidden
           viewBox="0 0 12 12"
-          className={`h-3 w-3 shrink-0 text-ink/30 transition-transform dark:text-fog/30 ${open ? "rotate-180" : ""}`}
+          className={`h-3 w-3 shrink-0 text-ink/65 transition-transform dark:text-fog/65 ${open ? "rotate-180" : ""}`}
           fill="none"
           stroke="currentColor"
           strokeWidth="1.6"
@@ -398,13 +398,13 @@ function StepTrail({
                   className={`min-w-0 flex-1 text-[11px] leading-[1.45] ${
                     isActive
                       ? "font-semibold text-ink dark:text-fog"
-                      : "text-ink/55 dark:text-fog/55"
+                      : "text-ink/65 dark:text-fog/65"
                   }`}
                 >
                   {s.label}
                 </span>
                 {s.detail && (
-                  <span className={`max-w-[45%] shrink-0 truncate ${dir === "rtl" ? "text-start" : "text-right"} text-[10px] text-ink/35 dark:text-fog/35`}>
+                  <span className={`max-w-[45%] shrink-0 truncate ${dir === "rtl" ? "text-start" : "text-right"} text-[10px] text-ink/65 dark:text-fog/65`}>
                     {s.detail}
                   </span>
                 )}
@@ -811,7 +811,7 @@ export default function SayvorsChat() {
             )}
 
             {error && (
-              <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[11px] font-medium text-coral">{error}</p>
+              <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">{error}</p>
             )}
           </div>
 
@@ -831,7 +831,7 @@ export default function SayvorsChat() {
               maxLength={2000}
               disabled={busy}
               aria-label="Message"
-              className="min-w-0 flex-1 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12.5px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/40 focus:ring-2 focus:ring-deep-violet/[0.1] disabled:opacity-50 dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+              className="min-w-0 flex-1 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[12.5px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40 focus:ring-2 focus:ring-deep-violet/[0.1] disabled:opacity-50 dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
             />
             <button
               onClick={() => void send()}
@@ -887,7 +887,7 @@ export default function SayvorsChat() {
               New chat
             </button>
             <div className="relative">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className={`absolute ${dir === "rtl" ? "end-2.5" : "start-2.5"} top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/25 dark:text-fog/25`} aria-hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className={`absolute ${dir === "rtl" ? "end-2.5" : "start-2.5"} top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink/65 dark:text-fog/65`} aria-hidden>
                 <circle cx="11" cy="11" r="8" />
                 <line x1="21" y1="21" x2="16.65" y2="16.65" strokeLinecap="round" />
               </svg>
@@ -897,14 +897,14 @@ export default function SayvorsChat() {
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search chats…"
                 aria-label="Search chats"
-                className="w-full rounded-[8px] border border-ink/[0.08] bg-ink/[0.02] py-1.5 ps-8 pe-3 text-[12px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.08] dark:border-fog/[0.1] dark:bg-fog/[0.04] dark:text-fog"
+                className="w-full rounded-[8px] border border-ink/[0.08] bg-ink/[0.02] py-1.5 ps-8 pe-3 text-[12px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.08] dark:border-fog/[0.1] dark:bg-fog/[0.04] dark:text-fog"
               />
             </div>
           </div>
 
           <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {filteredSessions.length === 0 && (
-              <p className="px-2 py-6 text-center text-[11px] text-ink/40 dark:text-fog/40">
+              <p className="px-2 py-6 text-center text-[11px] text-ink/65 dark:text-fog/65">
                 {search.trim() ? "No chats match your search." : "No chats yet."}
               </p>
             )}
@@ -924,7 +924,7 @@ export default function SayvorsChat() {
                   <p className={`truncate text-[12px] font-semibold ${s.id === activeId ? "text-deep-violet" : "text-ink dark:text-fog"}`}>
                     {s.title}
                   </p>
-                  <p className="truncate text-[10px] text-ink/40 dark:text-fog/40">
+                  <p className="truncate text-[10px] text-ink/65 dark:text-fog/65">
                     {s.messages.filter((m) => m.role === "user").length} message(s) ·{" "}
                     {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString([], { month: "short", day: "numeric" }) : "—"}
                   </p>
@@ -933,7 +933,7 @@ export default function SayvorsChat() {
                   onClick={() => deleteSession(s.id)}
                   aria-label={`Delete chat: ${s.title}`}
                   title="Delete chat"
-                  className="shrink-0 rounded-[8px] p-1.5 text-ink/25 outline-none transition hover:bg-coral/10 hover:text-coral focus-visible:ring-2 focus-visible:ring-coral/40 dark:text-fog/25"
+                  className="shrink-0 rounded-[8px] p-1.5 text-ink/65 outline-none transition hover:bg-red-500/10 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-red-500/40 dark:text-fog/65"
                 >
                   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
                     <path d="M4 6h12M8 6V4.5A.5.5 0 018.5 4h3a.5.5 0 01.5.5V6m2 0v9a1 1 0 01-1 1H7a1 1 0 01-1-1V6" strokeLinecap="round" strokeLinejoin="round" />

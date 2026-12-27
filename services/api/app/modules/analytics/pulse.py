@@ -313,6 +313,8 @@ async def get_pulse(
             "title": f"{awaiting_reply} review{'s' if awaiting_reply != 1 else ''} awaiting reply",
             "detail": f"oldest {oldest_wait_days}d" if oldest_wait_days is not None else None,
             "href": "/dashboard/reviews?status=unanswered",
+            "count": awaiting_reply,
+            "oldest_days": oldest_wait_days,
         })
     if waiting_over_1h > 0:
         attention.append({
@@ -321,6 +323,8 @@ async def get_pulse(
             "title": f"{waiting_over_1h} channel{'s' if waiting_over_1h != 1 else ''} with a customer waiting >1h",
             "detail": f"oldest {oldest_unanswered_seconds // 60} min" if oldest_unanswered_seconds is not None else None,
             "href": "/dashboard/channels/inbox",
+            "count": waiting_over_1h,
+            "oldest_minutes": (oldest_unanswered_seconds // 60) if oldest_unanswered_seconds is not None else None,
         })
     for loc in [l for l in locations if l["below_threshold"]][:3]:
         attention.append({
@@ -329,6 +333,9 @@ async def get_pulse(
             "title": f"{loc['name']} at {loc['avg_rating']:.1f}\u2605",
             "detail": f"{loc['unanswered']} unanswered" if loc["unanswered"] else None,
             "href": "/dashboard/analytics?tab=insights",
+            "name": loc["name"],
+            "rating": loc["avg_rating"],
+            "unanswered": loc["unanswered"],
         })
     # A single stale location is worth surfacing even when the tenant's other
     # locations are healthy; the detail names the oldest success so the card
@@ -356,6 +363,9 @@ async def get_pulse(
             "title": stale_title,
             "detail": f"oldest success {stale_days}d ago",
             "href": "/dashboard/channels",
+            "stale_count": len(stale_successes),
+            "total_locations": len(sync_successes),
+            "oldest_days": stale_days,
         })
     attention = attention[:5]
 

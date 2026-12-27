@@ -28,14 +28,14 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold text-ink/50">{label}</span>
+      <span className="mb-1 block text-[11px] font-semibold text-ink/65">{label}</span>
       {children}
     </label>
   );
 }
 
 const inputCls =
-  "w-full rounded-[8px] border-2 border-white bg-ink/[0.03] px-3.5 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/40";
+  "w-full rounded-[8px] border-2 border-white bg-ink/[0.03] px-3.5 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40";
 
 export default function DatabaseTab({
   databankId,
@@ -232,7 +232,7 @@ export default function DatabaseTab({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[13px] font-bold text-ink">Live databases</p>
-          <p className="text-[11px] text-ink/45">
+          <p className="text-[11px] text-ink/65">
             Connect PostgreSQL or MySQL, browse tables, run read-only queries, ingest results.
           </p>
         </div>
@@ -258,7 +258,7 @@ export default function DatabaseTab({
               <input value={connName} onChange={(e) => setConnName(e.target.value)} placeholder="e.g. Production Postgres" className={inputCls} />
             </Field>
             <div>
-              <span className="mb-1 block text-[11px] font-semibold text-ink/50">Type</span>
+              <span className="mb-1 block text-[11px] font-semibold text-ink/65">Type</span>
               <div className="flex gap-2">
                 {(["postgres", "mysql"] as const).map((t) => (
                   <button
@@ -266,7 +266,7 @@ export default function DatabaseTab({
                     type="button"
                     onClick={() => { setDbType(t); setTestResult(null); }}
                     className={`flex-1 rounded-[8px] px-3 py-2 text-[12px] font-bold transition ${
-                      dbType === t ? "bg-deep-violet text-white shadow-md" : "bg-ink/[0.04] text-ink/50 hover:bg-ink/[0.08]"
+                      dbType === t ? "bg-deep-violet text-white shadow-md" : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
                     }`}
                   >
                     {t === "postgres" ? "PostgreSQL" : "MySQL"}
@@ -294,13 +294,13 @@ export default function DatabaseTab({
           </div>
 
           {testResult && (
-            <div role="status" className={`rounded-[8px] px-3 py-2.5 text-[12px] font-medium ${testResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-coral/[0.07] text-coral"}`}>
+            <div role="status" className={`rounded-[8px] px-3 py-2.5 text-[12px] font-medium ${testResult.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-600"}`}>
               {testResult.ok ? `Connected — ${testResult.version}` : testResult.error}
             </div>
           )}
 
           <details className="rounded-[8px] border border-ink/[0.06] bg-ink/[0.02]">
-            <summary className="cursor-pointer select-none px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/50 hover:text-ink/70">
+            <summary className="cursor-pointer select-none px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/65 hover:text-ink/70">
               Why connect a live database?
             </summary>
             <div className="space-y-2 border-t border-ink/[0.05] px-3 py-3 text-[12px] text-ink/60">
@@ -308,10 +308,10 @@ export default function DatabaseTab({
               <p>Your knowledge already lives in a database — a product catalog, support tickets, customer records, inventory, or a knowledge base table.</p>
               <p className="mt-1"><span className="text-emerald-600">Use when</span> you want AI answers grounded in live data, not a static snapshot. Queries run against the real database at ask time.</p>
               <p className="mt-0.5"><span className="text-amber-600">Watch out</span> only read-only queries are safe here. Credentials are stored encrypted and never shown again.</p>
-              <p className="mt-1"><span className="text-ink/50">vs. files:</span> files are simpler but go stale; a live database stays current without re-uploading.</p>
+              <p className="mt-1"><span className="text-ink/65">vs. files:</span> files are simpler but go stale; a live database stays current without re-uploading.</p>
             </div>
           </details>
-          {formError && <p role="alert" className="text-[12px] font-medium text-coral">{formError}</p>}
+          {formError && <p role="alert" className="text-[12px] font-medium text-red-600">{formError}</p>}
 
           <div className="flex gap-2">
             <button
@@ -340,8 +340,8 @@ export default function DatabaseTab({
         </div>
       ) : sources.length === 0 && !showForm ? (
         <div className="rounded-[8px] bg-ink/[0.02] px-4 py-8 text-center">
-          <p className="text-[13px] font-semibold text-ink/40">No databases connected</p>
-          <p className="mt-1 text-[11px] text-ink/30">Connect PostgreSQL or MySQL to query live data.</p>
+          <p className="text-[13px] font-semibold text-ink/65">No databases connected</p>
+          <p className="mt-1 text-[11px] text-ink/65">Connect PostgreSQL or MySQL to query live data.</p>
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
@@ -358,13 +358,13 @@ export default function DatabaseTab({
                 </span>
                 <span>
                   <span className="block text-[12px] font-bold text-ink">{s.name}</span>
-                  <span className="block text-[10px] text-ink/40">{s.host}/{s.database}</span>
+                  <span className="block text-[10px] text-ink/65">{s.host}/{s.database}</span>
                 </span>
               </button>
               <button
                 onClick={() => handleDelete(s.id)}
                 aria-label={`Remove ${s.name}`}
-                className="rounded p-1 text-ink/25 opacity-0 transition hover:text-coral group-hover:opacity-100"
+                className="rounded p-1 text-ink/65 opacity-0 transition hover:text-red-600 group-hover:opacity-100"
               >
                 ✕
               </button>
@@ -388,7 +388,7 @@ export default function DatabaseTab({
                 <LogoLoader size={28} />
               </div>
             ) : tables.length === 0 ? (
-              <p className="py-4 text-center text-[11px] text-ink/35">No tables found or schema not loaded.</p>
+              <p className="py-4 text-center text-[11px] text-ink/65">No tables found or schema not loaded.</p>
             ) : (
               <ul className="max-h-64 space-y-1 overflow-y-auto">
                 {tables.map((t) => (
@@ -397,8 +397,8 @@ export default function DatabaseTab({
                       onClick={() => handlePreview(t.name)}
                       className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] transition hover:bg-deep-violet/[0.05]"
                     >
-                      <span className="truncate font-mono font-semibold text-ink/75">{t.name}</span>
-                      <span className="shrink-0 text-[10px] text-ink/35">{t.columns} cols</span>
+                      <span className="truncate font-sans font-semibold text-ink/75">{t.name}</span>
+                      <span className="shrink-0 text-[10px] text-ink/65">{t.columns} cols</span>
                     </button>
                   </li>
                 ))}
@@ -412,22 +412,22 @@ export default function DatabaseTab({
             {preview && !loadingPreview && (
               <div className="mt-3 overflow-x-auto rounded-lg border border-ink/[0.06]">
                 <ResultTable columns={preview.columns} rows={preview.rows} />
-                {preview.truncated && <p className="px-2 py-1 text-[10px] text-ink/35">Showing first rows only.</p>}
+                {preview.truncated && <p className="px-2 py-1 text-[10px] text-ink/65">Showing first rows only.</p>}
               </div>
             )}
           </div>
 
           <div className="rounded-[8px] border-2 border-white bg-white/60 p-4 lg:col-span-3">
-            <p className="mb-2 text-[12px] font-bold text-ink">Query lab <span className="font-medium text-ink/35">— read-only (SELECT / WITH)</span></p>
+            <p className="mb-2 text-[12px] font-bold text-ink">Query lab <span className="font-medium text-ink/65">— read-only (SELECT / WITH)</span></p>
             <textarea
               value={sql}
               onChange={(e) => setSql(e.target.value)}
               rows={5}
               spellCheck={false}
               placeholder="SELECT * FROM users LIMIT 50"
-              className="w-full resize-y rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] p-3 font-mono text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40"
+              className="w-full resize-y rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] p-3 font-sans text-[12px] leading-relaxed text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40"
             />
-            {queryError && <p role="alert" className="mt-2 break-words text-[12px] font-medium text-coral">{queryError}</p>}
+            {queryError && <p role="alert" className="mt-2 break-words text-[12px] font-medium text-red-600">{queryError}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 onClick={handleRun}
@@ -440,7 +440,7 @@ export default function DatabaseTab({
                 value={ingestName}
                 onChange={(e) => setIngestName(e.target.value)}
                 placeholder="Snapshot name (optional)"
-                className="min-w-0 flex-1 rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] px-3 py-2 text-[12px] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/40"
+                className="min-w-0 flex-1 rounded-[8px] border-2 border-ink/[0.08] bg-ink/[0.02] px-3 py-2 text-[12px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40"
               />
               <button
                 onClick={handleIngest}
@@ -453,7 +453,7 @@ export default function DatabaseTab({
             </div>
             {result && (
               <div className="mt-3">
-                <p className="mb-1 text-[11px] text-ink/45">
+                <p className="mb-1 text-[11px] text-ink/65">
                   {result.row_count} row{result.row_count === 1 ? "" : "s"}
                   {result.truncated ? " (truncated)" : ""}
                 </p>
@@ -470,13 +470,13 @@ export default function DatabaseTab({
 }
 
 function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
-  if (columns.length === 0) return <p className="px-3 py-4 text-center text-[11px] text-ink/35">No rows returned.</p>;
+  if (columns.length === 0) return <p className="px-3 py-4 text-center text-[11px] text-ink/65">No rows returned.</p>;
   return (
     <table className="w-full border-collapse text-left text-[11px]">
       <thead className="sticky top-0 bg-ink/[0.04]">
         <tr>
           {columns.map((c) => (
-            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-mono font-bold text-ink/60">{c}</th>
+            <th key={c} className="whitespace-nowrap px-2.5 py-1.5 font-sans font-bold text-ink/60">{c}</th>
           ))}
         </tr>
       </thead>
@@ -484,8 +484,8 @@ function ResultTable({ columns, rows }: { columns: string[]; rows: unknown[][] }
         {rows.map((r, i) => (
           <tr key={i} className="border-t border-ink/[0.04] odd:bg-white/40">
             {r.map((cell, j) => (
-              <td key={j} className="max-w-[240px] truncate px-2.5 py-1.5 font-mono text-ink/75" title={cell === null || cell === undefined ? "NULL" : String(cell)}>
-                {cell === null || cell === undefined ? <span className="italic text-ink/30">NULL</span> : String(cell)}
+              <td key={j} className="max-w-[240px] truncate px-2.5 py-1.5 font-sans text-ink/75" title={cell === null || cell === undefined ? "NULL" : String(cell)}>
+                {cell === null || cell === undefined ? <span className="italic text-ink/65">NULL</span> : String(cell)}
               </td>
             ))}
           </tr>

@@ -20,13 +20,13 @@ const CREDIT_PACKS = [1000, 2500, 5000, 10000]; // cents: $10/$25/$50/$100
 const CHANNEL_PACKS = [1, 3, 5];
 
 function fmtCents(cents: number, locale: string): string {
-  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 2,
   }).format(cents / 100)}`;
 }
 
 function fmtNum(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(n);
 }
@@ -138,12 +138,12 @@ export default function TopUpPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
         <Breadcrumbs items={[{ label: t.nav.billing, href: "/dashboard/billing" }, { label: u.title }]} />
         <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">{u.title}</h1>
-            <p className="mt-1 text-[13px] leading-relaxed text-ink/55 dark:text-fog/55">
+            <p className="mt-1 text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
               {u.subtitle}
             </p>
           </div>
@@ -159,7 +159,7 @@ export default function TopUpPage() {
           <p
             role="status"
             className={`mt-4 rounded-[8px] px-3.5 py-2.5 text-[12px] leading-relaxed ${
-              error ? "bg-coral/10 text-coral" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+              error ? "bg-red-50 text-red-600" : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
             }`}
           >
             {error ?? notice}
@@ -169,30 +169,30 @@ export default function TopUpPage() {
         {/* current usage */}
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <div className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">{u.msgsThisMonth}</p>
-            <p className="mt-1 text-[18px] font-bold tabular-nums text-ink dark:text-fog">
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">{u.msgsThisMonth}</p>
+            <p className="mt-1 font-display text-[18px] font-bold tabular-nums text-ink dark:text-fog">
               {fmtNum(usedMessages, locale)}
-              <span className="text-[12px] font-medium text-ink/40 dark:text-fog/40">
+              <span className="text-[12px] font-medium text-ink/65 dark:text-fog/65">
                 {" / "}
                 {messageLimit == null ? u.unlimited : fmtNum(messageLimit, locale)}
               </span>
             </p>
           </div>
           <div className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">{u.aiBalance}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">{u.aiBalance}</p>
             <div className="mt-1 flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/Sayvors_Credits.png" alt="" width={26} height={26} className="h-[26px] w-[26px] shrink-0" />
-              <p className="text-[18px] font-bold tabular-nums text-ink dark:text-fog">
+              <p className="font-display text-[18px] font-bold tabular-nums text-ink dark:text-fog">
                 {fmtNum(Math.round(balanceCredits), locale)}
-                <span className="ml-1 text-[11px] font-semibold text-ink/40 dark:text-fog/40">SC</span>
+                <span className="ml-1 text-[11px] font-semibold text-ink/65 dark:text-fog/65">SC</span>
               </p>
             </div>
           </div>
           <div className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
-            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">{u.plan}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">{u.plan}</p>
             <p className="mt-1 text-[18px] font-bold text-ink dark:text-fog">{planDisplay(planSlug) || "—"}</p>
-            <p className="mt-1 text-[10.5px] leading-snug text-ink/40 dark:text-fog/40">
+            <p className="mt-1 text-[10.5px] leading-snug text-ink/65 dark:text-fog/65">
               {messageLimit == null
                 ? u.unlimitedMsgs
                 : fill(u.msgsPerMonth, { limit: fmtNum(messageLimit, locale) })}
@@ -207,7 +207,7 @@ export default function TopUpPage() {
           {/* AI credit */}
           <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{u.creditTitle}</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
               {u.creditDesc}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -252,7 +252,7 @@ export default function TopUpPage() {
           {/* channels */}
           <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{u.channelsTitle}</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
               {u.channelsDesc}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -294,7 +294,7 @@ export default function TopUpPage() {
           {/* enterprise */}
           <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{u.entTitle}</h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
               {u.entDesc}
               {planSlug === "enterprise" ? ` ${u.entAlready}` : ""}
             </p>
@@ -311,7 +311,7 @@ export default function TopUpPage() {
 
         {/* note + history */}
         <section className="mt-6 rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
-          <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+          <label className="block text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
             {u.noteLabel}
           </label>
           <textarea
@@ -327,9 +327,9 @@ export default function TopUpPage() {
         <section className="mt-6">
           <h2 className="text-[13px] font-bold text-ink dark:text-fog">{u.historyTitle}</h2>
           {requests.isLoading ? (
-            <p className="mt-2 text-[12px] text-ink/40 dark:text-fog/40">{u.historyLoading}</p>
+            <p className="mt-2 text-[12px] text-ink/65 dark:text-fog/65">{u.historyLoading}</p>
           ) : (requests.data ?? []).length === 0 ? (
-            <p className="mt-2 rounded-[8px] border border-dashed border-ink/[0.1] p-5 text-center text-[12px] text-ink/45 dark:border-fog/[0.12] dark:text-fog/45">
+            <p className="mt-2 rounded-[8px] border border-dashed border-ink/[0.1] p-5 text-center text-[12px] text-ink/65 dark:border-fog/[0.12] dark:text-fog/65">
               {u.historyEmpty}
             </p>
           ) : (
@@ -340,12 +340,12 @@ export default function TopUpPage() {
                   className="flex flex-wrap items-center gap-2 rounded-[8px] border border-ink/[0.07] bg-white px-3.5 py-2.5 text-[12px] dark:border-fog/[0.08] dark:bg-ink/60"
                 >
                   <span className="font-semibold text-ink dark:text-fog">{(u.kinds as Record<string, string>)[request.kind] ?? request.kind}</span>
-                  <span className="text-ink/55 dark:text-fog/55">{requestSummary(request, u.kinds, planDisplay, locale)}</span>
+                  <span className="text-ink/65 dark:text-fog/65">{requestSummary(request, u.kinds, planDisplay, locale)}</span>
                   <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusStyle(request.status)}`}>
                     {(u.statuses as Record<string, string>)[request.status] ?? request.status}
                   </span>
-                  <span className="w-full text-[10.5px] text-ink/40 dark:text-fog/40">
-                    {new Date(request.created_at).toLocaleString(locale === "ar" ? "ar-SA" : "en-US")}
+                  <span className="w-full text-[10.5px] text-ink/65 dark:text-fog/65">
+                    {new Date(request.created_at).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US")}
                     {request.decision_note ? ` · ${request.decision_note}` : ""}
                   </span>
                 </li>

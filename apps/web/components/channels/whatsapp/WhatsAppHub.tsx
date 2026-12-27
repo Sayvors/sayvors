@@ -22,7 +22,7 @@ type Tab = "profile" | "numbers" | "settings" | "catalog" | "templates";
 const WA_CSS = `
 .wa-skin{
   --wa-bg:#eae6df; --wa-panel:#ffffff; --wa-panel-2:#f0f2f5; --wa-hover:#f5f6f6;
-  --wa-text:#111b21; --wa-text-2:#667781; --wa-text-3:#8696a0; --wa-label:#3b4a54;
+  --wa-text:#111b21; --wa-text-2:#5a6670; --wa-text-3:#5f6c75; --wa-label:#3b4a54;
   --wa-border:rgba(11,20,26,0.10); --wa-border-soft:rgba(11,20,26,0.06);
   --wa-header-bg:#008069; --wa-header-text:#ffffff; --wa-header-muted:rgba(255,255,255,0.8);
   --wa-deep:#075e54; --wa-on-deep:#ffffff; --wa-on-deep-muted:rgba(255,255,255,0.8);
@@ -30,9 +30,9 @@ const WA_CSS = `
   --wa-input-bg:#ffffff; --wa-input-border:#d1d7db;
   --wa-bubble-in:#ffffff; --wa-bubble-out:#d9fdd3;
   --wa-frame:#0b141a; --wa-track:rgba(11,20,26,0.08);
-  --wa-warn-bg:#fff3cd; --wa-warn-text:#664d03;
-  --wa-ok-bg:#d1f4cc; --wa-ok-text:#0f5132;
-  --wa-danger:#d93025;
+  --wa-warn-bg:#fcf5e8; --wa-warn-text:#855800;
+  --wa-ok-bg:#e8f4ee; --wa-ok-text:#0b6b47;
+  --wa-danger:#b42318;
 }
 .dark .wa-skin{
   --wa-bg:#0b141a; --wa-panel:#111b21; --wa-panel-2:#202c33; --wa-hover:#202c33;
@@ -44,11 +44,11 @@ const WA_CSS = `
   --wa-input-bg:#2a3942; --wa-input-border:rgba(233,237,239,0.10);
   --wa-bubble-in:#202c33; --wa-bubble-out:#005c4b;
   --wa-frame:#111b21; --wa-track:rgba(233,237,239,0.12);
-  --wa-warn-bg:#3a3116; --wa-warn-text:#ffd970;
-  --wa-ok-bg:#113b29; --wa-ok-text:#6ee7a0;
-  --wa-danger:#ff7a7a;
+  --wa-warn-bg:#2a1c00; --wa-warn-text:#e4b96a;
+  --wa-ok-bg:#043525; --wa-ok-text:#6fb99a;
+  --wa-danger:#e7857a;
 }
-.wa-font{font-family:"Segoe UI",Helvetica Neue,Helvetica,"Lucida Grande",Arial,sans-serif}
+.wa-font{font-family:var(--font-inter),var(--font-arabic),"Segoe UI",Helvetica Neue,Helvetica,"Lucida Grande",Arial,sans-serif}
 .wa-chat-canvas{background-color:#efeae2;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23000' stroke-opacity='0.055' stroke-width='1.4'%3E%3Ccircle cx='18' cy='22' r='6'/%3E%3Cpath d='M45 12h14M52 5v14'/%3E%3Crect x='78' y='10' width='12' height='12' rx='2'/%3E%3Cpath d='M10 58q6-8 12 0t12 0'/%3E%3Ccircle cx='52' cy='62' r='3'/%3E%3Cpath d='M78 56l4 8 8 4-8 4-4 8-4-8-8-4 8-4z'/%3E%3Crect x='100' y='52' width='10' height='14' rx='5'/%3E%3Cpath d='M14 92l10-10M24 92L14 82'/%3E%3Ccircle cx='60' cy='100' r='7'/%3E%3Cpath d='M92 92h12M98 86v12'/%3E%3C/g%3E%3C/svg%3E")}
 .dark .wa-chat-canvas{background-color:#0b141a;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.04' stroke-width='1.4'%3E%3Ccircle cx='18' cy='22' r='6'/%3E%3Cpath d='M45 12h14M52 5v14'/%3E%3Crect x='78' y='10' width='12' height='12' rx='2'/%3E%3Cpath d='M10 58q6-8 12 0t12 0'/%3E%3Ccircle cx='52' cy='62' r='3'/%3E%3Cpath d='M78 56l4 8 8 4-8 4-4 8-4-8-8-4 8-4z'/%3E%3Crect x='100' y='52' width='10' height='14' rx='5'/%3E%3Cpath d='M14 92l10-10M24 92L14 82'/%3E%3Ccircle cx='60' cy='100' r='7'/%3E%3Cpath d='M92 92h12M98 86v12'/%3E%3C/g%3E%3C/svg%3E")}
 .wa-scroll::-webkit-scrollbar{width:6px}
@@ -74,6 +74,14 @@ function fill(s: string, vars: Record<string, string | number>): string {
 export default function WhatsAppHub() {
   const { t } = useI18n();
   const w = t.dashboard.whatsapp;
+  const hubStatus = (status: string | null | undefined): string => {
+    const key = String(status || "connected").toLowerCase();
+    if (key === "connected") return w.hub.statusConnected;
+    if (key === "disconnected") return w.hub.statusDisconnected;
+    if (key === "pending") return w.hub.statusPending;
+    if (key === "unknown") return w.hub.statusUnknown;
+    return status || w.hub.statusUnknown;
+  };
   const TAB_LABEL: Record<Tab, string> = {
     profile: w.tabs.profile,
     numbers: w.tabs.numbers,
@@ -236,7 +244,7 @@ export default function WhatsAppHub() {
                 ? w.hub.loading
                 : active
                   ? active.active
-                    ? fill(w.hub.online, { status: active.status || "connected" })
+                    ? fill(w.hub.online, { status: hubStatus(active.status) })
                     : w.hub.needsAttention
                   : w.hub.notConnected}
             </p>
@@ -272,7 +280,7 @@ export default function WhatsAppHub() {
         </nav>
 
         <div className="wa-chat-canvas wa-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto max-w-4xl">
+          <div className="w-full">
             {loadError && (
               <div role="alert" className="mx-auto mb-3 flex max-w-md items-center gap-2 rounded-lg bg-[var(--wa-warn-bg)] px-4 py-2.5 text-[13px] text-[var(--wa-warn-text)] shadow">
                 <span className="flex-1">{loadError}</span>

@@ -73,7 +73,7 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[13px] font-bold text-ink">Test retrieval accuracy</p>
-          <p className="text-[11px] text-ink/45">
+          <p className="text-[11px] text-ink/65">
             {mode === "search"
               ? "Ask like your customers would. Scores blend vector similarity with keyword match."
               : "Gemini reasons over 6 tools (docs + live databases) and answers with citations."}
@@ -87,7 +87,7 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
               aria-selected={mode === m}
               onClick={() => setMode(m)}
               className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
-                mode === m ? "bg-white text-deep-violet shadow-sm" : "text-ink/45 hover:text-ink/70"
+                mode === m ? "bg-white text-deep-violet shadow-sm" : "text-ink/65 hover:text-ink/70"
               }`}
             >
               {m === "search" ? "Chunks" : "Ask AI"}
@@ -104,12 +104,12 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
             if (e.key === "Enter") handleSearch();
           }}
           placeholder="e.g. How do I reset my password?"
-          className="flex-1 rounded-[8px] border-2 border-white bg-ink/[0.03] px-4 py-2.5 text-[13px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/40"
+          className="flex-1 rounded-[8px] border-2 border-white bg-ink/[0.03] px-4 py-2.5 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40"
         />
         <div className="flex items-center gap-2">
           {mode === "search" && (
             <>
-              <label htmlFor="topk" className="whitespace-nowrap text-[11px] font-semibold text-ink/45">
+              <label htmlFor="topk" className="whitespace-nowrap text-[11px] font-semibold text-ink/65">
                 Top {topK}
               </label>
               <input
@@ -144,7 +144,7 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
         />
       ) : (
         <>
-          {error && <p role="alert" className="break-words text-[12px] font-medium text-coral">{error}</p>}
+          {error && <p role="alert" className="break-words text-[12px] font-medium text-red-600">{error}</p>}
 
           {searching && (
             <div className="flex justify-center py-8" aria-hidden>
@@ -154,14 +154,14 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
 
           {hits && !searching && (
         <div>
-          <p className="mb-2 text-[11px] text-ink/45">
+          <p className="mb-2 text-[11px] text-ink/65">
             {hits.length} chunk{hits.length === 1 ? "" : "s"}
             {elapsed !== null ? ` in ${elapsed}ms` : ""}
           </p>
           {hits.length === 0 ? (
             <div className="rounded-[8px] bg-ink/[0.02] px-4 py-8 text-center">
-              <p className="text-[13px] font-semibold text-ink/40">No relevant chunks found</p>
-              <p className="mt-1 text-[11px] text-ink/30">Try different wording, or process more documents first.</p>
+              <p className="text-[13px] font-semibold text-ink/65">No relevant chunks found</p>
+              <p className="mt-1 text-[11px] text-ink/65">Try different wording, or process more documents first.</p>
             </div>
           ) : (
             <ol className="space-y-2">
@@ -180,7 +180,7 @@ export default function RetrievalTab({ databankId }: { databankId: string }) {
                           ? "bg-emerald-100 text-emerald-700"
                           : h.score >= 0.4
                             ? "bg-amber-100 text-amber-700"
-                            : "bg-ink/[0.05] text-ink/45"
+                            : "bg-ink/[0.05] text-ink/65"
                       }`}
                       title="Hybrid relevance score"
                     >
@@ -215,12 +215,12 @@ function AskPanel({
 }) {
   return (
     <div>
-      {error && <p role="alert" className="break-words text-[12px] font-medium text-coral">{error}</p>}
+      {error && <p role="alert" className="break-words text-[12px] font-medium text-red-600">{error}</p>}
 
       {asking && (
         <div className="flex flex-col items-center gap-2 py-8" aria-hidden>
           <LogoLoader size={40} />
-          <p className="text-[11px] text-ink/40">Agent is reasoning over your sources…</p>
+          <p className="text-[11px] text-ink/65">Agent is reasoning over your sources…</p>
         </div>
       )}
 
@@ -228,14 +228,14 @@ function AskPanel({
         <div className="space-y-3">
           <div className="rounded-[8px] border-2 border-deep-violet/15 bg-white/70 p-4">
             <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink">{result.answer}</p>
-            <p className="mt-2 text-[10px] text-ink/35">
+            <p className="mt-2 text-[10px] text-ink/65">
               {result.model} · {result.steps_used} step{result.steps_used === 1 ? "" : "s"}
             </p>
           </div>
 
           {result.citations.length > 0 && (
             <div>
-              <p className="mb-1.5 text-[11px] font-bold text-ink/55">Sources</p>
+              <p className="mb-1.5 text-[11px] font-bold text-ink/65">Sources</p>
               <div className="flex flex-wrap gap-1.5">
                 {result.citations.map((c, i) => (
                   <span
@@ -265,20 +265,20 @@ function AskPanel({
             {showTrace && (
               <ol className="mt-2 space-y-1.5">
                 {result.trace.map((s, i) => (
-                  <li key={i} className="rounded-lg bg-ink/[0.03] px-3 py-2 font-mono text-[10.5px] leading-relaxed text-ink/60">
+                  <li key={i} className="rounded-lg bg-ink/[0.03] px-3 py-2 font-sans text-[10.5px] leading-relaxed text-ink/60">
                     <span className="font-bold text-deep-violet">step {s.step}</span>
                     {s.tool ? (
                       <>
                         {" "}→ <span className="font-bold">{s.tool}</span>
-                        <span className="text-ink/40"> {JSON.stringify(s.args).slice(0, 160)}</span>
-                        <span className="text-ink/30"> · {s.ms}ms</span>
+                        <span className="text-ink/65"> {JSON.stringify(s.args).slice(0, 160)}</span>
+                        <span className="text-ink/65"> · {s.ms}ms</span>
                         <span className="mt-0.5 block whitespace-pre-line font-sans">{s.observation.slice(0, 400)}</span>
                       </>
                     ) : (
                       <span> {s.observation}</span>
                     )}
                     {s.thought && (
-                      <span className="mt-0.5 block italic text-ink/40">“{s.thought.slice(0, 200)}”</span>
+                      <span className="mt-0.5 block italic text-ink/65">“{s.thought.slice(0, 200)}”</span>
                     )}
                   </li>
                 ))}

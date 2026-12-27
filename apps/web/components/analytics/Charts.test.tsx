@@ -80,6 +80,6 @@ describe("MetricChart", () => {
     expect(container.querySelectorAll('[data-stack="positive"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-stack="neutral"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-stack="negative"]')).toHaveLength(2);
-    expect(container.querySelector('[data-stack="positive"]')).toHaveAttribute("fill", "#116631");
+    expect(container.querySelector('[data-stack="positive"]')).toHaveAttribute("fill", "#3D1D6E");
   });
 });

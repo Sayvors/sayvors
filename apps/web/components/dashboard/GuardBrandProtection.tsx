@@ -6,7 +6,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { GUARD_COUNTRY_CODES, guardCountryLabel } from "@/lib/guard-countries";
+import {
+  classifyScanError,
+  formatGuardValue,
+  guardValueCanonical,
+  isEmptyGuardValue,
+  summarizeScanError,
+} from "@/lib/guard-format";
 import { mapsPlaceUrl } from "@/lib/google-links";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardBrand {
@@ -20,6 +28,7 @@ interface GuardBrand {
   approved_domains?: string[];
   website_scan_enabled?: boolean;
   website_scan_available?: boolean;
+  media_scan_available?: boolean;
   region_codes?: string[];
   alert_email: string | null;
   scan_enabled: boolean;
@@ -93,7 +102,9 @@ interface AlertRow {
   expected_value: Record<string, unknown>;
   severity: string;
   confidence: number | null;
+  source?: string;
   source_keyword: string | null;
+  scan_id?: string | null;
   first_seen_at: string;
   last_seen_at: string;
   reported_at: string | null;
@@ -143,9 +154,9 @@ const INNER_CARD_CLASS =
 const PRIMARY_BUTTON =
   "inline-flex h-8 items-center justify-center rounded-[8px] bg-deep-violet px-3 text-[11.5px] font-bold text-white transition hover:bg-deep-violet/90 active:translate-y-px disabled:opacity-50";
 const SECONDARY_BUTTON =
-  "inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50";
+  "inline-flex h-8 items-center justify-center rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] active:translate-y-px disabled:opacity-50";
 const FIELD_LABEL =
-  "block text-[11px] font-bold tracking-[0.01em] text-[var(--ui-ink)]";
+  "block text-[11px] font-bold tracking-[0.01em] text-[var(--ui-text)]";
 const FIELD_HINT = "mt-1 block text-[10.5px] font-normal leading-relaxed text-[var(--ui-ink-2)]";
 
 const COPY = {
@@ -166,8 +177,8 @@ const COPY = {
     howSteps: [
       "Set your brand name, official/partner domains and search keywords/aliases in Configuration below.",
       "Your official branches are the connected Google locations plus any branch you add manually. Listings using your brand name that are not on this list are treated as suspicious.",
-      "Sayvors scans Google Places and the web (public search + certificate transparency) on your schedule, or manually when you click Scan now. Each scan is saved under Scans & results.",
-      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved.",
+      "Sayvors scans Google Places, the web (public search + certificate transparency) and new photos in your connected Google locations' gallery and reviews on your schedule, or manually when you click Scan now. Existing photos are baselined on the first sync; only newly added photos are checked. Each scan is saved under Scans & results.",
+      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, suspicious photos through the photo report guide, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved. Nothing is auto-deleted or auto-reported.",
     ],
     howFootnote:
       "Sayvors never reports on your behalf. You review each alert and decide what to submit.",
@@ -290,6 +301,32 @@ const COPY = {
     sourceManual: "Manual",
     sourceScheduled: "Scheduled",
     sourceMcp: "MCP",
+    sourceManualCheck: "Manual check (UI)",
+    sourceScheduledCheck: "Scheduled check",
+    sourceMcpCheck: "MCP check",
+    detectedOriginLabel: "Where it came from",
+    originMerchantEdit: "Merchant profile changed between checks",
+    originConsumerView: "Google Maps shows a different value from your profile",
+    originPendingEdit: "Pending edit reported by Google",
+    originDiffMask: "Google flagged a difference on Google Maps",
+    originListingChanged: "Official branch listing changed on Google",
+    originUnknown: "Detected change",
+    originNote:
+      "Google does not say who made the edit (Business Profile UI, API/partner or another source). Sayvors shows what changed and which check detected it.",
+    changesCountOne: "1 field changed",
+    changesCountMany: "{n} fields changed",
+    pendingFlagsCount: "{n} Google edit flag(s)",
+    pendingEditFlag: "Pending edit",
+    diffMaskFlag: "Maps difference",
+    beforeLabel: "Before",
+    afterLabel: "Now",
+    showFullValue: "Show full value",
+    showLessValue: "Show less",
+    valueNotPublished: "Google has not published the new value yet.",
+    hoursAllDay: "Open 24 hours",
+    hoursClosed: "Closed",
+    scanErrDbClosed: "Database connection dropped during the scan — it will retry.",
+    scanErrTimeout: "The scan timed out before finishing.",
     statusOk: "Completed",
     statusFailed: "Failed",
     scanResultClean: "No new alerts",
@@ -317,7 +354,9 @@ const COPY = {
       "This listing is actually your official branch — add it to the whitelist and stop future alerts",
     tipWebsiteWhitelist:
       "This website is actually your official or partner site — add it to approved domains and stop future alerts",
-    tipViewChanges: "Open this branch in Monitoring & edits to see its change history",
+    tipViewChanges: "Open this branch's dedicated page with its profile snapshot, change history and alerts",
+    openBranchPage: "Open location page",
+    openBranchPageAria: "Open Guard location page for {name}",
     selectAlertAria: "Select {name}",
     selectAll: "Select all",
     clearSelection: "Clear selection",
@@ -340,6 +379,41 @@ const COPY = {
     fakeListing: "Suspected fake listing",
     duplicateListing: "Duplicate listing",
     reviewAnomaly: "Review anomaly",
+    mediaAlert: "Suspicious photo",
+    mediaEvidence: "Photo evidence",
+    mediaSourceGallery: "Google gallery/profile photo",
+    mediaSourceReview: "Customer review photo",
+    mediaCategories: "What the photo appears to contain",
+    mediaConfidence: "Detection confidence",
+    mediaFingerprint: "Photo SHA-256",
+    mediaSummary: "Summary",
+    mediaReasons: "Reasons",
+    previewWithheld: "Preview withheld: sensitive category",
+    branchLabel: "Branch",
+    severityHigh: "High",
+    severityMedium: "Medium",
+    severityLow: "Low",
+    ignoreMedia: "Ignore photo",
+    tipIgnoreMedia:
+      "Ignore this photo and suppress future alerts for identical content",
+    deleteMedia: "Delete from Google gallery",
+    tipDeleteMedia:
+      "Deletes this photo from your connected Google Business Profile gallery. Runs only when you click it.",
+    deleteMediaConfirm:
+      "Delete this photo from your Google Business Profile gallery using the connected Google account? This cannot be undone.",
+    confirmDelete: "Delete photo",
+    cancel: "Cancel",
+    mediaDeleted: "Photo deleted from your Google gallery and the alert is resolved.",
+    mediaDeleteReviewHint:
+      "Review photos can only be removed by Google after you report them.",
+    mediaCategoryLabels: {
+      spam_contact: "Spam / contact details",
+      scam_fraud: "Scam, spam or fraud",
+      impersonation: "Brand impersonation",
+      abusive_hate: "Abusive or hateful content",
+      nsfw: "Nudity or sexual content",
+      illegal_goods: "Illegal goods or content",
+    } as Record<string, string>,
     tampered: "Unauthorized edit",
     lookalike: "Lookalike domain",
     impersonation: "Impersonation website",
@@ -380,7 +454,7 @@ const COPY = {
     } as Record<string, string>,
     whitelistAlert: "This is my official branch",
     websiteWhitelist: "This is my official/partner website",
-    viewChanges: "View change history",
+    viewChanges: "Open location & changes",
     detected: "Suspicious listing",
     expected: "Your official profile",
     websiteEvidence: "Website evidence",
@@ -457,8 +531,8 @@ const COPY = {
     howSteps: [
       "اضبط اسم النشاط والنطاقات الرسمية/للشركاء وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
       "الفروع الرسمية هي مواقع Google المتصلة بالإضافة إلى أي فرع تضيفه يدوياً. أي قائمة تستخدم اسم نشاطك وليست ضمن هذه القائمة تُعتبر مشبوهة.",
-      "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». يُحفظ كل فحص في «الفحوصات ونتائجها».",
-      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول.",
+      "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) والصور الجديدة في معرض مواقع Google المتصلة وتقييماتها حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». تُسجَّل الصور الموجودة كخط أساس في أول مزامنة؛ وتُفحص فقط الصور الجديدة. يُحفظ كل فحص في «الفحوصات ونتائجها».",
+      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو دليل الإبلاغ عن الصور أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول. لا يتم حذف أو إبلاغ تلقائي.",
     ],
     howFootnote:
       "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله.",
@@ -581,6 +655,32 @@ const COPY = {
     sourceManual: "يدوي",
     sourceScheduled: "مجدول",
     sourceMcp: "MCP",
+    sourceManualCheck: "فحص يدوي (الواجهة)",
+    sourceScheduledCheck: "فحص مجدول",
+    sourceMcpCheck: "فحص عبر MCP",
+    detectedOriginLabel: "مصدر التغيير",
+    originMerchantEdit: "تغيّر ملف التاجر بين الفحوصات",
+    originConsumerView: "Google Maps يعرض قيمة مختلفة عن ملفك",
+    originPendingEdit: "تعديل معلّق أبلغ عنه Google",
+    originDiffMask: "Google أشار إلى اختلاف في Google Maps",
+    originListingChanged: "تغيّرت قائمة الفرع الرسمي على Google",
+    originUnknown: "تغيير مكتشف",
+    originNote:
+      "Google لا يفصح عن من أجرى التعديل (واجهة Business Profile أو API/شريك أو مصدر آخر). سيفورز يعرض ما تغيّر وأي فحص اكتشفه.",
+    changesCountOne: "تغيّر حقل واحد",
+    changesCountMany: "عدد الحقول المتغيرة: {n}",
+    pendingFlagsCount: "{n} إشارة تعديل من Google",
+    pendingEditFlag: "تعديل معلّق",
+    diffMaskFlag: "اختلاف في Maps",
+    beforeLabel: "قبل",
+    afterLabel: "الآن",
+    showFullValue: "عرض القيمة كاملة",
+    showLessValue: "عرض أقل",
+    valueNotPublished: "Google لم ينشر القيمة الجديدة بعد.",
+    hoursAllDay: "مفتوح 24 ساعة",
+    hoursClosed: "مغلق",
+    scanErrDbClosed: "انقطع اتصال قاعدة البيانات أثناء الفحص — ستُعاد المحاولة.",
+    scanErrTimeout: "انتهت مهلة الفحص قبل اكتماله.",
     statusOk: "مكتمل",
     statusFailed: "فشل",
     scanResultClean: "لا توجد تنبيهات جديدة",
@@ -608,7 +708,9 @@ const COPY = {
       "هذه القائمة فرعك الرسمي فعلاً — أضفها للقائمة البيضاء لإيقاف التنبيهات المستقبلية",
     tipWebsiteWhitelist:
       "هذا الموقع موقعك الرسمي أو موقع شريك فعلاً — أضفه للنطاقات المعتمدة لإيقاف التنبيهات المستقبلية",
-    tipViewChanges: "افتح هذا الفرع في «المراقبة والتعديلات» لرؤية سجل تغييراته",
+    tipViewChanges: "افتح صفحة هذا الفرع المخصصة مع لقطة الملف وسجل التغييرات والتنبيهات",
+    openBranchPage: "صفحة الموقع",
+    openBranchPageAria: "فتح صفحة الحارس للموقع {name}",
     selectAlertAria: "تحديد {name}",
     selectAll: "تحديد الكل",
     clearSelection: "إلغاء التحديد",
@@ -631,6 +733,41 @@ const COPY = {
     fakeListing: "قائمة مزيفة محتملة",
     duplicateListing: "قائمة مكررة",
     reviewAnomaly: "خلل في التقييمات",
+    mediaAlert: "صورة مشبوهة",
+    mediaEvidence: "أدلة الصورة",
+    mediaSourceGallery: "صورة من معرض/ملف Google",
+    mediaSourceReview: "صورة مرفقة بتقييم عميل",
+    mediaCategories: "ما يبدو أنه في الصورة",
+    mediaConfidence: "درجة الثقة في التصنيف",
+    mediaFingerprint: "بصمة الصورة SHA-256",
+    mediaSummary: "الملخص",
+    mediaReasons: "الأسباب",
+    previewWithheld: "تم حجب المعاينة: تصنيف حساس",
+    branchLabel: "الفرع",
+    severityHigh: "عالٍ",
+    severityMedium: "متوسط",
+    severityLow: "منخفض",
+    ignoreMedia: "تجاهل الصورة",
+    tipIgnoreMedia:
+      "تجاهل هذه الصورة ومنع تنبيهات مماثلة لنفس المحتوى مستقبلاً",
+    deleteMedia: "حذف من معرض Google",
+    tipDeleteMedia:
+      "يحذف هذه الصورة من معرض Google Business Profile المتصل. يُنفَّذ فقط عند الضغط عليه.",
+    deleteMediaConfirm:
+      "حذف هذه الصورة من معرض Google Business Profile باستخدام حساب Google المتصل؟ لا يمكن التراجع عن هذا الإجراء.",
+    confirmDelete: "حذف الصورة",
+    cancel: "إلغاء",
+    mediaDeleted: "تم حذف الصورة من معرض Google وحُلّ التنبيه.",
+    mediaDeleteReviewHint:
+      "صور التقييمات لا يمكن حذفها إلا بواسطة Google بعد الإبلاغ عنها.",
+    mediaCategoryLabels: {
+      spam_contact: "بيانات تواصل / رسائل مزعجة",
+      scam_fraud: "احتيال أو نصب أو رسائل مزعجة",
+      impersonation: "انتحال هوية العلامة",
+      abusive_hate: "محتوى مسيء أو خطاب كراهية",
+      nsfw: "عُري أو محتوى جنسي",
+      illegal_goods: "سلع أو محتوى غير قانوني",
+    } as Record<string, string>,
     tampered: "تعديل غير مصرح به",
     lookalike: "نطاق مشابه",
     impersonation: "موقع انتحال",
@@ -671,7 +808,7 @@ const COPY = {
     } as Record<string, string>,
     whitelistAlert: "هذا فرعي الرسمي",
     websiteWhitelist: "هذا موقعي الرسمي/موقع شريك",
-    viewChanges: "عرض سجل التغييرات",
+    viewChanges: "فتح الموقع والتغييرات",
     detected: "القائمة المشبوهة",
     expected: "ملفك الرسمي",
     websiteEvidence: "أدلة الموقع",
@@ -749,7 +886,7 @@ function formatWhen(value: string | null, never: string, locale: string): string
   if (!value) return never;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return never;
-  return date.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return date.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -783,6 +920,7 @@ interface AlertTypeCopy {
   fakeListing: string;
   duplicateListing: string;
   reviewAnomaly: string;
+  mediaAlert: string;
   tampered: string;
   lookalike: string;
   impersonation: string;
@@ -798,6 +936,8 @@ function alertTypeLabel(alertType: string, copy: AlertTypeCopy): string {
       return copy.duplicateListing;
     case "REVIEW_ANOMALY":
       return copy.reviewAnomaly;
+    case "SUSPICIOUS_MEDIA":
+      return copy.mediaAlert;
     case "DATA_TAMPERED":
       return copy.tampered;
     case "LOOKALIKE_DOMAIN":
@@ -839,7 +979,7 @@ function AlertCaseEditor({
     alert.case_id || alert.submitted_at || alert.submission_channel || alert.outcome,
   );
   const inputClass =
-    "mt-1 h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet";
+    "mt-1 h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet";
   return (
     <div className="mt-3 border-t border-[var(--ui-line)] pt-2.5">
       <div className="flex flex-wrap items-center gap-2 text-[10.5px]">
@@ -849,7 +989,7 @@ function AlertCaseEditor({
               {copy.caseRecorded}
             </span>
             {alert.case_id && (
-              <span className="font-mono text-[var(--ui-ink)]">{alert.case_id}</span>
+              <span className="font-sans text-[var(--ui-text)]">{alert.case_id}</span>
             )}
             {alert.submission_channel && (
               <span className="text-[var(--ui-ink-2)]">
@@ -918,6 +1058,10 @@ function AlertCaseEditor({
               type="button"
               disabled={busy}
               onClick={() => {
+                if (!caseId.trim() && !channel) {
+                  setOpen(false);
+                  return;
+                }
                 onSave({
                   case_id: caseId.trim() || null,
                   submission_channel: channel || null,
@@ -957,7 +1101,7 @@ function SectionHeader({
           </span>
         )}
         <div className="min-w-0">
-          <h3 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-ink)]">
+          <h3 className="text-[14.5px] font-bold tracking-tight text-[var(--ui-text)]">
             {title}
           </h3>
           {description && (
@@ -994,7 +1138,9 @@ export default function GuardBrandProtection() {
   const [branchWebsite, setBranchWebsite] = useState("");
   const [alertStatus, setAlertStatus] = useState<string>("OPEN");
   const [alertType, setAlertType] = useState<string>("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [selectedAlertIds, setSelectedAlertIds] = useState<Set<string>>(new Set());
+  const [expandedChangeKeys, setExpandedChangeKeys] = useState<Set<string>>(new Set());
 
   const brandQuery = useQuery({
     queryKey: ["guard", "brand"],
@@ -1018,6 +1164,7 @@ export default function GuardBrandProtection() {
 
   useEffect(() => {
     setSelectedAlertIds(new Set());
+    setDeleteConfirmId(null);
   }, [alertStatus, alertType]);
 
   const overview = brandQuery.data;
@@ -1027,7 +1174,17 @@ export default function GuardBrandProtection() {
   const fallbackEnabled = brand?.free_fallback_enabled !== false;
   const websiteAvailable =
     brand?.website_scan_available !== false && brand?.website_scan_enabled !== false;
-  const canScan = Boolean(brand?.places_configured || fallbackEnabled || websiteAvailable);
+  const hasConnectedGoogleBranch = (overview?.whitelist ?? []).some(
+    (row) => row.source === "google_channel" && Boolean(row.channel_id),
+  );
+  const mediaAvailable =
+    brand?.media_scan_available === true && hasConnectedGoogleBranch;
+  const canScan = Boolean(
+    brand?.places_configured ||
+      fallbackEnabled ||
+      websiteAvailable ||
+      mediaAvailable,
+  );
   const selectableAlerts = alerts.filter(
     (alert) => alert.status !== "RESOLVED" && alert.status !== "IGNORED",
   );
@@ -1245,6 +1402,19 @@ export default function GuardBrandProtection() {
       });
     });
 
+  const deleteMedia = (id: string) =>
+    run(
+      `alert-${id}-delete-media`,
+      async () => {
+        await apiFetch(
+          `/api/v1/guard/alerts/${encodeURIComponent(id)}/media/delete`,
+          { method: "POST" },
+        );
+        setDeleteConfirmId(null);
+      },
+      c.mediaDeleted,
+    );
+
   const saveCase = (id: string, payload: CasePayload) =>
     run(
       `alert-case-${id}`,
@@ -1337,12 +1507,62 @@ export default function GuardBrandProtection() {
     }
   };
 
+  const severityLabel = (value: string): string => {
+    const key = value.toLowerCase();
+    if (key === "high") return c.severityHigh;
+    if (key === "low") return c.severityLow;
+    return c.severityMedium;
+  };
+
   const sourceLabel = (value: string): string =>
     value === "manual"
       ? c.sourceManual
       : value === "mcp"
         ? c.sourceMcp
         : c.sourceScheduled;
+
+  const sourceCheckLabel = (value: string | undefined): string =>
+    value === "manual"
+      ? c.sourceManualCheck
+      : value === "mcp"
+        ? c.sourceMcpCheck
+        : c.sourceScheduledCheck;
+
+  const originLabel = (value: string | undefined): string => {
+    switch (value) {
+      case "merchant_edit":
+        return c.originMerchantEdit;
+      case "consumer_view":
+        return c.originConsumerView;
+      case "pending_edit":
+        return c.originPendingEdit;
+      case "diff_mask":
+        return c.originDiffMask;
+      case "listing_changed":
+        return c.originListingChanged;
+      default:
+        return c.originUnknown;
+    }
+  };
+
+  const scanErrorLabel = (raw: string | null | undefined): string => {
+    if (!raw) return "";
+    const kind = classifyScanError(raw);
+    if (kind === "db_closed") return c.scanErrDbClosed;
+    if (kind === "timeout") return c.scanErrTimeout;
+    return summarizeScanError(raw) || c.scanFailed;
+  };
+
+  const toggleExpandedChange = (key: string) => {
+    setExpandedChangeKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const guardValueLabels = { allDay: c.hoursAllDay, closed: c.hoursClosed };
 
   const copyDomain = async (domain: string) => {
     try {
@@ -1400,7 +1620,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
                 {c.eyebrow}
               </p>
-              <h2 className="mt-0.5 text-[16px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[18px]">
+              <h2 className="mt-0.5 text-[16px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[18px]">
                 {c.title}
               </h2>
               <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1413,7 +1633,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-red-700/85">
                 {c.openFake}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-red-700">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_fake ?? 0}
               </p>
             </div>
@@ -1421,7 +1641,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-amber-800/85">
                 {c.openTampered}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-amber-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_tampered ?? 0}
               </p>
             </div>
@@ -1429,7 +1649,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-orange-800/85">
                 {c.openWebsiteRisks}
               </p>
-              <p className="mt-1 text-[22px] font-bold leading-none text-orange-800">
+              <p className="mt-1 font-display text-[22px] font-bold leading-none text-[var(--ui-text)]">
                 {summary?.open_website ?? 0}
               </p>
             </div>
@@ -1501,7 +1721,7 @@ export default function GuardBrandProtection() {
                         {initial}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-[12.5px] font-bold text-[var(--ui-ink)]">
+                        <p className="truncate text-[12.5px] font-bold text-[var(--ui-text)]">
                           {displayName}
                         </p>
                         <span
@@ -1533,24 +1753,35 @@ export default function GuardBrandProtection() {
                           )}
                       </div>
                     </div>
-                    {row.removable && (
-                      <button
-                        type="button"
-                        aria-label={c.removeBranchAria.replace("{name}", displayName)}
-                        onClick={() => void removeBranch(row.id)}
-                        disabled={busy !== null}
-                        className="rounded-[8px] px-2 py-1 text-[10.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {c.remove}
-                      </button>
-                    )}
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                      {row.channel_id && (
+                        <Link
+                          href={`/dashboard/guard/locations/${encodeURIComponent(row.channel_id)}`}
+                          aria-label={c.openBranchPageAria.replace("{name}", displayName)}
+                          className="rounded-[8px] border border-deep-violet/30 bg-deep-violet/5 px-2 py-1 text-[10.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                        >
+                          {c.openBranchPage} →
+                        </Link>
+                      )}
+                      {row.removable && (
+                        <button
+                          type="button"
+                          aria-label={c.removeBranchAria.replace("{name}", displayName)}
+                          onClick={() => void removeBranch(row.id)}
+                          disabled={busy !== null}
+                          className="rounded-[8px] px-2 py-1 text-[10.5px] font-bold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                        >
+                          {c.remove}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <dl className="mt-3 space-y-1.5 border-t border-[var(--ui-line)] pt-2.5 text-[11px]">
                     <div className="flex gap-2">
                       <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                         {c.placeIdShort}
                       </dt>
-                      <dd className="min-w-0 break-all font-mono text-[10.5px] text-[var(--ui-ink)]">
+                      <dd className="min-w-0 break-all font-sans text-[10.5px] text-[var(--ui-text)]">
                         {row.place_id}
                       </dd>
                     </div>
@@ -1559,7 +1790,7 @@ export default function GuardBrandProtection() {
                         <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                           {c.phone}
                         </dt>
-                        <dd className="min-w-0 break-words text-[var(--ui-ink)]">
+                        <dd className="min-w-0 break-words text-[var(--ui-text)]">
                           {row.official_phone}
                         </dd>
                       </div>
@@ -1569,7 +1800,7 @@ export default function GuardBrandProtection() {
                         <dt className="w-[72px] shrink-0 font-semibold text-[var(--ui-ink-2)]">
                           {c.website}
                         </dt>
-                        <dd className="min-w-0 break-all text-[var(--ui-ink)]">
+                        <dd className="min-w-0 break-all text-[var(--ui-text)]">
                           {row.official_website}
                         </dd>
                       </div>
@@ -1592,7 +1823,7 @@ export default function GuardBrandProtection() {
         )}
 
         <div className={`mt-4 ${INNER_CARD_CLASS}`}>
-          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-ink)]">
+          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-text)]">
             <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-deep-violet text-[13px] font-bold leading-none text-white">
               +
             </span>
@@ -1677,7 +1908,7 @@ export default function GuardBrandProtection() {
           <div className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {c.setupTitle}
                 </h4>
                 <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
@@ -1709,7 +1940,7 @@ export default function GuardBrandProtection() {
                   >
                     {done ? "✓" : ""}
                   </span>
-                  <span className={done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-ink)]"}>
+                  <span className={done ? "text-[var(--ui-ink-2)]" : "text-[var(--ui-text)]"}>
                     {label}
                   </span>
                 </li>
@@ -1719,7 +1950,7 @@ export default function GuardBrandProtection() {
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3">
                 <p className="text-[10.5px] text-[var(--ui-ink-2)]">
                   {c.setupDetectedDomains}:{" "}
-                  <span className="font-semibold text-[var(--ui-ink)]">
+                  <span className="font-semibold text-[var(--ui-text)]">
                     {detectedDomains.join(", ")}
                   </span>
                 </p>
@@ -1736,7 +1967,7 @@ export default function GuardBrandProtection() {
         )}
         <div className="mt-4 grid gap-3 lg:grid-cols-5">
           <div className={`${INNER_CARD_CLASS} lg:col-span-3`}>
-            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.settingsTitle}</h4>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">{c.settingsTitle}</h4>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className={FIELD_LABEL}>
                 {c.brandName}
@@ -1779,7 +2010,7 @@ export default function GuardBrandProtection() {
                 <span className={FIELD_HINT}>{c.approvedDomainsHint}</span>
               </label>
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
-                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-text)]">
                   <input
                     type="checkbox"
                     checked={formWebsiteScan}
@@ -1796,7 +2027,7 @@ export default function GuardBrandProtection() {
                 </p>
               </div>
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 sm:col-span-2">
-                <p className="text-[11.5px] font-bold text-[var(--ui-ink)]">
+                <p className="text-[11.5px] font-bold text-[var(--ui-text)]">
                   {c.searchCountries}
                 </p>
                 <p className="mt-1 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1830,7 +2061,7 @@ export default function GuardBrandProtection() {
                         onClick={() =>
                           setRegionCodes(formRegionCodes.filter((item) => item !== code))
                         }
-                        className="text-deep-violet/50 transition hover:text-red-600"
+                        className="text-deep-violet/75 transition hover:text-red-600"
                       >
                         ×
                       </button>
@@ -1879,7 +2110,7 @@ export default function GuardBrandProtection() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 sm:col-span-2">
-                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[var(--ui-text)]">
                   <input
                     type="checkbox"
                     checked={formScanEnabled}
@@ -1917,7 +2148,7 @@ export default function GuardBrandProtection() {
           </div>
 
           <div className={`${INNER_CARD_CLASS} flex flex-col lg:col-span-2`}>
-            <h4 className="text-[12.5px] font-bold text-[var(--ui-ink)]">{c.keywordsTitle}</h4>
+            <h4 className="text-[12.5px] font-bold text-[var(--ui-text)]">{c.keywordsTitle}</h4>
             <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {c.keywordsHint}
             </p>
@@ -1931,7 +2162,7 @@ export default function GuardBrandProtection() {
               {keywordRows.map((row) => (
                 <span
                   key={row.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)]"
                 >
                   {row.keyword}
                   <button
@@ -1939,7 +2170,7 @@ export default function GuardBrandProtection() {
                     aria-label={`${c.remove} ${row.keyword}`}
                     onClick={() => void removeKeyword(row.id)}
                     disabled={busy !== null}
-                    className="text-ink/40 transition hover:text-red-600 disabled:opacity-40"
+                    className="text-ink/65 transition hover:text-red-600 disabled:opacity-40"
                   >
                     ×
                   </button>
@@ -2007,7 +2238,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {c.lastScan}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {formatWhen(brand.last_scan_at, c.notScannedYet, locale)}
               </p>
             </div>
@@ -2016,7 +2247,7 @@ export default function GuardBrandProtection() {
                 <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                   {c.nextScan}
                 </p>
-                <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+                <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                   {formatWhen(brand.next_scan_at, c.never, locale)}
                 </p>
               </div>
@@ -2025,7 +2256,7 @@ export default function GuardBrandProtection() {
               <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink-2)]">
                 {c.scanEvery}
               </p>
-              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] font-semibold text-[var(--ui-text)]">
                 {brand.scan_enabled
                   ? c.hours.replace("{n}", String(brand.scan_interval_hours))
                   : c.scheduleOffValue}
@@ -2040,8 +2271,11 @@ export default function GuardBrandProtection() {
           <p className="mt-2 text-[11.5px] text-[var(--ui-ink-2)]">{c.scheduledOff}</p>
         )}
         {brand.last_scan_error && (
-          <p className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
-            {c.scanFailed} {brand.last_scan_error}
+          <p
+            className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700"
+            title={brand.last_scan_error}
+          >
+            {c.scanFailed} {scanErrorLabel(brand.last_scan_error)}
           </p>
         )}
 
@@ -2090,19 +2324,22 @@ export default function GuardBrandProtection() {
                             {ok ? c.statusOk : c.statusFailed}
                           </span>
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.queries}
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.candidates}
                         </td>
-                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                        <td className="px-3 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                           {scan.alerts_created}
                         </td>
                         <td className="max-w-[340px] px-3 py-2.5 align-top">
                           {!ok ? (
-                            <span className="break-words text-red-600">
-                              {scan.error || c.scanFailed}
+                            <span
+                              className="break-words text-red-600"
+                              title={scan.error || undefined}
+                            >
+                              {scanErrorLabel(scan.error) || c.scanFailed}
                             </span>
                           ) : (
                             <div className="space-y-1">
@@ -2127,7 +2364,7 @@ export default function GuardBrandProtection() {
                                     {scan.alerts.slice(0, 5).map((item, idx) => (
                                       <li
                                         key={`${scan.id}-${item.id || idx}`}
-                                        className="text-[10.5px] text-[var(--ui-ink)]"
+                                        className="text-[10.5px] text-[var(--ui-text)]"
                                       >
                                         <strong>
                                           {alertTypeLabel(item.type || "", c)}
@@ -2173,6 +2410,7 @@ export default function GuardBrandProtection() {
               ["FAKE_LISTING", c.fakeListing],
               ["DUPLICATE_LISTING", c.duplicateListing],
               ["REVIEW_ANOMALY", c.reviewAnomaly],
+              ["SUSPICIOUS_MEDIA", c.mediaAlert],
               ["DATA_TAMPERED", c.tampered],
               ["LOOKALIKE_DOMAIN", c.lookalike],
               ["WEBSITE_IMPERSONATION", c.impersonation],
@@ -2223,13 +2461,13 @@ export default function GuardBrandProtection() {
         </div>
 
         <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-          <p className="font-bold text-[var(--ui-ink)]">{c.actionsInfoTitle}</p>
+          <p className="font-bold text-[var(--ui-text)]">{c.actionsInfoTitle}</p>
           <p className="mt-1">{c.actionsInfo}</p>
         </div>
 
         {!alertsQuery.isPending && !alertsQuery.isError && alerts.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5 shadow-[0_12px_30px_-28px_rgba(26,18,48,0.45)] dark:shadow-none">
-            <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+            <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-text)]">
               <input
                 type="checkbox"
                 checked={allSelected}
@@ -2264,7 +2502,7 @@ export default function GuardBrandProtection() {
                   type="button"
                   onClick={() => void bulkUpdateStatus("RESOLVED")}
                   disabled={busy !== null}
-                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
+                  className="inline-flex h-8 items-center justify-center rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 text-[11.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10 active:translate-y-px disabled:opacity-50"
                 >
                   {c.markResolved}
                 </button>
@@ -2312,17 +2550,127 @@ export default function GuardBrandProtection() {
             {alerts.map((alert) => {
               const detected = alert.detected_value || {};
               const expected = alert.expected_value || {};
-              const changes = Array.isArray(detected.changes)
-                ? (detected.changes as { field?: string; label?: string; old?: unknown; new?: unknown }[])
+              const rawChanges = Array.isArray(detected.changes)
+                ? (detected.changes as {
+                    field?: string;
+                    label?: string;
+                    old?: unknown;
+                    new?: unknown;
+                    origin?: string;
+                    change_id?: string;
+                  }[])
                 : [];
+              const alertOrigin =
+                typeof detected.origin === "string" && detected.origin
+                  ? detected.origin
+                  : rawChanges.length
+                    ? "listing_changed"
+                    : "";
+              const normalizedChanges = rawChanges
+                .map((item) => {
+                  const origin = item.origin || alertOrigin;
+                  const oldText = formatGuardValue(
+                    item.field,
+                    item.old,
+                    locale,
+                    guardValueLabels,
+                  );
+                  const newText = formatGuardValue(
+                    item.field,
+                    item.new,
+                    locale,
+                    guardValueLabels,
+                  );
+                  const sameDisplay =
+                    oldText === newText &&
+                    !(isEmptyGuardValue(item.old) && isEmptyGuardValue(item.new));
+                  const pendingLike =
+                    origin === "pending_edit" || origin === "diff_mask";
+                  const pendingFlag =
+                    pendingLike &&
+                    (sameDisplay ||
+                      isEmptyGuardValue(item.new) ||
+                      guardValueCanonical(item.old) ===
+                        guardValueCanonical(item.new));
+                  return {
+                    ...item,
+                    origin,
+                    oldText,
+                    newText,
+                    pendingLike,
+                    pendingFlag,
+                    sameDisplay,
+                  };
+                })
+                .filter(
+                  (item) =>
+                    item.pendingFlag ||
+                    !(
+                      item.sameDisplay ||
+                      (isEmptyGuardValue(item.old) &&
+                        isEmptyGuardValue(item.new))
+                    ),
+                );
+              const realChanges = normalizedChanges.filter(
+                (item) => !item.pendingFlag,
+              );
+              const pendingFlags = normalizedChanges.filter(
+                (item) => item.pendingFlag,
+              );
+              const originKey =
+                alertOrigin || normalizedChanges[0]?.origin || "";
               const isWebsite = isWebsiteAlert(alert.alert_type);
               const fake = alert.alert_type === "FAKE_LISTING";
               const duplicate = alert.alert_type === "DUPLICATE_LISTING";
               const impersonation =
                 alert.alert_type === "WEBSITE_IMPERSONATION";
+              const media = alert.alert_type === "SUSPICIOUS_MEDIA";
+              const mediaSource = String(detected.media_source || "");
+              const mediaSourceLabel =
+                mediaSource === "review" ? c.mediaSourceReview : c.mediaSourceGallery;
+              const mediaBranchPlaceId =
+                typeof detected.branch_place_id === "string"
+                  ? detected.branch_place_id
+                  : "";
+              const rawMediaUrl =
+                typeof detected.media_url === "string" ? detected.media_url : null;
+              const mediaUrl =
+                media &&
+                rawMediaUrl &&
+                (rawMediaUrl.startsWith("/media-files/") ||
+                  rawMediaUrl.startsWith("https://"))
+                  ? resolveMediaUrl(rawMediaUrl)
+                  : null;
+              const mediaCategories = Array.isArray(detected.categories)
+                ? (detected.categories as unknown[]).map((item) => String(item))
+                : [];
+              const mediaSummary =
+                typeof detected.summary === "string" ? detected.summary : "";
+              const mediaReasons = Array.isArray(detected.reasons)
+                ? (detected.reasons as unknown[]).map((item) => String(item))
+                : [];
+              const mediaConfidence =
+                typeof detected.confidence === "number"
+                  ? detected.confidence
+                  : null;
+              const mediaSha =
+                typeof detected.content_sha256 === "string"
+                  ? detected.content_sha256
+                  : "";
+              const previewWithheld = Boolean(detected.preview_withheld);
+              const googleMediaName =
+                typeof detected.google_media_name === "string"
+                  ? detected.google_media_name
+                  : "";
+              const canDeleteGalleryMedia =
+                media &&
+                mediaSource === "gallery" &&
+                Boolean(alert.channel_id) &&
+                googleMediaName.startsWith("accounts/");
               const maps = isWebsite
                 ? null
-                : mapsPlaceUrl(alert.place_id) ?? safeHttpUrl(alert.google_maps_uri);
+                : mapsPlaceUrl(media ? mediaBranchPlaceId : alert.place_id) ??
+                  safeHttpUrl(alert.google_maps_uri);
               const report = safeHttpUrl(alert.report_url);
               const websiteDomain = String(
                 detected.domain || (alert.place_id || "").replace(/^web:/, ""),
@@ -2347,7 +2695,8 @@ export default function GuardBrandProtection() {
                 <li
                   key={alert.id}
                   style={{
-                    borderInlineStartColor: fake || impersonation ? "#dc2626" : "#d97706",
+                    borderInlineStartColor:
+                      fake || impersonation || media ? "#B42318" : "#d97706",
                   }}
                   className={`rounded-[8px] border border-s-4 border-[var(--ui-line)] p-4 transition ${
                     selectedAlertIds.has(alert.id)
@@ -2377,7 +2726,7 @@ export default function GuardBrandProtection() {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            fake || impersonation
+                            fake || impersonation || media
                               ? "bg-red-600 text-white"
                               : "bg-amber-600 text-white"
                           }`}
@@ -2388,10 +2737,18 @@ export default function GuardBrandProtection() {
                           {statusLabel(alert.status)}
                         </span>
                         <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
-                          {alert.severity}
+                          {severityLabel(alert.severity)}
                         </span>
+                        {alert.source && (
+                          <span
+                            className="rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--ui-ink-2)]"
+                            title={c.detectedOriginLabel}
+                          >
+                            {sourceCheckLabel(alert.source)}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-2 text-[13px] font-bold text-[var(--ui-ink)]">
+                      <p className="mt-2 text-[13px] font-bold text-[var(--ui-text)]">
                         {alert.listing_name ||
                           (isWebsite ? websiteDomain : alert.place_id)}
                       </p>
@@ -2415,7 +2772,14 @@ export default function GuardBrandProtection() {
                         )
                       )}
                       <p className="mt-1 break-all text-[10.5px] text-[var(--ui-ink-2)]">
-                        {isWebsite ? (
+                        {media ? (
+                          <>
+                            {c.branchLabel}:{" "}
+                            {mediaBranchPlaceId || alert.listing_name || "—"}
+                            {" · "}
+                            {mediaSourceLabel}
+                          </>
+                        ) : isWebsite ? (
                           <>
                             {websiteUrl ? (
                               <a
@@ -2444,10 +2808,88 @@ export default function GuardBrandProtection() {
                     </span>
                   </div>
 
-                  {fake ? (
+                  {media ? (
+                    <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <p className="font-bold text-[var(--ui-text)]">
+                          {c.mediaEvidence}
+                        </p>
+                        <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
+                          {mediaSourceLabel}
+                        </span>
+                      </div>
+                      <div className="mt-2 grid gap-3 sm:grid-cols-[minmax(0,160px)_minmax(0,1fr)]">
+                        {mediaUrl && (
+                          <img
+                            src={mediaUrl}
+                            alt={c.mediaEvidence}
+                            className="max-h-40 w-full rounded-[6px] border border-[var(--ui-line)] object-contain"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          {previewWithheld && (
+                            <p className="mb-1 text-[10.5px] font-semibold text-amber-800">
+                              {c.previewWithheld}
+                            </p>
+                          )}
+                          <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {c.mediaCategories}
+                          </p>
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {mediaCategories.length > 0 ? (
+                              mediaCategories.map((category) => (
+                                <span
+                                  key={category}
+                                  className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-800"
+                                >
+                                  {c.mediaCategoryLabels[category] || category}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[var(--ui-ink-2)]">—</span>
+                            )}
+                          </div>
+                          {mediaSummary && (
+                            <p className="mt-2 leading-relaxed text-[var(--ui-text)]">
+                              {mediaSummary}
+                            </p>
+                          )}
+                          {mediaReasons.length > 0 && (
+                            <ul className="mt-1.5 list-disc space-y-0.5 ps-4 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                              {mediaReasons.slice(0, 4).map((item, idx) => (
+                                <li key={`${alert.id}-media-${idx}`}>{item}</li>
+                              ))}
+                            </ul>
+                          )}
+                          <dl className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                            {mediaConfidence !== null && (
+                              <div>
+                                <dt className="font-bold text-[var(--ui-text)]">
+                                  {c.mediaConfidence}
+                                </dt>
+                                <dd className="text-[var(--ui-ink-2)]">
+                                  {Math.round(mediaConfidence * 100)}%
+                                </dd>
+                              </div>
+                            )}
+                            {mediaSha && (
+                              <div className="min-w-0">
+                                <dt className="font-bold text-[var(--ui-text)]">
+                                  {c.mediaFingerprint}
+                                </dt>
+                                <dd className="break-all font-sans text-[10px] text-[var(--ui-ink-2)]">
+                                  {mediaSha}
+                                </dd>
+                              </div>
+                            )}
+                          </dl>
+                        </div>
+                      </div>
+                    </div>
+                  ) : fake ? (
                     <dl className="mt-3 grid gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px] sm:grid-cols-2">
                       <div>
-                        <dt className="font-bold text-[var(--ui-ink)]">{c.detected}</dt>
+                        <dt className="font-bold text-[var(--ui-text)]">{c.detected}</dt>
                         <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             detected.phone ? `${c.phone}: ${String(detected.phone)}` : null,
@@ -2458,7 +2900,7 @@ export default function GuardBrandProtection() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="font-bold text-[var(--ui-ink)]">{c.expected}</dt>
+                        <dt className="font-bold text-[var(--ui-text)]">{c.expected}</dt>
                         <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                           {[
                             Array.isArray(expected.official_phones) && expected.official_phones.length
@@ -2475,7 +2917,7 @@ export default function GuardBrandProtection() {
                     </dl>
                   ) : isWebsite ? (
                     <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
-                      <p className="font-bold text-[var(--ui-ink)]">{c.websiteEvidence}</p>
+                      <p className="font-bold text-[var(--ui-text)]">{c.websiteEvidence}</p>
                       <div className="mt-1.5 flex flex-wrap gap-1">
                         {websiteSignals.length > 0 ? (
                           websiteSignals.map((signal) => (
@@ -2493,7 +2935,7 @@ export default function GuardBrandProtection() {
                       <dl className="mt-2.5 grid gap-2 sm:grid-cols-2">
                         {websiteUrl && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.websiteUrl}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.websiteUrl}</dt>
                             <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
                               <a
                                 href={websiteUrl}
@@ -2507,14 +2949,14 @@ export default function GuardBrandProtection() {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <dt className="font-bold text-[var(--ui-ink)]">{c.domain}</dt>
+                          <dt className="font-bold text-[var(--ui-text)]">{c.domain}</dt>
                           <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
                             {websiteDomain || "—"}
                           </dd>
                         </div>
                         {typeof detected.registrar === "string" && detected.registrar && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.registrar}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.registrar}</dt>
                             <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                               {detected.registrar}
                             </dd>
@@ -2522,7 +2964,7 @@ export default function GuardBrandProtection() {
                         )}
                         {typeof detected.abuse_email === "string" && detected.abuse_email && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.registrarAbuse}
                             </dt>
                             <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
@@ -2533,7 +2975,7 @@ export default function GuardBrandProtection() {
                         {typeof detected.domain_created_at === "string" &&
                           detected.domain_created_at && (
                             <div className="min-w-0">
-                              <dt className="font-bold text-[var(--ui-ink)]">
+                              <dt className="font-bold text-[var(--ui-text)]">
                                 {c.domainCreated}
                               </dt>
                               <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
@@ -2549,7 +2991,7 @@ export default function GuardBrandProtection() {
                           )}
                         {typeof detected.web_risk_flagged === "boolean" && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.webRiskStatus}
                             </dt>
                             <dd
@@ -2569,7 +3011,7 @@ export default function GuardBrandProtection() {
                           detected.final_url &&
                           detected.final_url !== websiteUrl && (
                             <div className="min-w-0">
-                              <dt className="font-bold text-[var(--ui-ink)]">
+                              <dt className="font-bold text-[var(--ui-text)]">
                                 {c.finalUrl}
                               </dt>
                               <dd className="mt-0.5 break-all leading-relaxed text-[var(--ui-ink-2)]">
@@ -2579,7 +3021,7 @@ export default function GuardBrandProtection() {
                           )}
                         {typeof detected.http_status === "number" && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">
+                            <dt className="font-bold text-[var(--ui-text)]">
                               {c.httpStatus}
                             </dt>
                             <dd className="mt-0.5 leading-relaxed text-[var(--ui-ink-2)]">
@@ -2589,14 +3031,14 @@ export default function GuardBrandProtection() {
                         )}
                         {typeof detected.title === "string" && detected.title && (
                           <div className="min-w-0">
-                            <dt className="font-bold text-[var(--ui-ink)]">{c.pageTitle}</dt>
+                            <dt className="font-bold text-[var(--ui-text)]">{c.pageTitle}</dt>
                             <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                               {detected.title}
                             </dd>
                           </div>
                         )}
                         <div className="min-w-0">
-                          <dt className="font-bold text-[var(--ui-ink)]">{c.expectedWebsites}</dt>
+                          <dt className="font-bold text-[var(--ui-text)]">{c.expectedWebsites}</dt>
                           <dd className="mt-0.5 break-words leading-relaxed text-[var(--ui-ink-2)]">
                             {[
                               officialDomains.length
@@ -2612,16 +3054,152 @@ export default function GuardBrandProtection() {
                         </div>
                       </dl>
                     </div>
-                  ) : changes.length > 0 ? (
-                    <ul className="mt-3 space-y-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
-                      {changes.map((item, idx) => (
-                        <li key={`${alert.id}-${idx}`} className="text-[var(--ui-ink)]">
-                          <strong>{item.label || item.field}:</strong>{" "}
-                          <span className="text-red-700 line-through">{String(item.old ?? "—")}</span>{" "}
-                          → <span className="font-semibold">{String(item.new ?? "—")}</span>
-                        </li>
-                      ))}
-                    </ul>
+                  ) : normalizedChanges.length > 0 ? (
+                    <div className="mt-3 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3 text-[11.5px]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          {realChanges.length > 0 && (
+                            <p className="font-bold text-[var(--ui-text)]">
+                              {realChanges.length === 1
+                                ? c.changesCountOne
+                                : c.changesCountMany.replace(
+                                    "{n}",
+                                    String(realChanges.length),
+                                  )}
+                            </p>
+                          )}
+                          <p className="mt-0.5 text-[10.5px] font-semibold text-amber-800">
+                            {c.detectedOriginLabel}: {originLabel(originKey)}
+                          </p>
+                        </div>
+                        {pendingFlags.length > 0 && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                            {c.pendingFlagsCount.replace(
+                              "{n}",
+                              String(pendingFlags.length),
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      {realChanges.length > 0 && (
+                        <ul className="mt-2.5 space-y-2">
+                          {realChanges.map((item, idx) => {
+                            const rowKey = `${alert.id}-${idx}`;
+                            const expanded = expandedChangeKeys.has(rowKey);
+                            const long =
+                              (item.oldText?.length ?? 0) > 140 ||
+                              (item.newText?.length ?? 0) > 140;
+                            return (
+                              <li
+                                key={`${alert.id}-${item.field || "field"}-${idx}`}
+                                className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-2.5"
+                              >
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <strong className="text-[var(--ui-text)]">
+                                    {item.label || item.field || "—"}
+                                  </strong>
+                                  {item.pendingLike && (
+                                    <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-900">
+                                      {item.origin === "pending_edit"
+                                        ? c.pendingEditFlag
+                                        : c.diffMaskFlag}
+                                    </span>
+                                  )}
+                                </div>
+                                {long ? (
+                                  <>
+                                    <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-red-700">
+                                          {c.beforeLabel}
+                                        </p>
+                                        <p
+                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-ink-2)] ${
+                                            expanded ? "" : "line-clamp-3"
+                                          }`}
+                                          dir="auto"
+                                        >
+                                          {item.oldText || "—"}
+                                        </p>
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-[0.06em] text-emerald-700">
+                                          {c.afterLabel}
+                                        </p>
+                                        <p
+                                          className={`mt-0.5 whitespace-pre-line break-words text-[11px] leading-relaxed text-[var(--ui-text)] ${
+                                            expanded ? "" : "line-clamp-3"
+                                          }`}
+                                          dir="auto"
+                                        >
+                                          {item.newText || c.valueNotPublished}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        toggleExpandedChange(rowKey)
+                                      }
+                                      className="mt-1 text-[10.5px] font-bold text-deep-violet hover:underline"
+                                    >
+                                      {expanded
+                                        ? c.showLessValue
+                                        : c.showFullValue}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <p
+                                    className="mt-1 break-words leading-relaxed"
+                                    dir="auto"
+                                  >
+                                    <span className="text-red-700 line-through">
+                                      {item.oldText || "—"}
+                                    </span>
+                                    {" → "}
+                                    <span className="font-semibold text-[var(--ui-text)]">
+                                      {item.newText || "—"}
+                                    </span>
+                                  </p>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                      {pendingFlags.length > 0 && (
+                        <ul className="mt-2.5 space-y-1.5">
+                          {pendingFlags.map((item, idx) => (
+                            <li
+                              key={`${alert.id}-pending-${item.field || "field"}-${idx}`}
+                              className="flex flex-wrap items-start justify-between gap-2 rounded-[8px] border border-amber-200 bg-amber-50 px-2.5 py-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-bold text-[var(--ui-text)]">
+                                  {item.label || item.field || "—"}
+                                </p>
+                                <p
+                                  className="mt-0.5 break-words text-[11px] text-[var(--ui-ink-2)]"
+                                  dir="auto"
+                                >
+                                  {item.oldText ||
+                                    item.newText ||
+                                    c.valueNotPublished}
+                                </p>
+                              </div>
+                              <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                {item.origin === "pending_edit"
+                                  ? c.pendingEditFlag
+                                  : c.diffMaskFlag}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p className="mt-2.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                        {c.originNote}
+                      </p>
+                    </div>
                   ) : null}
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] pt-3 text-[11.5px]">
@@ -2726,10 +3304,62 @@ export default function GuardBrandProtection() {
                         title={c.tipMarkResolved}
                         onClick={() => void setAlert(alert.id, "RESOLVED")}
                         disabled={busy !== null}
-                        className="inline-flex h-8 items-center justify-center rounded-[8px] border border-emerald-300 bg-emerald-50 px-3 text-[11.5px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:translate-y-px disabled:opacity-50"
+                        className="inline-flex h-8 items-center justify-center rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 text-[11.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10 active:translate-y-px disabled:opacity-50"
                       >
                         {c.markResolved}
                       </button>
+                    )}
+                    {media &&
+                      alert.status !== "IGNORED" &&
+                      alert.status !== "RESOLVED" && (
+                        <button
+                          type="button"
+                          title={c.tipIgnoreMedia}
+                          onClick={() => void setAlert(alert.id, "IGNORED")}
+                          disabled={busy !== null}
+                          className={SECONDARY_BUTTON}
+                        >
+                          {c.ignoreMedia}
+                        </button>
+                      )}
+                    {canDeleteGalleryMedia &&
+                      alert.status !== "RESOLVED" &&
+                      alert.status !== "IGNORED" &&
+                      (deleteConfirmId === alert.id ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 rounded-[8px] border border-red-200 bg-red-50 px-2.5 py-1.5 text-[10.5px] leading-snug text-red-800">
+                          <span>{c.deleteMediaConfirm}</span>
+                          <button
+                            type="button"
+                            onClick={() => void deleteMedia(alert.id)}
+                            disabled={busy !== null}
+                            className="inline-flex h-7 items-center rounded-[6px] bg-red-600 px-2 text-[10.5px] font-bold text-white disabled:opacity-50"
+                          >
+                            {c.confirmDelete}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirmId(null)}
+                            disabled={busy !== null}
+                            className={SECONDARY_BUTTON}
+                          >
+                            {c.cancel}
+                          </button>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          title={c.tipDeleteMedia}
+                          onClick={() => setDeleteConfirmId(alert.id)}
+                          disabled={busy !== null}
+                          className="inline-flex h-8 items-center justify-center rounded-[8px] border border-red-300 bg-red-50 px-3 text-[11.5px] font-bold text-red-700 transition hover:bg-red-100 active:translate-y-px disabled:opacity-50"
+                        >
+                          {c.deleteMedia}
+                        </button>
+                      ))}
+                    {media && mediaSource === "review" && (
+                      <span className="text-[10.5px] text-[var(--ui-ink-2)]">
+                        {c.mediaDeleteReviewHint}
+                      </span>
                     )}
                     {(fake || isWebsite) &&
                       alert.status !== "IGNORED" &&
@@ -2744,14 +3374,14 @@ export default function GuardBrandProtection() {
                           {isWebsite ? c.websiteWhitelist : c.whitelistAlert}
                         </button>
                       )}
-                    {!fake && !isWebsite && alert.channel_id && (
-                      <a
-                        href={`/dashboard/guard?channel=${encodeURIComponent(alert.channel_id)}`}
+                    {!media && !fake && !isWebsite && alert.channel_id && (
+                      <Link
+                        href={`/dashboard/guard/locations/${encodeURIComponent(alert.channel_id)}`}
                         title={c.tipViewChanges}
                         className="ms-1 font-bold text-deep-violet hover:underline"
                       >
                         {c.viewChanges}
-                      </a>
+                      </Link>
                     )}
                   </div>
                     </div>

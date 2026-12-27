@@ -14,6 +14,8 @@ import WhatsAppUsageCard from "@/components/channels/WhatsAppUsageCard";
 import PlatformMark from "@/components/channels/PlatformMark";
 import LocationAiCard from "@/components/channels/google/LocationAiCard";
 import FoodicsChannelCard from "@/components/integrations/FoodicsChannelCard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { setActiveConnectImport } from "@/lib/connect-import";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -56,6 +58,7 @@ function ConnectHub() {
   const { t } = useI18n();
   const ch = t.dashboard.channels;
   const queryClient = useQueryClient();
+  const socialInboxAllowed = useFeatureEnabled("social_inbox");
   const [googleBusy, setGoogleBusy] = useState(false);
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [urlDismissed, setUrlDismissed] = useState(false);
@@ -203,10 +206,10 @@ function ConnectHub() {
 
   return (
     <div className="h-full overflow-y-auto p-4 pb-24 space-y-5 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl space-y-5">
+      <div className="w-full space-y-5">
       <div>
         <h1 className="text-[20px] font-bold text-ink dark:text-fog">{ch.hub.title}</h1>
-        <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
+        <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
           {ch.hub.subtitle}
         </p>
       </div>
@@ -228,7 +231,7 @@ function ConnectHub() {
         </div>
       )}
 
-      {loading && <p className="text-[12px] text-ink/40 dark:text-fog/40">{ch.hub.loading}</p>}
+      {loading && <p className="text-[12px] text-ink/65 dark:text-fog/65">{ch.hub.loading}</p>}
 
       <section className="space-y-3">
         <h2 className="text-[15px] font-semibold text-ink dark:text-fog">
@@ -256,12 +259,12 @@ function ConnectHub() {
                   </span>
                 )}
                 {googleActive.length === 0 && googleDisconnected.length > 0 && (
-                  <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/50 dark:bg-fog/[0.08] dark:text-fog/50">
+                  <span className="rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65">
                     {ch.hub.disconnected}
                   </span>
                 )}
               </div>
-              <p className="text-[12px] text-ink/40 dark:text-fog/40">
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">
                 {ch.hub.googleDesc}
               </p>
               {needsReconnect && (
@@ -285,7 +288,7 @@ function ConnectHub() {
               <button
                 onClick={() => void connectGoogle()}
                 disabled={googleBusy}
-                className="min-h-8 rounded-lg bg-[#1a73e8] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#1765cc] disabled:opacity-50"
+                className="min-h-8 rounded-lg bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-50"
               >
                 {googleBusy ? (
                   <LogoLoader size={14} />
@@ -317,13 +320,19 @@ function ConnectHub() {
       <section className="space-y-3">
         <div>
           <h2 className="text-[15px] font-semibold text-ink dark:text-fog">{ch.hub.messagingTitle}</h2>
-          <p className="text-[11px] text-ink/35 dark:text-fog/35">{ch.hub.messagingSub}</p>
+          <p className="text-[11px] text-ink/65 dark:text-fog/65">{ch.hub.messagingSub}</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <MetaConnections onNotice={(kind, text) => setBanner({ kind, text })} />
-          {X_ENABLED && <XConnection />}
-        </div>
-        <WhatsAppUsageCard />
+        {socialInboxAllowed === false ? (
+          <PlanRequiredCard feature="social_inbox" />
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <MetaConnections onNotice={(kind, text) => setBanner({ kind, text })} />
+              {X_ENABLED && <XConnection />}
+            </div>
+            <WhatsAppUsageCard />
+          </>
+        )}
       </section>
 
       <hr className="border-ink/[0.06] dark:border-fog/[0.06]" />

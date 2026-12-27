@@ -247,8 +247,18 @@ async def engine():
                     "channels": True, "messaging": True,
                     "ai_replies": True, "posts": True, "media": True, "reviews": True,
                     "benchmarking": True, "benchmark_external": True,
+                    # New plan-alignment gates default on for the test tenant;
+                    # individual gate tests toggle them off on the plan row.
+                    "reports": True, "employee_mentions": True,
+                    "social_inbox": True, "review_requests": True,
+                    "guard": True, "brand_protection": True,
+                    "integrations_api": True,
+                    "scheduling": True, "verifications": True,
+                    "bulk_edit_csv": True, "ticket_assignment": True,
+                    "databank": True, "leads": True,
                 },
                 is_active=True,
+                is_public=False,
                 sort_order=0,
             ),
             Plan(
@@ -265,8 +275,13 @@ async def engine():
                     "ai_replies": True, "posts": True, "media": True, "reviews": True,
                     "benchmarking": True, "benchmark_external": True,
                     "analytics": True, "automation": True,
+                    "reports": True, "employee_mentions": True,
+                    "social_inbox": True, "review_requests": True,
+                    "guard": True, "brand_protection": True,
+                    "integrations_api": True,
                 },
                 is_active=True,
+                is_public=False,
                 sort_order=2,
             ),
         ])

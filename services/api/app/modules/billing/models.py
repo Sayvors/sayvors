@@ -300,6 +300,10 @@ class Plan(Base):
     # Feature flags / arbitrary limits.
     features: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Whether the plan is shown in the public/tenant catalog (Core/Growth/
+    # Enterprise). Legacy rows stay active for existing subscribers but are
+    # hidden from the pricing surface.
+    is_public: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)

@@ -19,10 +19,10 @@ function buckets(subject: ComparisonSubject): StarBucket[] | null {
   const mid = Math.max(0, base - five - four - one);
   if (base <= 0) return null;
   return [
-    { key: "5", label: "5★", value: five, color: "#5FA87A" },
-    { key: "4", label: "4★", value: four, color: "#8FC9A9" },
-    { key: "23", label: "2-3★", value: mid, color: "#C7C2D0" },
-    { key: "1", label: "1★", value: one, color: "#E2A1B2" },
+    { key: "5", label: "5★", value: five, color: "#3D1D6E" },
+    { key: "4", label: "4★", value: four, color: "#B0338A" },
+    { key: "23", label: "2-3★", value: mid, color: "#FF4F6E" },
+    { key: "1", label: "1★", value: one, color: "#FF4F6E" },
   ];
 }
 
@@ -55,10 +55,10 @@ export default function StarDistributionBars({
         </div>
         <div className="flex flex-wrap gap-2 text-[9px] font-semibold text-[#3B2D5E]">
           {[
-            ["5★", "#5FA87A"],
-            ["4★", "#8FC9A9"],
-            ["2-3★", "#C7C2D0"],
-            ["1★", "#E2A1B2"],
+            ["5★", "#3D1D6E"],
+            ["4★", "#B0338A"],
+            ["2-3★", "#FF4F6E"],
+            ["1★", "#FF4F6E"],
           ].map(([label, color]) => (
             <span key={label} className="inline-flex items-center gap-1">
               <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
@@ -89,7 +89,7 @@ export default function StarDistributionBars({
                   return pct > 0 ? <span key={k.key} className="h-full" style={{ width: `${pct}%`, backgroundColor: k.color }} /> : null;
                 })}
               </div>
-              <span className="font-mono text-[10px] font-semibold text-[#3B2D5E]">{total}</span>
+              <span className="font-sans text-[10px] font-semibold text-[#3B2D5E]">{total}</span>
             </li>
           );
         })}

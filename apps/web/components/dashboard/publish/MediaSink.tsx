@@ -67,7 +67,7 @@ export default function MediaSink({
   const { t, locale } = useI18n();
   const md = t.publish.media;
   const pc = t.publish.composer;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const fileInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   // Google posts take a single photo, max 5MB, min 250px, and no video.
@@ -272,8 +272,8 @@ export default function MediaSink({
   const tabClass = (active: boolean) =>
     `flex-1 rounded-[8px] px-3 py-2 text-[12px] font-bold transition duration-200 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
-        ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)]"
-        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+        ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)]"
+        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
   return (
@@ -299,7 +299,7 @@ export default function MediaSink({
             )}
           </div>
           <div className="min-w-[9rem] flex-1">
-            <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">
+            <p className="truncate text-[13px] font-bold text-[var(--ui-text)]">
               {media.fileName ?? media.url}
             </p>
             <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -307,7 +307,7 @@ export default function MediaSink({
               {media.sizeBytes ? ` · ${formatBytes(media.sizeBytes)}` : ""}
             </p>
             {thumbLabel && (
-              <p className="mt-1 text-[11px] font-semibold text-[var(--ui-ink)]">
+              <p className="mt-1 text-[11px] font-semibold text-[var(--ui-text)]">
                 {fill(md.frameMirrors, { label: thumbLabel })}
               </p>
             )}
@@ -370,14 +370,14 @@ export default function MediaSink({
                   : "border-[var(--ui-line-strong)] hover:border-[var(--ui-ink)]/40"
               }`}
             >
-              <span className="flex h-14 w-14 items-center justify-center rounded-[8px] bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_10px_20px_-14px_rgba(61,29,110,0.6)]">
+              <span className="flex h-14 w-14 items-center justify-center rounded-[8px] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_10px_20px_-14px_rgba(61,29,110,0.6)]">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden>
                   <rect x="3" y="3" width="18" height="18" rx="2" />
                   <circle cx="8.5" cy="8.5" r="1.5" />
                   <path d="M21 15l-5-5L5 21" />
                 </svg>
               </span>
-              <p className="mt-3 text-[14px] font-bold text-[var(--ui-ink)]">{md.dropTitle}</p>
+              <p className="mt-3 text-[14px] font-bold text-[var(--ui-text)]">{md.dropTitle}</p>
               <p className="mt-1 text-[11.5px] text-[var(--ui-ink-2)]">{fill(md.dropSub, { n: fmt(maxMb) })}</p>
               <button
                 type="button"
@@ -405,7 +405,7 @@ export default function MediaSink({
                   }}
                   placeholder={md.pastePh}
                   aria-label={md.pasteAria}
-                  className="clay-input min-w-[12rem] flex-1 px-3 py-2 text-[12px] text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+                  className="clay-input min-w-[12rem] flex-1 px-3 py-2 text-[12px] text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
                 />
                 <button
                   type="button"

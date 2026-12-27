@@ -20,11 +20,11 @@ import {
 } from "@/lib/api-billing";
 
 const inputCls =
-  "w-full rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/30 disabled:opacity-50 dark:border-fog/[0.1] dark:bg-ink dark:text-fog";
+  "w-full rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 disabled:opacity-50 dark:border-fog/[0.1] dark:bg-ink dark:text-fog";
 
 function fieldInput(hasError: boolean): string {
   return hasError
-    ? `${inputCls} border-coral/70 focus:border-coral`
+    ? `${inputCls} border-red-500 focus:border-red-500`
     : inputCls;
 }
 
@@ -33,11 +33,11 @@ function Field({ label, hint, required, error, children }: { label: string; hint
     <div>
       <label className="mb-1 block text-[12px] font-medium text-ink/60 dark:text-fog/60">
         {label}
-        {required && <span className="ml-0.5 font-bold text-coral">*</span>}
-        {hint && <span className="ml-1.5 font-normal text-ink/40 dark:text-fog/40">{hint}</span>}
+        {required && <span className="ml-0.5 font-bold text-red-600">*</span>}
+        {hint && <span className="ml-1.5 font-normal text-ink/65 dark:text-fog/65">{hint}</span>}
       </label>
       {children}
-      {error && <p className="mt-1 text-[11px] font-medium text-coral">{error}</p>}
+      {error && <p className="mt-1 text-[11px] font-medium text-red-600">{error}</p>}
     </div>
   );
 }
@@ -73,7 +73,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 function fmtMoney(n: number, locale: string): string {
-  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return `$${new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n)}`;
@@ -83,7 +83,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
       <h2 className="text-[15px] font-bold text-ink dark:text-fog">{title}</h2>
-      <p className="mt-0.5 text-[12px] text-ink/45 dark:text-fog/45">{subtitle}</p>
+      <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">{subtitle}</p>
       <div className="mt-4 space-y-4">{children}</div>
     </section>
   );
@@ -411,11 +411,11 @@ export default function BillingPage() {
   const lowBalance = budget !== null && budget.balance_cents < 200;
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
+    <div className="h-full overflow-y-auto space-y-5 px-4 py-4 sm:px-6 sm:py-6">
       <div>
         <Breadcrumbs items={[{ label: b.title }]} />
         <h1 className="mt-2 text-[20px] font-bold text-ink dark:text-fog">{b.title}</h1>
-        <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
+        <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
           {b.subtitle}
         </p>
       </div>
@@ -434,10 +434,10 @@ export default function BillingPage() {
           </span>
           <div>
             <p className="text-[13px] font-bold text-ink dark:text-fog">{b.ledgerTitle}</p>
-            <p className="text-[11px] text-ink/45 dark:text-fog/45">{b.ledgerDesc}</p>
+            <p className="text-[11px] text-ink/65 dark:text-fog/65">{b.ledgerDesc}</p>
           </div>
         </div>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0 text-deep-violet/60 transition group-hover:translate-x-0.5 dark:text-violet-soft/60" aria-hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0 text-deep-violet/75 transition group-hover:translate-x-0.5 dark:text-violet-soft/60" aria-hidden>
           <path d="M6 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </Link>
@@ -455,10 +455,10 @@ export default function BillingPage() {
             </span>
             <div>
               <p className="text-[13px] font-bold text-ink dark:text-fog">{b.topupTitle}</p>
-              <p className="text-[11px] text-ink/45 dark:text-fog/45">{b.topupDesc}</p>
+              <p className="text-[11px] text-ink/65 dark:text-fog/65">{b.topupDesc}</p>
             </div>
           </div>
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0 text-ink/30 transition group-hover:translate-x-0.5 dark:text-fog/30" aria-hidden>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4 shrink-0 text-ink/65 transition group-hover:translate-x-0.5 dark:text-fog/65" aria-hidden>
             <path d="M6 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </Link>
@@ -505,7 +505,7 @@ export default function BillingPage() {
               </div>
               <div className="text-right">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/60">{b.creditsLeft}</p>
-                <p className="mt-1 text-[30px] font-black tabular-nums leading-none">
+                <p className="mt-1 font-display text-[30px] font-black tabular-nums leading-none">
                   {budget ? fmtMoney(budget.balance_dollars, locale) : "—"}
                 </p>
                 {lowBalance ? (
@@ -522,7 +522,7 @@ export default function BillingPage() {
           {PAYMENTS_ENABLED && (
           <Section title={b.methodsTitle} subtitle={b.methodsSubtitle}>
             {methods.length === 0 ? (
-              <p className="rounded-lg bg-ink/[0.03] px-3 py-3 text-[12px] text-ink/50 dark:bg-fog/[0.04] dark:text-fog/50">
+              <p className="rounded-lg bg-ink/[0.03] px-3 py-3 text-[12px] text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
                 {b.noCards}
               </p>
             ) : (
@@ -547,9 +547,9 @@ export default function BillingPage() {
                           </span>
                         )}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-ink/45 dark:text-fog/45">
+                      <p className="mt-0.5 truncate text-[11px] text-ink/65 dark:text-fog/65">
                         {m.holder_name ?? b.noHolder}
-                        {m.expired && <span className="ml-1.5 font-bold text-coral">{b.expiredBadge}</span>}
+                        {m.expired && <span className="ml-1.5 font-bold text-red-600">{b.expiredBadge}</span>}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5 px-2.5">
@@ -571,7 +571,7 @@ export default function BillingPage() {
                           >
                             {b.confirm}
                           </button>
-                          <button onClick={() => setConfirmDelete(null)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink/50">
+                          <button onClick={() => setConfirmDelete(null)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-ink/65">
                             {b.keep}
                           </button>
                         </>
@@ -606,12 +606,12 @@ export default function BillingPage() {
                 </span>
               </button>
               {!showAddCard ? (
-                <p className="mt-1 text-[11px] text-ink/45 dark:text-fog/45">
+                <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">
                   {b.addCardHint}
                 </p>
               ) : (
                 <>
-                <p className="mt-0.5 text-[11px] text-ink/45 dark:text-fog/45">
+                <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
                   {b.addCardDetail}
                 </p>
                   <div className="mt-3">
@@ -687,7 +687,7 @@ export default function BillingPage() {
                         setMakeDefault(false);
                       }}
                       disabled={busy !== null}
-                      className="rounded-[8px] px-4 py-2 text-[12px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] disabled:opacity-40 dark:text-fog/50 dark:hover:bg-fog/[0.06]"
+                      className="rounded-[8px] px-4 py-2 text-[12px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] disabled:opacity-40 dark:text-fog/65 dark:hover:bg-fog/[0.06]"
                     >
                       {t.common.cancel}
                     </button>

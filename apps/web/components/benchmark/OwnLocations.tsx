@@ -190,20 +190,20 @@ export default function OwnLocations() {
 
               <div className="mt-4 grid grid-cols-3 gap-3">
                 <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
-                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.rating}</p>
-                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
+                  <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">{b.rating}</p>
+                  <p className="font-display text-[20px] font-bold leading-tight text-[#14101F]">
                     {location.overview ? location.overview.avg_rating.toFixed(1) : "—"}<span className="text-[12px] text-[#F5A623]">★</span>
                   </p>
                 </div>
                 <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
-                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.reviews.charAt(0).toUpperCase() + b.reviews.slice(1)}</p>
-                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
+                  <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">{b.reviews.charAt(0).toUpperCase() + b.reviews.slice(1)}</p>
+                  <p className="font-display text-[20px] font-bold leading-tight text-[#14101F]">
                     {location.overview?.total_reviews ?? "—"}
                   </p>
                 </div>
                 <div className="rounded-[8px] border border-[#E8E3F0] px-3 py-2.5">
-                  <p className="text-[9px] uppercase tracking-wide text-[#7C7392]">{b.replies}</p>
-                  <p className="font-mono text-[20px] font-bold leading-tight text-[#14101F]">
+                  <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">{b.replies}</p>
+                  <p className="font-display text-[20px] font-bold leading-tight text-[#14101F]">
                     {location.overview ? `${Math.round(location.overview.response_rate)}%` : "—"}
                   </p>
                 </div>
@@ -233,7 +233,7 @@ export default function OwnLocations() {
                       {b.addToHeatmap}
                     </button>
                   ) : (
-                    <span className="text-[10px] font-semibold text-[#0E5C36]">{b.onHeatmap}</span>
+                    <span className="text-[10px] font-semibold text-[#08583A]">{b.onHeatmap}</span>
                   )
                 ) : (
                   <span className="text-[10px] text-[#3B2D5E]" title="Google has not supplied a place id for this location">

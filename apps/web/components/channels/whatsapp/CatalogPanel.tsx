@@ -63,7 +63,7 @@ export default function CatalogPanel() {
   const { t, locale } = useI18n();
   const k = t.catalog;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [items, setItems] = useState<CatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -288,7 +288,7 @@ export default function CatalogPanel() {
             disabled={groundingBusy}
             onClick={() => void setGroundingForAll(!grounding)}
             className={`relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50 ${
-              grounding ? "bg-[var(--wa-accent)]" : "bg-[var(--wa-text-3)]/30"
+              grounding ? "bg-deep-violet" : "bg-[var(--wa-text-3)]/30"
             }`}
           >
             <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow-md transition-transform ${grounding ? "translate-x-[22px]" : "translate-x-0.5"}`} />
@@ -397,7 +397,7 @@ export default function CatalogPanel() {
                 <button onClick={() => void toggle(item, { active: !item.active })} disabled={busy === item.id} className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--wa-text-3)] hover:text-[var(--wa-text)] disabled:opacity-40">
                   {item.active ? k.hide : k.show}
                 </button>
-                <button onClick={() => void remove(item)} disabled={busy === item.id} aria-label={fill(k.deleteAria, { name: item.name })} className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--wa-text-3)] hover:text-[#c4304b] disabled:opacity-40">
+                <button onClick={() => void remove(item)} disabled={busy === item.id} aria-label={fill(k.deleteAria, { name: item.name })} className="rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--wa-text-3)] hover:text-[#B42318] disabled:opacity-40">
                   {k.delete}
                 </button>
               </li>

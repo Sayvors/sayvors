@@ -20,7 +20,7 @@ export default function LifetimeHero({
 }) {
   const { t, locale } = useI18n();
   const c = t.benchmark.compare;
-  const number = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US");
+  const number = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US");
 
   return (
     <section
@@ -55,13 +55,13 @@ export default function LifetimeHero({
                   key={subject.key}
                   scope="col"
                   className={`min-w-[145px] border-b border-r border-[var(--ui-line)] px-3 py-2 align-bottom last:border-r-0 ${
-                    subject.key === mainKey ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
+                    subject.key === mainKey ? "bg-fog" : "bg-[#FAFAFB]"
                   }`}
                 >
                   <span className="block truncate text-[11px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
                     {subject.name || "—"}
                   </span>
-                  <span className="mt-0.5 block text-[9px] font-semibold text-[#6F6685]">
+                  <span className="mt-0.5 block text-[9px] font-semibold text-[#5A5270]">
                     {subject.key === mainKey
                       ? c.yourBusiness
                       : subject.kind === "own"
@@ -89,13 +89,13 @@ export default function LifetimeHero({
                 <td
                   key={subject.key}
                   className={`border-b border-r border-[var(--ui-line)] px-3 py-3 last:border-r-0 ${
-                    subject.key === mainKey ? "bg-[#F3EEFB]" : ""
+                    subject.key === mainKey ? "bg-fog" : ""
                   }`}
                 >
-                  <span className="block font-mono text-[34px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
+                  <span className="block font-display text-[34px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
                     {subject.metrics.avg_rating == null ? "—" : formatRating(subject.metrics.avg_rating)}
                   </span>
-                  <span className="mt-1 block text-[10px] text-[#6F6685]">/ 5.00</span>
+                  <span className="mt-1 block text-[10px] text-[#5A5270]">/ 5.00</span>
                 </td>
               ))}
             </tr>
@@ -110,16 +110,16 @@ export default function LifetimeHero({
                 <td
                   key={subject.key}
                   className={`border-b border-r border-[var(--ui-line)] px-3 py-3 last:border-r-0 ${
-                    subject.key === mainKey ? "bg-[#F3EEFB]" : ""
+                    subject.key === mainKey ? "bg-fog" : ""
                   }`}
                 >
-                  <span className="block font-mono text-[30px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
+                  <span className="block font-display text-[30px] font-bold leading-none tracking-tight text-[#14101F] tabular-nums">
                     {subject.metrics.total_reviews == null
                       ? "—"
                       : number.format(subject.metrics.total_reviews)}
                   </span>
                   {!subject.available && subject.reason ? (
-                    <span className="mt-1 block max-w-[180px] text-[9px] leading-snug text-[#B3123A]">
+                    <span className="mt-1 block max-w-[180px] text-[9px] leading-snug text-[#B42318]">
                       {subject.reason}
                     </span>
                   ) : null}

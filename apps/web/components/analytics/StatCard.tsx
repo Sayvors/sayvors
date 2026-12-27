@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 export function DeltaChip({ delta, suffix = "%", noPriorData }: { delta: number | null; suffix?: string; noPriorData?: string }) {
   const { t, locale } = useI18n();
   const none = noPriorData ?? t.growth.stat.noPrior;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (delta === null || delta === undefined) {
     return <span className="text-[11px] font-medium text-[var(--ui-ink-2)]">{none}</span>;
   }
@@ -21,7 +21,7 @@ export function DeltaChip({ delta, suffix = "%", noPriorData }: { delta: number 
         flat
           ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
           : up
-            ? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+            ? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
             : "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
       }`}
     >
@@ -79,13 +79,13 @@ export function StatCard({
       <div className="flex items-center justify-between gap-2">
         <p className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2)]">{label}</p>
         {icon && (
-          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] ${accent ?? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"}`}>
+          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[8px] ${accent ?? "bg-[var(--ui-sunken)] text-[var(--ui-text)]"}`}>
             {icon}
           </span>
         )}
       </div>
       <div className="mt-1 flex items-baseline gap-2">
-        <p className="text-[22px] font-bold text-[var(--ui-ink)]">{value}</p>
+        <p className="font-display text-[22px] font-bold text-[var(--ui-text)]">{value}</p>
         <DeltaChip delta={delta ?? null} suffix={deltaSuffix} noPriorData={noPriorData} />
       </div>
       {sub && <p className="text-[10px] text-[var(--ui-ink-2)]">{sub}</p>}

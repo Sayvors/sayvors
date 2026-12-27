@@ -37,7 +37,7 @@ export default function ProfileRatings({
     <section aria-label="Feedback" className="rounded-[8px] border border-ink/10 bg-white p-5 shadow-sm">
       <div className="mb-1">
         <h3 className="text-[14px] font-bold text-ink">Feedback</h3>
-        <p className="text-[11px] text-ink/45">Tap a star — it saves instantly.</p>
+        <p className="text-[11px] text-ink/65">Tap a star — it saves instantly.</p>
       </div>
 
       <div className="divide-y divide-ink/[0.06]">
@@ -50,7 +50,7 @@ export default function ProfileRatings({
               <span className="text-[13px] font-medium text-ink">
                 {f.label}
                 {busy && (
-                  <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold text-ink/35">
+                  <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-semibold text-ink/65">
                     <LogoLoader size={12} /> Saving…
                   </span>
                 )}
@@ -95,7 +95,7 @@ export default function ProfileRatings({
         })}
       </div>
 
-      {error && <p role="alert" className="mt-2 text-[12px] font-medium text-coral">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-[12px] font-medium text-red-600">{error}</p>}
     </section>
   );
 }

@@ -33,6 +33,7 @@ const NAMES: PlanNames = {
   free: "Free",
   starter: "Starter",
   pro: "Pro",
+  core: "Core",
   growth: "Growth",
   enterprise: "Enterprise",
 };
@@ -41,6 +42,10 @@ describe("featureForPath", () => {
   it("maps a gated route to its catalog feature", () => {
     expect(featureForPath("/dashboard/benchmark")).toBe(SURFACE_FEATURES["/dashboard/benchmark"]);
     expect(featureForPath("/dashboard/verification")).toBe("verifications");
+    expect(featureForPath("/dashboard/guard")).toBe("guard");
+    expect(featureForPath("/dashboard/reports")).toBe("reports");
+    expect(featureForPath("/dashboard/channels/inbox")).toBe("social_inbox");
+    expect(featureForPath("/dashboard/channels/whatsapp")).toBe("social_inbox");
   });
 
   it("covers nested routes under a gated surface", () => {
@@ -104,6 +109,7 @@ describe("cheapestPlanFor", () => {
 describe("planLabel", () => {
   it("maps seeded slugs to their translation key", () => {
     expect(planLabel("free-trial", NAMES)).toBe("Free Trial");
+    expect(planLabel("core", NAMES)).toBe("Core");
     expect(planLabel("growth", NAMES)).toBe("Growth");
   });
 

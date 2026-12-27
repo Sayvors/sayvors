@@ -29,31 +29,31 @@ export default function CrawlerTab({ onCrawl }: CrawlerTabProps) {
           </div>
           <div>
             <p className="text-[13px] font-bold text-ink">Website Crawler</p>
-            <p className="text-[11px] text-ink/45">Extract content from websites</p>
+            <p className="text-[11px] text-ink/65">Extract content from websites</p>
           </div>
         </div>
 
         <div className="space-y-3">
           <div>
-            <label className="block text-[11px] font-semibold text-ink/50 mb-1.5">URL</label>
+            <label className="block text-[11px] font-semibold text-ink/65 mb-1.5">URL</label>
             <input
               type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://example.com"
-              className="w-full rounded-[8px] border-2 border-white bg-ink/[0.03] px-4 py-2.5 text-[13px] text-ink outline-none transition placeholder:text-ink/30 focus:border-deep-violet/40"
+              className="w-full rounded-[8px] border-2 border-white bg-ink/[0.03] px-4 py-2.5 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/40"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-ink/50 mb-1.5">Crawl Mode</label>
+            <label className="block text-[11px] font-semibold text-ink/65 mb-1.5">Crawl Mode</label>
             <div className="flex gap-2">
               <button
                 onClick={() => setMode("single")}
                 className={`flex-1 rounded-[8px] px-4 py-2.5 text-[12px] font-semibold transition ${
                   mode === "single"
                     ? "bg-deep-violet text-white shadow-md"
-                    : "bg-ink/[0.04] text-ink/50 hover:bg-ink/[0.08]"
+                    : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
                 }`}
               >
                 <div className="flex items-center justify-center gap-2">
@@ -68,7 +68,7 @@ export default function CrawlerTab({ onCrawl }: CrawlerTabProps) {
                 className={`flex-1 rounded-[8px] px-4 py-2.5 text-[12px] font-semibold transition ${
                   mode === "full"
                     ? "bg-deep-violet text-white shadow-md"
-                    : "bg-ink/[0.04] text-ink/50 hover:bg-ink/[0.08]"
+                    : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
                 }`}
               >
                 <div className="flex items-center justify-center gap-2">
@@ -84,13 +84,13 @@ export default function CrawlerTab({ onCrawl }: CrawlerTabProps) {
           <button
             onClick={handleCrawl}
             disabled={!url.trim()}
-            className="w-full rounded-[8px] bg-emerald-500 px-4 py-2.5 text-[12px] font-bold text-white shadow-md transition hover:bg-emerald-600 disabled:opacity-40"
+            className="w-full rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white shadow-md transition hover:bg-deep-violet/90 disabled:opacity-40"
           >
             Add to Queue
           </button>
 
           <details className="rounded-[8px] border border-ink/[0.06] bg-ink/[0.02]">
-            <summary className="cursor-pointer select-none px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/50 hover:text-ink/70">
+            <summary className="cursor-pointer select-none px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/65 hover:text-ink/70">
               Single page vs. full site — which one?
             </summary>
             <div className="space-y-2 border-t border-ink/[0.05] px-3 py-3 text-[12px] text-ink/60">
@@ -111,11 +111,11 @@ export default function CrawlerTab({ onCrawl }: CrawlerTabProps) {
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-[8px] border-2 border-white bg-white/60 p-4 text-center">
           <p className="text-[20px] font-bold text-ink">0</p>
-          <p className="text-[10px] text-ink/40">Pages Crawled</p>
+          <p className="text-[10px] text-ink/65">Pages Crawled</p>
         </div>
         <div className="rounded-[8px] border-2 border-white bg-white/60 p-4 text-center">
           <p className="text-[20px] font-bold text-ink">0</p>
-          <p className="text-[10px] text-ink/40">Documents Created</p>
+          <p className="text-[10px] text-ink/65">Documents Created</p>
         </div>
       </div>
     </div>

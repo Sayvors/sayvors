@@ -24,7 +24,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
   const [visible, setVisible] = useState(INITIAL_REVIEWS);
   const dateFormat = useMemo(
     () =>
-      new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+      new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -79,7 +79,7 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
             );
           })}
         </div>
-        <p className="text-[10px] text-[#6F6685]" role="status">
+        <p className="text-[10px] text-[#5A5270]" role="status">
           {c.showingReviews(shown.length, rows.length)}
         </p>
       </div>
@@ -101,18 +101,18 @@ function ReviewList({ subjects }: { subjects: SubjectReviews[] }) {
                     <p className="truncate text-[11px] font-bold text-[#14101F]">
                       {review.author || c.reviewer}
                     </p>
-                    <p className="mt-0.5 truncate text-[9px] font-semibold text-[#6F6685]">
+                    <p className="mt-0.5 truncate text-[9px] font-semibold text-[#5A5270]">
                       {subject.name || subject.key}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="rounded-[8px] bg-[#F4F2F7] px-2 py-1 font-mono text-[10px] font-bold text-[#3B2D5E]">
+                    <span className="rounded-[8px] bg-[#F4F2F7] px-2 py-1 font-sans text-[10px] font-bold text-[#3B2D5E]">
                       {ratingLabel(review.rating)}
                     </span>
                     {review.time ? (
                       <time
                         dateTime={review.time}
-                        className="font-mono text-[9px] text-[#6F6685]"
+                        className="font-sans text-[9px] text-[#5A5270]"
                       >
                         {dateFormat.format(new Date(review.time))}
                       </time>
@@ -262,7 +262,7 @@ export default function CustomerVoice({
       >
         {reviewsError ? (
           <div role="alert" className="mt-4 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-            <p className="text-[12px] font-semibold text-[#B3123A]">{c.couldNotLoadReviewResponses}</p>
+            <p className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadReviewResponses}</p>
             <button
               type="button"
               onClick={onRetryReviews}

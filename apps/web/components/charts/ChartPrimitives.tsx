@@ -105,7 +105,7 @@ export function SvgYAxis({
   ticks,
   x,
   format,
-  fill = "#6F6685",
+  fill = "#5A5270",
   fontSize = 9,
   className,
 }: {
@@ -153,12 +153,12 @@ export function ChartTooltip({
       className={`pointer-events-none absolute z-10 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 shadow-[0_8px_20px_rgba(20,16,31,0.08)] ${className}`}
       style={{ left, transform: "translateX(-50%)" }}
     >
-      <p className="text-[10px] font-semibold text-[var(--ui-ink)]">{title}</p>
+      <p className="text-[10px] font-semibold text-[var(--ui-text)]">{title}</p>
       {rows.map((row) => (
         <p key={row.label} className="flex items-center gap-1.5 text-[10px] text-[var(--ui-ink-2)]">
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: row.color }} aria-hidden />
           {row.label}:{" "}
-          <span className="font-semibold text-[var(--ui-ink)]">
+          <span className="font-semibold text-[var(--ui-text)]">
             {formatValue ? formatValue(row.value) : row.value}
           </span>
         </p>

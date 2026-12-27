@@ -98,7 +98,7 @@ export default function ResearchFacts({
                 {card.label}
               </dt>
               <dd
-                className={`mt-2 font-mono text-[34px] font-bold leading-none tracking-tight ${
+                className={`mt-2 font-display text-[34px] font-bold leading-none tracking-tight ${
                   card.value === 0 ? "text-[var(--ai-muted)]" : "text-[var(--ai-ink)]"
                 }`}
               >
@@ -121,7 +121,7 @@ export default function ResearchFacts({
               <li key={row.key}>
                 <div className="flex items-center justify-between gap-3 text-[10px]">
                   <span className="text-[var(--ai-muted)]">{row.label}</span>
-                  <span className="font-mono font-bold text-[var(--ai-ink-2)]">
+                  <span className="font-sans font-bold text-[var(--ai-ink-2)]">
                     {row.value.toLocaleString()}
                   </span>
                 </div>

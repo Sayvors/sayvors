@@ -133,6 +133,7 @@ export interface AdminPlan {
   features: Record<string, boolean>;
   x_limits?: Record<string, number | null>;
   is_active: boolean;
+  is_public: boolean;
   sort_order: number;
 }
 
@@ -152,6 +153,7 @@ export interface PlanCreateInput {
   x_limits?: Record<string, number | null>;
   features?: Record<string, boolean>;
   is_active?: boolean;
+  is_public?: boolean;
   sort_order?: number;
 }
 

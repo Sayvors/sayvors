@@ -209,7 +209,7 @@ export default function IntakeProgressCard() {
                   <span className="shrink-0 text-[11px] font-bold text-deep-violet group-hover:underline">
                     {c.answerCta}
                   </span>
-                  <span aria-hidden className="shrink-0 text-deep-violet/50">
+                  <span aria-hidden className="shrink-0 text-deep-violet/75">
                     →
                   </span>
                 </Link>

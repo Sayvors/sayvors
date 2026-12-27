@@ -154,7 +154,7 @@ export default function PeriodTable({
 
       {/* A matrix cannot fit a phone; say so instead of letting the clipped
           column look like a bug. Hidden when the table fits. */}
-      <p className="mt-3 text-[10px] font-semibold text-[#6F6685] sm:hidden">
+      <p className="mt-3 text-[10px] font-semibold text-[#5A5270] sm:hidden">
         {c.swipeToCompare}
       </p>
       <div className="mt-2 overflow-x-auto sm:mt-4">
@@ -173,13 +173,13 @@ export default function PeriodTable({
                   key={subject.key}
                   scope="col"
                   className={`min-w-[132px] border-b border-r border-[var(--ui-line)] px-3 py-2 align-bottom last:border-r-0 sm:min-w-[140px] ${
-                    subject.key === mainKey ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
+                    subject.key === mainKey ? "bg-fog" : "bg-[#FAFAFB]"
                   }`}
                 >
                   <span className="line-clamp-2 block break-words text-[11px] font-bold text-[#14101F]" title={subject.name ?? undefined}>
                     {subject.name || "—"}
                   </span>
-                  <span className="mt-0.5 block text-[9px] font-semibold text-[#6F6685]">
+                  <span className="mt-0.5 block text-[9px] font-semibold text-[#5A5270]">
                     {subject.kind === "own" ? c.yourLocation : c.googleListing}
                   </span>
                 </th>
@@ -199,9 +199,9 @@ export default function PeriodTable({
                   const cell = row.cell(subject);
                   const toneClass =
                     cell.tone === "good"
-                      ? "text-[#116631]"
+                      ? "text-[#0B6B47]"
                       : cell.tone === "bad"
-                        ? "text-[#B3123A]"
+                        ? "text-[#B42318]"
                         : "text-[#14101F]";
                   return (
                     <td
@@ -210,11 +210,11 @@ export default function PeriodTable({
                         subject.key === mainKey ? "bg-[#FBF9FE]" : ""
                       }`}
                     >
-                      <span className={`block font-mono text-[16px] font-bold leading-tight tabular-nums sm:text-[18px] ${toneClass}`}>
+                      <span className={`block font-display text-[16px] font-bold leading-tight tabular-nums sm:text-[18px] ${toneClass}`}>
                         {cell.value}
                       </span>
                       {cell.note ? (
-                        <span className="mt-1 block text-[9px] leading-snug text-[#6F6685]">{cell.note}</span>
+                        <span className="mt-1 block text-[9px] leading-snug text-[#5A5270]">{cell.note}</span>
                       ) : null}
                     </td>
                   );
@@ -225,11 +225,11 @@ export default function PeriodTable({
         </table>
       </div>
 
-      <p className="mt-3 text-[10px] leading-relaxed text-[#6F6685]">{c.periodEvidenceNote}</p>
+      <p className="mt-3 text-[10px] leading-relaxed text-[#5A5270]">{c.periodEvidenceNote}</p>
       {subjects.some((subject) => !subject.available) ? (
         <ul className="mt-2 space-y-1">
           {subjects.filter((subject) => !subject.available).map((subject) => (
-            <li key={subject.key} className="text-[10px] text-[#B3123A]">
+            <li key={subject.key} className="text-[10px] text-[#B42318]">
               <span className="font-semibold">{subject.name || subject.key}:</span> {subject.reason}
             </li>
           ))}

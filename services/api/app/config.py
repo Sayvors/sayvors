@@ -41,6 +41,19 @@ class Settings(BaseSettings):
     # Internal Alertmanager webhook auth and where ops alerts are mailed.
     # Empty secret disables the receiver (503) rather than accepting anon.
     ALERT_WEBHOOK_SECRET: str = ""
+    # Shared HMAC secret for POST /webhooks/sayvors-audit. Empty skips the
+    # signature check (timestamp freshness still enforced) for local setup.
+    AUDIT_WEBHOOK_SECRET: str = ""
+    # Audit worker: claims received/failed audit_requests in bounded batches,
+    # collects public GBP facts, renders/stores a PDF and queues the email.
+    AUDIT_WORKER_ENABLED: bool = True
+    AUDIT_WORKER_TICK_SECONDS: int = 20
+    AUDIT_BATCH_SIZE: int = 20
+    AUDIT_CONCURRENCY: int = 2
+    AUDIT_MAX_ATTEMPTS: int = 3
+    AUDIT_RETRY_BACKOFF_SECONDS: int = 300
+    AUDIT_LEASE_SECONDS: int = 600
+    AUDIT_REPORT_MAX_BYTES: int = 10 * 1024 * 1024
     OPS_ALERT_EMAIL: str = ""
     CORS_ORIGINS: list[str] = ["http://localhost:3000"]
     # Optional regex for rotating dev-tunnel origins (e.g. free-tier ngrok
@@ -468,6 +481,22 @@ class Settings(BaseSettings):
     SSL_MATE_CT_API_KEY: str = ""
     CTLOGS_API_KEY: str = ""
     GOOGLE_WEB_RISK_API_KEY: str = ""
+    # Guard media protection: runs in the same brand scan on the brand's
+    # scan_interval_hours cadence. First sync baselines existing gallery and
+    # review media without checking; later syncs download/check only new
+    # items (bounded per scan). Vision classification uses an admin-configured
+    # model (platform banner_vision_model / GUARD_BRAND_MEDIA_VISION_MODEL);
+    # with no model configured only deterministic metadata rules run.
+    GUARD_BRAND_MEDIA_ENABLED: bool = True
+    GUARD_BRAND_MEDIA_SHADOW: bool = False
+    GUARD_BRAND_MEDIA_VISION_MODEL: str = ""
+    GUARD_BRAND_MEDIA_MAX_LOCATIONS: int = 20
+    GUARD_BRAND_MEDIA_MAX_CHECKS_PER_SCAN: int = 20
+    GUARD_BRAND_MEDIA_MAX_ITEMS_PER_LOCATION: int = 200
+    GUARD_BRAND_MEDIA_MAX_ATTEMPTS: int = 3
+    GUARD_BRAND_MEDIA_MAX_BYTES: int = 8 * 1024 * 1024
+    GUARD_BRAND_MEDIA_TIMEOUT_SECONDS: float = 15.0
+    GUARD_BRAND_MEDIA_RETENTION_DAYS: int = 90
     GUARD_ALERT_RETENTION_DAYS: int = 365
     # Persisted chart rollups (monthly rating movement) are reused for this
     # long before a fresh source aggregation runs.

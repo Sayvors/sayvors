@@ -300,14 +300,14 @@ export default function TourProvider({ children }: { children: React.ReactNode }
               />
             </div>
             <h2 className="mt-3 text-[17px] font-bold text-ink dark:text-fog">Welcome to Sayvors 👋</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-ink/55 dark:text-fog/55">
+            <p className="mt-1.5 text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
               Take a 1-minute tour: connect Google, create or verify a location,
               and see where AI replies wait for your approval.
             </p>
             <div className="mt-5 flex items-center justify-center gap-2">
               <button
                 onClick={skip}
-                className="rounded-[8px] px-4 py-2.5 text-[12.5px] font-semibold text-ink/50 outline-none transition hover:bg-ink/[0.04] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/30 dark:text-fog/50 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+                className="rounded-[8px] px-4 py-2.5 text-[12.5px] font-semibold text-ink/65 outline-none transition hover:bg-ink/[0.04] hover:text-ink focus-visible:ring-2 focus-visible:ring-deep-violet/30 dark:text-fog/65 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
               >
                 Skip & exit
               </button>

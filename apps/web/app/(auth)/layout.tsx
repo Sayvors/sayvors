@@ -4,7 +4,7 @@ import Typewriter from "@/components/Typewriter";
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen bg-white font-sans text-ink">
+    <div className="flex min-h-screen bg-fog font-sans text-ink">
       {/* Left brand panel */}
       <aside className="relative hidden w-[42%] overflow-hidden bg-ink lg:flex">
         {/* Gradient orbs — softer */}
@@ -88,7 +88,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         {/* Back link */}
         <Link
           href="https://sayvors.com"
-          className="absolute left-6 top-6 z-10 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink/30 transition-colors duration-200 hover:text-ink/60"
+          className="absolute left-6 top-6 z-10 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink/65 transition-colors duration-200 hover:text-ink/60"
         >
           <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5">
             <path fillRule="evenodd" d="M12 8a.75.75 0 01-.75.75H5.56l2.22 2.22a.75.75 0 11-1.06 1.06l-3.5-3.5a.75.75 0 010-1.06l3.5-3.5a.75.75 0 011.06 1.06L5.56 7.25h5.69A.75.75 0 0112 8z" clipRule="evenodd" />

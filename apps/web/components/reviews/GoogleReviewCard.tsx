@@ -80,7 +80,7 @@ export function GoogleWordmark({ className = "text-[11px]" }: { className?: stri
       <span className="text-[#EA4335]">o</span>
       <span className="text-[#FBBC05]">o</span>
       <span className="text-[#4285F4]">g</span>
-      <span className="text-[#34A853]">l</span>
+      <span className="text-[#0B6B47]">l</span>
       <span className="text-[#EA4335]">e</span>
     </span>
   );
@@ -88,7 +88,7 @@ export function GoogleWordmark({ className = "text-[11px]" }: { className?: stri
 
 export function GoogleStars({ rating, size = "h-3.5 w-3.5" }: { rating: number; size?: string }) {
   const { t, locale } = useI18n();
-  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(rating);
+  const num = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(rating);
   return (
     <span className="flex items-center gap-0.5" role="img" aria-label={fill(t.reviews.card.starsAria, { n: num })}>
       {[1, 2, 3, 4, 5].map((s) => (
@@ -188,9 +188,9 @@ function SentimentBadge({ sentiment, labels }: { sentiment: string; labels: Card
   const key = sentiment.toLowerCase();
   const tone =
     key === "positive"
-      ? "border-[#CEEAD6] bg-[#E6F4EA] text-[#137333]"
+      ? "border-[#D1E9DE] bg-[#E8F4EE] text-[#0B6B47]"
       : key === "negative"
-        ? "border-[#F6C9C9] bg-[#FCE8E6] text-[#C5221F]"
+        ? "border-[#F6C9C9] bg-[#FDEDEB] text-[#B42318]"
         : "border-[#E8EAED] bg-[#F8F9FA] text-[#5F6368]";
   const label =
     key === "positive"
@@ -224,7 +224,7 @@ export default function GoogleReviewCard({
   const [menuOpen, setMenuOpen] = useState(false);
   const { t, locale } = useI18n();
   const c = t.reviews.card;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const rel = (iso: string) => relativeDate(iso, c, dateLocale, fmt);
   const exact = (iso: string) => exactDate(iso, dateLocale);
@@ -245,7 +245,7 @@ export default function GoogleReviewCard({
       tabIndex={0}
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
-      style={{ fontFamily: "Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
       className="group w-full cursor-pointer rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       {/* Business / location header, mirroring the Google Business Profile list. */}
@@ -301,7 +301,7 @@ export default function GoogleReviewCard({
                 <GoogleStars rating={review.rating} />
                 <span title={exact(review.createdAt)}>{rel(review.createdAt)}</span>
                 {review.edited && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE293] bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#B45309]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#F0D5A1] bg-[#FCF5E8] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#855800]">
                     <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-2.5 w-2.5">
                       <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
                     </svg>
@@ -371,9 +371,9 @@ export default function GoogleReviewCard({
           )}
 
           {review.edited && (review.previousText || review.previousRating != null) && (
-            <div className="mt-2 rounded-lg border border-[#FDE293] bg-[#FEF7E0]/60 px-3 py-2.5">
+            <div className="mt-2 rounded-lg border border-[#F0D5A1] bg-[#FCF5E8]/60 px-3 py-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#B45309]">
+                <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#855800]">
                   <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3 w-3">
                     <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z" stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round" />
                   </svg>
@@ -382,11 +382,11 @@ export default function GoogleReviewCard({
                 {review.previousRating != null && (
                   <span className="ml-auto inline-flex items-center gap-1.5">
                     <GoogleStars rating={review.previousRating} size="h-3 w-3" />
-                    <span className="text-[11px] font-medium text-[#B45309]">{fmt(review.previousRating)}</span>
+                    <span className="text-[11px] font-medium text-[#855800]">{fmt(review.previousRating)}</span>
                   </span>
                 )}
               </div>
-              <p className="mt-1 line-clamp-3 text-[12.5px] italic leading-[18px] text-[#8A6A3B] line-through decoration-[#D9B98C]/70 decoration-1">
+              <p className="mt-1 line-clamp-3 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
                 {review.previousText ? review.previousText : <span className="not-italic">{c.noComment}</span>}
               </p>
             </div>
@@ -432,8 +432,8 @@ export default function GoogleReviewCard({
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-[#E8EAED] px-4 py-2.5">
         {review.replied ? (
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#137333]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#34A853]" />
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#0B6B47]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" />
             {c.replied}
           </span>
         ) : review.skipped ? (
@@ -487,7 +487,7 @@ export function GoogleReviewCompact({
 }) {
   const { t, locale } = useI18n();
   const c = t.reviews.card;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const rel = relativeDate(review.createdAt, c, dateLocale, fmt);
   const exact = exactDate(review.createdAt, dateLocale);
@@ -505,7 +505,7 @@ export function GoogleReviewCompact({
       tabIndex={0}
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
-      style={{ fontFamily: "Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
       className="group flex w-full cursor-pointer flex-col rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       <div className="flex gap-3 px-4 pt-4">
@@ -534,8 +534,8 @@ export function GoogleReviewCompact({
 
       <footer className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#E8EAED] px-4 py-2">
         {review.replied ? (
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#137333]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#34A853]" />
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[#0B6B47]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0B6B47]" />
             {c.replied}
           </span>
         ) : (

@@ -683,7 +683,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-[18px] font-bold text-ink dark:text-fog">Posts</h1>
-            <p className="text-[12px] text-ink/40 dark:text-fog/40">{counts.all} live · {counts.scheduled} scheduled · {counts.archived} archived</p>
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">{counts.all} live · {counts.scheduled} scheduled · {counts.archived} archived</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -691,7 +691,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                 className="w-52 appearance-none rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] font-medium text-ink outline-none dark:border-fog/[0.1] dark:bg-ink dark:text-fog">
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </div>
             {view.kind === "list" && (
               <button onClick={openCreate} className="rounded-[8px] bg-deep-violet px-4 py-2 text-[13px] font-semibold text-white transition hover:opacity-90">
@@ -716,10 +716,10 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+        <div className="w-full space-y-4">
           {view.kind !== "list" && (
-            <nav className="flex items-center gap-1.5 text-[12px] text-ink/40 dark:text-fog/40">
+            <nav className="flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
               <button onClick={onExit ?? backToList} className="font-medium hover:text-deep-violet">{onExit ? "Posts & Media" : "Posts"}</button>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="font-semibold text-ink dark:text-fog">
@@ -737,7 +737,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                   { key: "archived", label: `Archived (${counts.archived})` },
                 ] as const).map((t) => (
                   <button key={t.key} onClick={() => setTab(t.key)}
-                    className={`whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition ${tab === t.key ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 hover:text-ink/70 dark:text-fog/45"}`}>
+                    className={`whitespace-nowrap rounded-[8px] px-3 py-1.5 text-[12px] font-semibold transition ${tab === t.key ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 hover:text-ink/70 dark:text-fog/65"}`}>
                     {t.label}
                   </button>
                 ))}
@@ -745,16 +745,16 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
 
               {tagFilter && (
                 <div className="flex items-center gap-2 rounded-[8px] bg-deep-violet/[0.06] px-3 py-2 text-[12px]">
-                  <span className="text-ink/50">Filtered by <strong className="font-semibold text-deep-violet">#{tagFilter}</strong></span>
+                  <span className="text-ink/65">Filtered by <strong className="font-semibold text-deep-violet">#{tagFilter}</strong></span>
                   <button onClick={() => setTagFilter(null)} className="ml-auto font-semibold text-deep-violet hover:underline">Clear ✕</button>
                 </div>
               )}
               {filtered.length === 0 ? (
                 <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
-                  <p className="text-[14px] font-medium text-ink/40 dark:text-fog/40">
+                  <p className="text-[14px] font-medium text-ink/65 dark:text-fog/65">
                     {tab === "scheduled" ? "No scheduled posts" : tab === "archived" ? "No archived posts" : "No posts yet"}
                   </p>
-                  <p className="mt-1 max-w-sm text-center text-[12px] text-ink/30 dark:text-fog/30">
+                  <p className="mt-1 max-w-sm text-center text-[12px] text-ink/65 dark:text-fog/65">
                     Give it a title, description, tags, keywords and images.
                   </p>
                   {tab === "all" && (
@@ -776,7 +776,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                       <span className="flex items-start justify-between gap-3">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[14px] font-bold text-ink dark:text-fog">{p.title}</span>
-                          <span className="mt-0.5 block text-[11px] text-ink/40 dark:text-fog/40">{p.businessName} · {p.locationName}</span>
+                          <span className="mt-0.5 block text-[11px] text-ink/65 dark:text-fog/65">{p.businessName} · {p.locationName}</span>
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">
                           <StatusBadge status={p.status} />
@@ -801,7 +801,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                           </button>
                         ))}
                         {p.images.length > 0 && (
-                          <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium text-ink/50 dark:bg-fog/[0.06]">📷 {p.images.length}</span>
+                          <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:bg-fog/[0.06]">📷 {p.images.length}</span>
                         )}
                         {p.status === "LIVE" && p.views != null && (
                           <span
@@ -827,7 +827,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                           </span>
                         )}
                         {p.status === "SCHEDULED" && p.scheduledAt && (
-                          <span className="ml-auto text-[11px] text-ink/35 dark:text-fog/35">Publishes {new Date(p.scheduledAt).toLocaleString()}</span>
+                          <span className="ml-auto text-[11px] text-ink/65 dark:text-fog/65">Publishes {new Date(p.scheduledAt).toLocaleString()}</span>
                         )}
                         {p.deleteAt && (
                           <span className="rounded-[8px] bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-500/10 dark:text-red-400">
@@ -934,7 +934,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h2 className="text-[17px] font-bold text-ink dark:text-fog">{activePost.title}</h2>
-                        <p className="mt-0.5 text-[12px] text-ink/40 dark:text-fog/40">{activePost.businessName} · {activePost.locationName}</p>
+                        <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">{activePost.businessName} · {activePost.locationName}</p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <StatusBadge status={activePost.status} />
@@ -958,7 +958,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                       </p>
                     )}
                     {activePost.terms_conditions && (
-                      <p className="mt-2 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">Terms: {activePost.terms_conditions}</p>
+                      <p className="mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">Terms: {activePost.terms_conditions}</p>
                     )}
                     {activePost.cta_url && (
                       <a href={activePost.cta_url} target="_blank" rel="noreferrer" className="mt-2 inline-block rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90">
@@ -973,9 +973,9 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                       </div>
                     )}
                     {activePost.keywords.length > 0 && (
-                      <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">Keywords: {activePost.keywords.join(", ")}</p>
+                      <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">Keywords: {activePost.keywords.join(", ")}</p>
                     )}
-                    <p className="mt-3 text-[11px] text-ink/35 dark:text-fog/35">
+                    <p className="mt-3 text-[11px] text-ink/65 dark:text-fog/65">
                       Created {activePost.createdAt}
                       {activePost.status === "SCHEDULED" && activePost.scheduledAt ? ` · Publishes ${new Date(activePost.scheduledAt).toLocaleString()}` : ""}
                     </p>
@@ -998,13 +998,13 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                         <button onClick={() => openDetail(activePost.id, true)} className="btn-secondary">Edit</button>
                       )}
                       {(activePost.status === "SCHEDULED" || activePost.status === "FAILED" || activePost.status === "DRAFT") && (
-                        <button onClick={() => handlePublishNow(activePost.id)} className="rounded-[8px] bg-emerald-500 px-4 py-2 text-[12px] font-semibold text-white hover:bg-emerald-600">
+                        <button onClick={() => handlePublishNow(activePost.id)} className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white hover:bg-deep-violet/90">
                           {activePost.status === "FAILED" ? "Retry publish" : "Publish now"}
                         </button>
                       )}
                       {activePost.status !== "ARCHIVED" ? (
                         <>
-                          <button onClick={() => handleArchive(activePost.id)} className="rounded-[8px] border border-ink/[0.1] px-4 py-2 text-[12px] font-semibold text-ink/50 hover:bg-ink/[0.04] dark:text-fog/50">Archive</button>
+                          <button onClick={() => handleArchive(activePost.id)} className="rounded-[8px] border border-ink/[0.1] px-4 py-2 text-[12px] font-semibold text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65">Archive</button>
                           <button onClick={() => handleDelete(activePost.id)} className="rounded-[8px] border border-red-200 px-4 py-2 text-[12px] font-semibold text-red-600 hover:bg-red-50">Delete</button>
                         </>
                       ) : (
@@ -1014,7 +1014,7 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
                   </div>
                 </div>
               )}
-              <button onClick={onExit ?? backToList} className="text-[12px] font-medium text-ink/40 hover:text-ink">← {onExit ? "Back to Posts & Media" : "Back to all posts"}</button>
+              <button onClick={onExit ?? backToList} className="text-[12px] font-medium text-ink/65 hover:text-ink">← {onExit ? "Back to Posts & Media" : "Back to all posts"}</button>
             </div>
           )}
         </div>
@@ -1033,7 +1033,7 @@ function PostThumb({ src }: { src: string }) {
         className="flex aspect-video items-center justify-center rounded-[8px] bg-gradient-to-br from-violet-soft/40 to-sky/20 px-2 text-center"
         title={src}
       >
-        <span className="truncate text-[10px] font-medium text-ink/50">{src}</span>
+        <span className="truncate text-[10px] font-medium text-ink/65">{src}</span>
       </div>
     );
   }
@@ -1060,7 +1060,7 @@ function StatusBadge({ status }: { status: PostStatus }) {  const cls =
           ? "bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400"
           : status === "DRAFT"
             ? "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400"
-            : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40";
+            : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65";
   return (
     <span className={`shrink-0 rounded-[8px] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${cls}`}>
       {status}
@@ -1169,14 +1169,14 @@ function PostForm(props: {
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 dark:border-fog/[0.06] dark:bg-ink">
       <h2 className="text-[15px] font-bold text-ink dark:text-fog">{p.heading}</h2>
-      <p className="mt-0.5 text-[12px] text-ink/40 dark:text-fog/40">{p.subheading}</p>
+      <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">{p.subheading}</p>
       <div className="mt-5 space-y-4">
         <div>
-          <label className="mb-1 block text-[12px] font-medium text-ink/50">Title *</label>
+          <label className="mb-1 block text-[12px] font-medium text-ink/65">Title *</label>
           <input value={p.title} onChange={(e) => p.setTitle(e.target.value)} placeholder="e.g. Weekend Offer — 20% Off" className="input-field" autoFocus />
         </div>
         <div>
-          <label className="mb-1 block text-[12px] font-medium text-ink/50">Post type *</label>
+          <label className="mb-1 block text-[12px] font-medium text-ink/65">Post type *</label>
           <div className="flex rounded-[8px] bg-ink/[0.03] p-1 dark:bg-fog/[0.04]" role="radiogroup" aria-label="Post type">
             {([
               { key: "update", label: "Update", hint: "News & announcements" },
@@ -1190,7 +1190,7 @@ function PostForm(props: {
                 aria-checked={p.postType === t.key}
                 onClick={() => p.setPostType(t.key)}
                 title={t.hint}
-                className={`flex-1 rounded-[8px] px-2 py-2 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${p.postType === t.key ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 hover:text-ink/70 dark:text-fog/45"}`}
+                className={`flex-1 rounded-[8px] px-2 py-2 text-center outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${p.postType === t.key ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 hover:text-ink/70 dark:text-fog/65"}`}
               >
                 <span className="block text-[12px] font-semibold">{t.label}</span>
                 <span className="block text-[10px] opacity-70">{t.hint}</span>
@@ -1200,7 +1200,7 @@ function PostForm(props: {
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-[12px] font-medium text-ink/50">Location{p.multi && p.selectedIds.length > 1 ? "s" : ""} *</label>
+            <label className="mb-1 block text-[12px] font-medium text-ink/65">Location{p.multi && p.selectedIds.length > 1 ? "s" : ""} *</label>
             {p.multi ? (
               <LocationMultiSelect
                 locations={p.locations}
@@ -1218,13 +1218,13 @@ function PostForm(props: {
             )}
           </div>
           <div>
-            <label className="mb-1 block text-[12px] font-medium text-ink/50">Business name *</label>
+            <label className="mb-1 block text-[12px] font-medium text-ink/65">Business name *</label>
             <input value={p.businessName} onChange={(e) => p.setBusinessName(e.target.value)} placeholder="Sayvors" className="input-field" />
           </div>
         </div>
         <div>
           <div className="mb-1 flex items-center justify-between gap-2">
-            <label className="block text-[12px] font-medium text-ink/50">Description *</label>
+            <label className="block text-[12px] font-medium text-ink/65">Description *</label>
             <button
               type="button"
               onClick={() => p.onAiDraft()}
@@ -1245,11 +1245,11 @@ function PostForm(props: {
         {(p.postType === "event" || p.postType === "offer") && (
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-ink/50">{p.postType === "offer" ? "Offer starts *" : "Event start *"}</label>
+              <label className="mb-1 block text-[12px] font-medium text-ink/65">{p.postType === "offer" ? "Offer starts *" : "Event start *"}</label>
               <input type="datetime-local" value={p.eventStart} onChange={(e) => p.setEventStart(e.target.value)} className="input-field" />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-ink/50">{p.postType === "offer" ? "Offer ends *" : "Event end *"}</label>
+              <label className="mb-1 block text-[12px] font-medium text-ink/65">{p.postType === "offer" ? "Offer ends *" : "Event end *"}</label>
               <input type="datetime-local" value={p.eventEnd} onChange={(e) => p.setEventEnd(e.target.value)} className="input-field" />
             </div>
           </div>
@@ -1258,14 +1258,14 @@ function PostForm(props: {
           <>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[12px] font-medium text-ink/50">Coupon code</label>
+                <label className="mb-1 block text-[12px] font-medium text-ink/65">Coupon code</label>
                 <input value={p.coupon} onChange={(e) => p.setCoupon(e.target.value)} maxLength={64} placeholder="e.g. SAVE20" className="input-field" />
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-ink/50">Terms &amp; conditions</label>
+              <label className="mb-1 block text-[12px] font-medium text-ink/65">Terms &amp; conditions</label>
               <textarea value={p.terms} onChange={(e) => p.setTerms(e.target.value)} rows={2} maxLength={2000} placeholder="e.g. Valid till month end, dine-in only…" className="input-field resize-y" />
-              <p className="mt-1 text-[10px] text-ink/35 dark:text-fog/35">Shown under the post text on Google.</p>
+              <p className="mt-1 text-[10px] text-ink/65 dark:text-fog/65">Shown under the post text on Google.</p>
             </div>
           </>
         )}
@@ -1274,10 +1274,10 @@ function PostForm(props: {
         )}
         <div className="rounded-[8px] border border-ink/[0.06] p-3 dark:border-fog/[0.06]">
           <p className="text-[12px] font-semibold text-ink dark:text-fog">Call-to-action button</p>
-          <p className="text-[11px] text-ink/40">The button Google shows under your post.</p>
+          <p className="text-[11px] text-ink/65">The button Google shows under your post.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-ink/50">Button action</label>
+              <label className="mb-1 block text-[11px] font-medium text-ink/65">Button action</label>
               <select value={p.ctaType} onChange={(e) => p.setCtaType(e.target.value)} className="input-field" aria-label="Button action">
                 <option value="">No button</option>
                 <option value="book">Book</option>
@@ -1289,16 +1289,16 @@ function PostForm(props: {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-ink/50">{p.postType === "offer" ? "Redeem URL" : "Button URL"}</label>
+              <label className="mb-1 block text-[11px] font-medium text-ink/65">{p.postType === "offer" ? "Redeem URL" : "Button URL"}</label>
               <input value={p.ctaUrl} onChange={(e) => p.setCtaUrl(e.target.value)} placeholder="https://…" className="input-field" inputMode="url" />
             </div>
           </div>
         </div>
         <div className="rounded-[8px] border border-dashed border-ink/[0.1] p-3 dark:border-fog/[0.1]">
           <p className="text-[12px] font-semibold text-ink dark:text-fog">🏷️ Organize</p>
-          <p className="text-[11px] text-ink/40">Private labels to find your posts — only you see them. Tap any tag to filter the list.</p>
+          <p className="text-[11px] text-ink/65">Private labels to find your posts — only you see them. Tap any tag to filter the list.</p>
           <div className="mt-3">
-          <label className="mb-1 block text-[12px] font-medium text-ink/50">Tags</label>
+          <label className="mb-1 block text-[12px] font-medium text-ink/65">Tags</label>
           <div className="flex flex-wrap gap-1.5">
             {p.tags.map((t) => (
               <span key={t} className="inline-flex items-center gap-1 rounded-[8px] bg-deep-violet/10 px-2.5 py-1 text-[11px] font-semibold text-deep-violet">
@@ -1313,7 +1313,7 @@ function PostForm(props: {
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-[12px] font-medium text-ink/50">Keywords</label>
+          <label className="mb-1 block text-[12px] font-medium text-ink/65">Keywords</label>
           <div className="flex flex-wrap gap-1.5">
             {p.keywords.map((k) => (
               <span key={k} className="inline-flex items-center gap-1 rounded-[8px] bg-sky-100 px-2.5 py-1 text-[11px] font-medium text-sky-700">
@@ -1329,8 +1329,8 @@ function PostForm(props: {
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-[12px] font-medium text-ink/50">Images (up to 5)</label>
-          <label className="flex cursor-pointer flex-col items-center rounded-[8px] border-2 border-dashed border-ink/[0.12] py-6 text-[12px] text-ink/40">
+          <label className="mb-1 block text-[12px] font-medium text-ink/65">Images (up to 5)</label>
+          <label className="flex cursor-pointer flex-col items-center rounded-[8px] border-2 border-dashed border-ink/[0.12] py-6 text-[12px] text-ink/65">
               <span>{p.submitting ? "Uploading…" : "Click to upload images"}</span>
             <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { p.onFiles(e.target.files); e.currentTarget.value = ""; }} />
           </label>
@@ -1346,7 +1346,7 @@ function PostForm(props: {
             />
             <button type="button" onClick={p.onAddImageUrl} className="btn-secondary">Add URL</button>
           </div>
-          <p className="mt-1 text-[10px] text-ink/40">Google must be able to fetch the image. Localhost and private-network URLs will not work.</p>
+          <p className="mt-1 text-[10px] text-ink/65">Google must be able to fetch the image. Localhost and private-network URLs will not work.</p>
           {p.images.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {p.images.map((url) => (
@@ -1361,7 +1361,7 @@ function PostForm(props: {
         <label className="flex cursor-pointer items-center justify-between rounded-[8px] border border-ink/[0.06] p-3 dark:border-fog/[0.06]">
           <span>
             <span className="block text-[13px] font-semibold text-ink dark:text-fog">Schedule for later</span>
-            <span className="block text-[11px] text-ink/40">Stored in Sayvors, published via Google at that time.</span>
+            <span className="block text-[11px] text-ink/65">Stored in Sayvors, published via Google at that time.</span>
           </span>
           <span onClick={() => p.setScheduleEnabled(!p.scheduleEnabled)}
             className={`h-5 w-9 shrink-0 rounded-full transition ${p.scheduleEnabled ? "bg-deep-violet" : "bg-ink/15 dark:bg-fog/15"}`}>
@@ -1374,10 +1374,10 @@ function PostForm(props: {
         <label className="flex cursor-pointer items-center justify-between rounded-[8px] border border-ink/[0.06] p-3 dark:border-fog/[0.06]">
           <span>
             <span className="block text-[13px] font-semibold text-ink dark:text-fog">Schedule deletion</span>
-            <span className="block text-[11px] text-ink/40">Auto-delete this post at that time (Google copy stays).</span>
+            <span className="block text-[11px] text-ink/65">Auto-delete this post at that time (Google copy stays).</span>
           </span>
           <span onClick={() => p.setDeleteEnabled(!p.deleteEnabled)}
-            className={`h-5 w-9 shrink-0 rounded-full transition ${p.deleteEnabled ? "bg-red-500" : "bg-ink/15 dark:bg-fog/15"}`}>
+            className={`h-5 w-9 shrink-0 rounded-full transition ${p.deleteEnabled ? "bg-deep-violet" : "bg-ink/15 dark:bg-fog/15"}`}>
             <span className={`block h-4 w-4 rounded-full bg-white shadow transition-transform ${p.deleteEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </span>
         </label>
@@ -1388,7 +1388,7 @@ function PostForm(props: {
           </div>
         )}
         <div className="flex items-center justify-between pt-1">
-          <button onClick={p.onBack} className="text-[12px] font-medium text-ink/40 hover:text-ink">Back</button>
+          <button onClick={p.onBack} className="text-[12px] font-medium text-ink/65 hover:text-ink">Back</button>
           <button onClick={p.onSubmit} disabled={p.submitting || !p.valid} title={p.valid ? undefined : "Fill the required fields first"} className="btn-primary disabled:opacity-50">
             {p.submitting ? <span className="inline-flex items-center gap-1.5"><LogoLoader size={14} /> Saving...</span> : p.submitLabel}
           </button>

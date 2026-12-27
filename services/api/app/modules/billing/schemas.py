@@ -120,6 +120,7 @@ class PlanOut(BaseModel):
     x_limits: dict = {}
     features: dict = {}
     is_active: bool
+    is_public: bool = True
     sort_order: int
 
 
@@ -139,6 +140,7 @@ class PlanCreate(BaseModel):
     x_limits: dict = Field(default_factory=dict)
     features: dict = Field(default_factory=dict)
     is_active: bool = True
+    is_public: bool = True
     sort_order: int = 0
 
 
@@ -157,6 +159,7 @@ class PlanUpdate(BaseModel):
     x_limits: dict | None = None
     features: dict | None = None
     is_active: bool | None = None
+    is_public: bool | None = None
     sort_order: int | None = None
 
 

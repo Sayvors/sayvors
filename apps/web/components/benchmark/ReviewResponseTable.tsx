@@ -19,7 +19,7 @@ const RESPONSE_TONE_CLASS: Record<ResponseTone, string> = {
   good: "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400",
   watch: "bg-amber-50 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300",
   weak: "bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  unknown: "text-[#6F6685]",
+  unknown: "text-[#5A5270]",
 };
 
 /** Response coverage per business, using only reviews inside the admin
@@ -45,7 +45,7 @@ export default function ReviewResponseTable({
   if (error) {
     return (
       <div role="alert" className="mt-4 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-        <p className="text-[12px] font-semibold text-[#B3123A]">{c.couldNotLoadReviewResponses}</p>
+        <p className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadReviewResponses}</p>
         <button
           type="button"
           onClick={onRetry}
@@ -125,13 +125,13 @@ export default function ReviewResponseTable({
                   key={subject.key}
                   scope="col"
                   className={`min-w-[150px] border-b border-r border-[var(--ui-line)] px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E] last:border-r-0 ${
-                    subject.key.startsWith("own:") ? "bg-[#F3EEFB]" : "bg-[#FAFAFB]"
+                    subject.key.startsWith("own:") ? "bg-fog" : "bg-[#FAFAFB]"
                   }`}
                 >
                   <span className="block truncate" title={subject.name ?? undefined}>
                     {subject.name || "—"}
                   </span>
-                  <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#6F6685]">
+                  <span className="mt-0.5 block text-[8px] font-semibold normal-case tracking-normal text-[#5A5270]">
                     {subject.key.startsWith("own:") ? c.yourLocation : c.googleListing}
                   </span>
                 </th>
@@ -165,7 +165,7 @@ export default function ReviewResponseTable({
                     <td
                       key={subject.key}
                       data-tone={tone ?? undefined}
-                      className={`border-b border-r border-[var(--ui-line)] px-3 py-2 font-mono text-[11px] last:border-r-0 ${
+                      className={`border-b border-r border-[var(--ui-line)] px-3 py-2 font-sans text-[11px] last:border-r-0 ${
                         tone ? RESPONSE_TONE_CLASS[tone] : countTone
                       }`}
                     >
@@ -180,7 +180,7 @@ export default function ReviewResponseTable({
                       {(row.kind === "answered" || row.kind === "unanswered") && sampled > 0 ? (
                         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#EFEDF2]" aria-hidden>
                           <div
-                            className={`h-full rounded-full ${row.kind === "answered" ? "bg-emerald-500/70" : "bg-amber-500/70"}`}
+                            className={`h-full rounded-full ${row.kind === "answered" ? "bg-[#3D1D6E]" : "bg-[#FF4F6E]"}`}
                             style={{ width: `${Math.max(0, Math.min(100, row.kind === "answered" ? answeredPct : unansweredPct))}%` }}
                           />
                         </div>

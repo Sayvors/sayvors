@@ -121,7 +121,7 @@ export default function AutoReplyToggle({ onComplete }: AutoReplyToggleProps) {
 
   if (loading) {
     return (
-      <div className="py-8 text-center text-[13px] text-ink/40 dark:text-fog/40">
+      <div className="py-8 text-center text-[13px] text-ink/65 dark:text-fog/65">
         Loading your channels…
       </div>
     );
@@ -185,7 +185,7 @@ export default function AutoReplyToggle({ onComplete }: AutoReplyToggleProps) {
               }`}
             >
               <p className="text-[12px] font-semibold text-ink dark:text-fog">{t.label}</p>
-              <p className="text-[11px] text-ink/40 dark:text-fog/40 mt-0.5">{t.desc}</p>
+              <p className="text-[11px] text-ink/65 dark:text-fog/65 mt-0.5">{t.desc}</p>
             </button>
           ))}
         </div>

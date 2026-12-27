@@ -147,7 +147,14 @@ async def _seed(db, user_id: str):
                     "label": "Phone",
                     "old": "+966500000001",
                     "new": "+966555555555",
-                }
+                },
+                {
+                    "field": "website",
+                    "label": "Website",
+                    "old": "https://sayvors.com",
+                    "new": "https://sayvors.com",
+                    "origin": "pending_edit",
+                },
             ],
             "phone": "+966555555555",
         },
@@ -227,6 +234,9 @@ async def test_mcp_brand_read_tools_status_alerts_scans_and_report_guide(
         assert "FAKE_LISTING" in alerts
         assert "WEBSITE_IMPERSONATION" in alerts
         assert "sayvors-login.xyz" in alerts
+        assert "detected by" in alerts
+        assert "| scheduled |" in alerts
+        assert "Website (pending edit)" in alerts
 
         websites = await sayvors_guard_brand_alerts(
             alert_type="WEBSITE_IMPERSONATION"
@@ -245,6 +255,13 @@ async def test_mcp_brand_read_tools_status_alerts_scans_and_report_guide(
         assert fake.id in detail
         assert "New alerts: 3" in detail
         assert "Changes:" in detail
+        assert "Detected by: scheduled" in detail
+        assert (
+            "Where it came from: official branch listing differs from the saved branch"
+            in detail
+        )
+        assert "Attribution note:" in detail
+        assert "Website: pending edit (value not published yet)" in detail
         assert "Signals: brand_in_domain, login_form" in detail
         assert "not found" in await sayvors_guard_brand_scan("missing-scan")
 

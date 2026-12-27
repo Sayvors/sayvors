@@ -52,10 +52,10 @@ export default function FoodicsPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:px-6">
+      <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
         <Link
           href="/dashboard/channels"
-          className="text-[11.5px] font-semibold text-ink/45 transition hover:text-ink dark:text-fog/45 dark:hover:text-fog"
+          className="text-[11.5px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"
         >
           ← {copy.back}
         </Link>
@@ -68,7 +68,7 @@ export default function FoodicsPage() {
             F
           </span>
           <div className="min-w-0">
-            <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-ink)]">
+            <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-text)]">
               {copy.title}
             </h1>
             <p className="mt-0.5 truncate text-[12.5px] leading-snug text-[var(--ui-ink-2)]">
@@ -90,8 +90,8 @@ export default function FoodicsPage() {
                   aria-current={tab === key ? "page" : undefined}
                   className={`rounded-[6px] px-3 py-2 text-[12.5px] font-semibold transition ${
                     tab === key
-                      ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
-                      : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                      ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
+                      : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                   }`}
                 >
                   {copy.tabs[key]}

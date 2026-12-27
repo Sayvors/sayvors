@@ -46,7 +46,7 @@ export default function MeaningInspector({
   const { t, locale } = useI18n();
   const mi = t.reviews.meaning;
   const subj = t.reviews.subjects;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const subjectName = (v: string | null | undefined) =>
     v ? subj[v as keyof typeof subj] ?? v : "—";
 
@@ -96,16 +96,16 @@ export default function MeaningInspector({
     <div
       className={`rounded-lg border px-4 py-3 ${
         corrected
-          ? "border-[#CEEAD6] bg-[#E6F4EA]"
+          ? "border-[#D1E9DE] bg-[#E8F4EE]"
           : needsHuman
-            ? "border-[#F4B400]/40 bg-[#FEF7E0]"
+            ? "border-[#F4B400]/40 bg-[#FCF5E8]"
             : "border-[#E8EAED] bg-[#F8F9FA]"
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-[13px] font-semibold text-[#202124]">{mi.title}</p>
         {corrected ? (
-          <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#137333]">
+          <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0B6B47]">
             {mi.corrected}
           </span>
         ) : (
@@ -176,19 +176,19 @@ export default function MeaningInspector({
           )}
 
           {evidence.length === 0 && meaning.source !== "human" && (
-            <p className="text-[11px] leading-4 text-[#B06000]">
+            <p className="text-[11px] leading-4 text-[#855800]">
               {mi.noEvidence}
             </p>
           )}
 
           {needsHuman && !corrected && (
-            <p className="text-[11px] leading-4 text-[#7A4F01]">
+            <p className="text-[11px] leading-4 text-[#6E4900]">
               {meaning.reason || mi.defaultReason} {mi.heldOut}
             </p>
           )}
 
           {corrected && meaning.correction_note && (
-            <p className="text-[11px] leading-4 text-[#137333]/80">
+            <p className="text-[11px] leading-4 text-[#0B6B47]/80">
               {fill(mi.note, { note: meaning.correction_note })}
             </p>
           )}

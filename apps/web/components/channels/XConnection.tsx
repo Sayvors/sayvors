@@ -30,7 +30,7 @@ export default function XConnection() {
           <p className="text-[14px] font-semibold text-ink dark:text-fog">
             X (Twitter)
           </p>
-          <p className="text-[12px] text-ink/40 dark:text-fog/40">
+          <p className="text-[12px] text-ink/65 dark:text-fog/65">
             {query.isPending
               ? "Checking…"
               : connected

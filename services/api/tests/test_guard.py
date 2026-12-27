@@ -904,6 +904,9 @@ async def test_guard_api_lists_changes_and_creates_restore_request(client, db, u
     assert listed.status_code == 200, listed.text
     assert listed.json()["total"] == 1
     assert listed.json()["items"][0]["channel_id"] == channel.id
+    detail = client.get(f"/api/v1/guard/locations/{channel.id}")
+    assert detail.status_code == 200, detail.text
+    assert "fields" in detail.json()
 
     changes = client.get(
         "/api/v1/guard/changes", params={"channel_id": channel.id, "days": 30}
@@ -1006,6 +1009,9 @@ async def test_mcp_guard_tools_status_changes_monitor_and_restore(
         changes = await sayvors_list_guard_changes(location_id=channel.id)
         assert "Guard changes" in changes
         assert change.id in changes
+        assert "detected by" in changes
+        assert "| scheduled |" in changes
+        assert "Old title" in changes and "New title" in changes
         monitor = await sayvors_monitor_location(channel.id, False)
         assert "PAUSED" in monitor
         restore = await sayvors_request_guard_restore(

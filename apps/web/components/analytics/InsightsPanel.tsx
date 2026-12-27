@@ -22,8 +22,11 @@ import {
 import InsightsCardsSection from "@/components/analytics/InsightsCards";
 import FocusedKeywords from "@/components/analytics/FocusedKeywords";
 import { FactSource } from "@/components/analytics/FactSource";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { reviewTermLabel } from "@/lib/review-terms";
 
 type InsightsCopy = ReturnType<typeof useI18n>["t"]["analytics"]["insights"];
 type ConversationInsights = Awaited<ReturnType<typeof fetchConversationInsights>>;
@@ -44,8 +47,8 @@ function TrendChip({ trend, copy }: { trend: number | null; copy: InsightsCopy }
         flat
           ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
           : up
-            ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-            : "bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+            ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
+            : "bg-[var(--ui-sunken)] text-[var(--ui-text)]"
       }`}
     >
       {!flat && (
@@ -98,7 +101,7 @@ function HeroStat({
         {label}
       </p>
       <p
-        className="mt-0.5 truncate text-[15px] font-bold capitalize text-[var(--ui-ink)]"
+        className="mt-0.5 truncate text-[15px] font-bold capitalize text-[var(--ui-text)]"
         title={value}
       >
         {value}
@@ -143,6 +146,7 @@ function ComplaintsByArea({
   t: ReturnType<typeof useI18n>["t"];
   googleConnected: boolean;
 }) {
+  const { locale } = useI18n();
   if (loading) {
     return (
       <section aria-label={t.analytics.complaintsByArea} className="ui-card p-5">
@@ -155,23 +159,22 @@ function ComplaintsByArea({
     <section aria-label={t.analytics.complaintsByArea} className="ui-card p-5">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">
+          <h3 className="text-[14px] font-bold text-[var(--ui-text)]">
             {t.analytics.complaintsByArea}
           </h3>
           <p className="text-[11px] text-[var(--ui-ink-2)]">
-            {t.analytics.lastDaysVsPrior(days)}. Ranked by serious incidents,
-            then volume.
+            {t.analytics.lastDaysVsPrior(days)} {copy.rankedBySerious}
           </p>
         </div>
         <div className="flex items-center gap-2">
           {top && (
-            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink)]">
-              Main complaint: {areaLabel(t, top.category)}
+            <span className="rounded-[8px] bg-[var(--ui-sunken)] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[var(--ui-text)]">
+              {copy.mainComplaintLabel.replace("{area}", areaLabel(t, top.category))}
             </span>
           )}
           <Link
             href="/dashboard/reviews"
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-3 py-1.5 text-[11px] font-bold text-[var(--ui-on-ink)]"
+            className="ui-btn rounded-[8px] bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-bold text-[var(--ui-on-ink)]"
           >
             {t.analytics.readReviews}
           </Link>
@@ -183,34 +186,34 @@ function ComplaintsByArea({
           return (
             <li key={a.category}>
               <div className="flex items-center gap-2">
-                <span className="w-36 shrink-0 truncate text-[12px] font-semibold text-[var(--ui-ink)]">
+                <span className="w-36 shrink-0 truncate text-[12px] font-semibold text-[var(--ui-text)]">
                   {areaLabel(t, a.category)}
                 </span>
                 <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
                   <span
-                    className="absolute inset-y-0 left-0 rounded-full bg-[var(--ui-ink)]"
+                    className="absolute inset-y-0 left-0 rounded-full bg-[#3D1D6E]"
                     style={{ width: `${Math.max(3, (a.mentions / max) * 100)}%` }}
                   />
                 </span>
-                <span className="w-8 shrink-0 text-right text-[12px] font-bold tabular-nums text-[var(--ui-ink)]">
+                <span className="w-8 shrink-0 text-right text-[12px] font-bold tabular-nums text-[var(--ui-text)]">
                   {a.mentions}
                 </span>
                 <TrendChip trend={a.trend_pct} copy={copy} />
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-[152px] text-[10px] text-[var(--ui-ink-2)]">
                 {a.staff_named > 0 && (
-                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-px font-semibold text-[var(--ui-ink)]">
-                    {a.staff_named} staff named
+                  <span className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-px font-semibold text-[var(--ui-text)]">
+                    {copy.staffNamed(a.staff_named)}
                   </span>
                 )}
                 {a.serious > 0 && (
-                  <span className="rounded-[8px] border border-[var(--ui-line-strong)] px-1.5 py-px font-bold text-[var(--ui-ink)]">
-                    {a.serious} serious
+                  <span className="rounded-[8px] border border-[var(--ui-line-strong)] px-1.5 py-px font-bold text-[var(--ui-text)]">
+                    {copy.serious(a.serious)}
                   </span>
                 )}
                 {a.top_terms.length > 0 && (
                   <span className="truncate">
-                    {a.top_terms.map((t) => t.name).join(" · ")}
+                    {a.top_terms.map((term) => reviewTermLabel(term.name, locale)).join(" · ")}
                   </span>
                 )}
               </div>
@@ -219,7 +222,7 @@ function ComplaintsByArea({
         })}
       </ul>
       <FactSource
-        source="Connected review text"
+        source={copy.connectedReviewText}
         detail={t.analytics.lastDaysVsPrior(days)}
         href={googleConnected ? GBP_DASHBOARD_URL : null}
         linkLabel={t.analytics.pulse.openGbpDashboard}
@@ -251,7 +254,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
         const first = results.find((result) => result.status === "rejected");
         throw first?.status === "rejected"
           ? first.reason
-          : new Error("Insights are unavailable.");
+          : new Error(t.analytics.insights.unavailable);
       }
       const pick = <T,>(index: number): T | null => {
         const result = results[index];
@@ -277,6 +280,9 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
   const cards = insightsQuery.data?.cards ?? null;
   const loading = insightsQuery.isPending;
   const error = insightsQuery.isError && !insightsQuery.data;
+  const entitlementError = isEntitlementError(insightsQuery.error)
+    ? insightsQuery.error
+    : null;
 
   const topicRows = topics?.topics ?? [];
   const problemRows = problems?.problems ?? [];
@@ -364,17 +370,24 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
       </div>
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">
-            {copy.loadError}
-          </p>
-          <button
-            onClick={retry}
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            {copy.retry}
-          </button>
-        </div>
+        entitlementError ? (
+          <PlanRequiredCard
+            feature={entitlementError.feature ?? "analytics"}
+            className="mb-4"
+          />
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">
+              {copy.loadError}
+            </p>
+            <button
+              onClick={retry}
+              className="ui-btn rounded-[8px] bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {copy.retry}
+            </button>
+          </div>
+        )
       ) : loading ? (
         <div className="ui-card space-y-3 p-5" aria-hidden>
           {[1, 2, 3, 4, 5].map((i) => (
@@ -388,8 +401,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
         <>
           {insightsQuery.data?.failed ? (
             <p className="mb-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
-              Some intelligence panels could not load just now. Showing what is
-              available.
+              {copy.somePanelsFailed}
             </p>
           ) : null}
 
@@ -401,7 +413,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                 ))}
               </div>
               <FactSource
-                source="Connected review text"
+                source={copy.connectedReviewText}
                 detail={t.analytics.pulse.lastDays(days)}
                 href={channels.length > 0 ? GBP_DASHBOARD_URL : null}
                 linkLabel={t.analytics.pulse.openGbpDashboard}
@@ -445,16 +457,21 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
 
           {hasConversation ? (
             <div className="ui-card mb-6 p-5">
-              <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">
-                What customers ask
+              <h2 className="text-[14px] font-bold text-[var(--ui-text)]">
+                {copy.whatCustomersAsk}
               </h2>
               <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">
-                Mined from {conversationInsights!.message_count} recent inbound
-                messages across all connected channels
+                {copy.minedFrom.replace(
+                  "{n}",
+                  String(conversationInsights!.message_count),
+                )}
                 {conversationInsights!.computed_at
-                  ? ` · updated ${new Date(
-                      conversationInsights!.computed_at,
-                    ).toLocaleDateString()}`
+                  ? ` · ${copy.updatedOn.replace(
+                      "{when}",
+                      new Date(
+                        conversationInsights!.computed_at,
+                      ).toLocaleDateString(),
+                    )}`
                   : ""}
               </p>
               {Array.isArray(
@@ -472,10 +489,10 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                         key={index}
                         className="flex items-center justify-between gap-2"
                       >
-                        <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ui-ink)]">
+                        <span className="min-w-0 flex-1 truncate text-[12.5px] text-[var(--ui-text)]">
                           {question.question}
                         </span>
-                        <span className="shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--ui-ink)]">
+                        <span className="shrink-0 rounded-[8px] bg-[var(--ui-sunken)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--ui-text)]">
                           {question.count}
                         </span>
                       </li>
@@ -488,7 +505,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
               ) && (
                 <div className="mt-4 border-t border-[var(--ui-line)] pt-3">
                   <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">
-                    Intents
+                    {copy.intents}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {(
@@ -499,7 +516,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                       .map((intent, index) => (
                         <span
                           key={index}
-                          className="rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-ink)]"
+                          className="rounded-[8px] bg-[var(--ui-sunken)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-text)]"
                         >
                           {intent.intent}{" "}
                           <span className="text-[var(--ui-ink-2)]">
@@ -511,13 +528,19 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
                 </div>
               )}
               <FactSource
-                source="Sayvors conversation insights"
+                source={copy.conversationSource}
                 detail={
                   conversationInsights!.computed_at
-                    ? `computed ${new Date(
-                        conversationInsights!.computed_at,
-                      ).toLocaleDateString()}`
-                    : `${conversationInsights!.message_count} inbound messages`
+                    ? copy.computedOn.replace(
+                        "{when}",
+                        new Date(
+                          conversationInsights!.computed_at,
+                        ).toLocaleDateString(),
+                      )
+                    : copy.inboundMessages.replace(
+                        "{n}",
+                        String(conversationInsights!.message_count),
+                      )
                 }
               />
             </div>
@@ -525,7 +548,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
 
           {!hasAny ? (
             <div className="ui-card flex flex-col items-center gap-3 px-6 py-12 text-center">
-              <p className="text-[14px] font-bold text-[var(--ui-ink)]">
+              <p className="text-[14px] font-bold text-[var(--ui-text)]">
                 {copy.emptyTitle}
               </p>
               <p className="max-w-md text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -533,7 +556,7 @@ export default function InsightsPanel({ embedded = false }: { embedded?: boolean
               </p>
               <Link
                 href="/dashboard/reviews"
-                className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+                className="ui-btn rounded-[8px] bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
               >
                 {copy.readReviews}
               </Link>

@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -49,6 +51,7 @@ export default function FoodicsMenu() {
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -58,8 +61,12 @@ export default function FoodicsMenu() {
       },
       (e: unknown) => {
         if (!cancelled) {
-          setGroups([]);
-          setError(e instanceof Error ? e.message : copy.loadFail);
+          if (isEntitlementError(e)) {
+            setLockedFeature(e.feature ?? "integrations_api");
+          } else {
+            setGroups([]);
+            setError(e instanceof Error ? e.message : copy.loadFail);
+          }
         }
       },
     );
@@ -68,6 +75,10 @@ export default function FoodicsMenu() {
     };
   }, [copy.loadFail]);
 
+  if (lockedFeature) {
+    return <PlanRequiredCard feature={lockedFeature} />;
+  }
+
   const money = (item: MenuItem) =>
     item.price === null
       ? "—"
@@ -75,7 +86,7 @@ export default function FoodicsMenu() {
 
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5">
-      <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{copy.title}</h2>
+      <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
       <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">{copy.sub}</p>
 
       {error && (
@@ -91,7 +102,7 @@ export default function FoodicsMenu() {
           ))}
         </div>
       ) : groups.length === 0 ? (
-        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+        <p className="mt-4 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
           {copy.empty}
         </p>
       ) : (
@@ -99,7 +110,7 @@ export default function FoodicsMenu() {
           {groups.map((group) => (
             <section key={group.category}>
               <div className="flex items-baseline justify-between gap-2 border-b border-ink/[0.07] pb-1 dark:border-fog/[0.08]">
-                <h3 className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--ui-ink)]">
+                <h3 className="text-[12px] font-bold uppercase tracking-[0.08em] text-[var(--ui-text)]">
                   {group.category === "Other" ? copy.other : group.category}
                 </h3>
                 <span className="text-[10.5px] tabular-nums text-[var(--ui-ink-2)]">
@@ -109,7 +120,7 @@ export default function FoodicsMenu() {
               <ul className="mt-1.5">
                 {group.items.map((item) => (
                   <li key={item.foodics_product_id} className="flex items-center gap-2 py-1 text-[12.5px]">
-                    <span className={`min-w-0 flex-1 truncate ${item.in_stock ? "text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] line-through"}`}>
+                    <span className={`min-w-0 flex-1 truncate ${item.in_stock ? "text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] line-through"}`}>
                       {item.name}
                     </span>
                     {!item.in_stock && (
@@ -117,7 +128,7 @@ export default function FoodicsMenu() {
                         {copy.soldOut}
                       </span>
                     )}
-                    <span className="shrink-0 tabular-nums font-semibold text-[var(--ui-ink)]">
+                    <span className="shrink-0 tabular-nums font-semibold text-[var(--ui-text)]">
                       {money(item)}
                     </span>
                   </li>

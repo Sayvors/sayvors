@@ -32,7 +32,7 @@ const LABEL =
 const STATUS_STYLE: Record<string, string> = {
   approved: "bg-[var(--wa-accent)]/12 text-[var(--wa-accent-deep)]",
   pending: "bg-amber-100 text-amber-700",
-  rejected: "bg-[#FF4F6E]/10 text-[#C4304B]",
+  rejected: "bg-[#FF4F6E]/10 text-[#B42318]",
 };
 
 const CATEGORIES = ["utility", "marketing"];
@@ -56,7 +56,7 @@ function variableCount(body: string): number {
 
 function when(value: string | null, locale: string, never: string): string {
   if (!value) return never;
-  return new Date(value).toLocaleString(locale === "ar" ? "ar-SA" : "en-US");
+  return new Date(value).toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US");
 }
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -308,7 +308,7 @@ export default function TemplatesPanel() {
   const { t, locale, dir } = useI18n();
   const tp = t.templates;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const whenAt = (value: string | null) => when(value, locale, tp.never);
   const [templates, setTemplates] = useState<WhatsAppTemplate[]>([]);
   const [waba, setWaba] = useState<WabaConnection>({
@@ -610,7 +610,7 @@ export default function TemplatesPanel() {
                         : fill(tp.attempts, { count: fmt(t.send_count) })}
                     </span>
                     {t.failed_count > 0 && (
-                      <span className="font-semibold text-[#C4304B]">
+                      <span className="font-semibold text-[#B42318]">
                         {fill(tp.failedN, { count: fmt(t.failed_count) })}
                       </span>
                     )}
@@ -659,7 +659,7 @@ export default function TemplatesPanel() {
                           type="button"
                           onClick={() => void remove(t)}
                           disabled={deleting === t.id}
-                          className="rounded-full bg-[#C4304B] px-2.5 py-1 text-[10.5px] font-bold text-white disabled:opacity-50"
+                          className="rounded-full bg-[#B42318] px-2.5 py-1 text-[10.5px] font-bold text-white disabled:opacity-50"
                         >
                           {deleting === t.id ? tp.deleting : tp.delete}
                         </button>
@@ -681,7 +681,7 @@ export default function TemplatesPanel() {
                             ? tp.tipSyncDelete
                             : undefined
                         }
-                        className="rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-[var(--wa-text-3)] hover:bg-[#FF4F6E]/10 hover:text-[#C4304B] disabled:opacity-50"
+                        className="rounded-full px-2.5 py-1 text-[10.5px] font-semibold text-[var(--wa-text-3)] hover:bg-[#FF4F6E]/10 hover:text-[#B42318] disabled:opacity-50"
                       >
                         {tp.delete}
                       </button>

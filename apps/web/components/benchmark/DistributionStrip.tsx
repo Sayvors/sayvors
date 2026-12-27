@@ -136,13 +136,13 @@ export default function DistributionStrip({
                   >
                     {row.metric.label}
                   </h3>
-                  <p className="mt-0.5 text-[10px] font-semibold text-[#6F6685]">
+                  <p className="mt-0.5 text-[10px] font-semibold text-[#5A5270]">
                     n={row.points.length}
                     {row.points.length < LOW_SAMPLE_THRESHOLD ? ` · ${b.distributionSmallSet}` : ""}
                   </p>
                 </div>
                 <div className="text-end">
-                  <p className="font-mono text-[20px] font-bold leading-none text-[#3D1D6E]">
+                  <p className="font-display text-[20px] font-bold leading-none text-[#14101F]">
                     {row.own ? formatHeadlineValue(row.metric.key, row.own.value) : "—"}
                   </p>
                   <p className="mt-1 text-[10px] font-semibold text-[#3B2D5E]">{row.gap}</p>
@@ -182,7 +182,7 @@ export default function DistributionStrip({
                         >
                           <span
                             className={`block h-full rounded-full ${
-                              own ? "bg-[#3D1D6E]" : "bg-[#D8D0E8]"
+                              own ? "bg-[#3D1D6E]" : "bg-[#B0338A]"
                             }`}
                             style={{ width: `${width}%` }}
                           />
@@ -194,7 +194,7 @@ export default function DistributionStrip({
                             />
                           )}
                         </div>
-                        <span className="text-end font-mono text-[11px] font-bold text-[#3B2D5E]">
+                        <span className="text-end font-sans text-[11px] font-bold text-[#3B2D5E]">
                           {formatHeadlineValue(row.metric.key, point.value)}
                         </span>
                       </div>
@@ -209,11 +209,11 @@ export default function DistributionStrip({
       )}
 
       {rows.some((row) => row.points.length < LOW_SAMPLE_THRESHOLD) && (
-        <p className="mt-4 text-[10px] font-semibold text-[#8A6100]">
+        <p className="mt-4 text-[10px] font-semibold text-[#855800]">
           {b.distributionSmallSample}
         </p>
       )}
-      <p className="mt-1 text-[10px] leading-relaxed text-[#6F6685]">
+      <p className="mt-1 text-[10px] leading-relaxed text-[#5A5270]">
         {b.distributionEvidenceNote}
       </p>
     </section>

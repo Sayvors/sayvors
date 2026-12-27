@@ -46,11 +46,10 @@ type Variant = "heatmap" | "markers";
  */
 const HEAT_GRADIENT: Record<number, string> = {
   0.0: "rgba(0,0,0,0)",
-  0.15: "#3b4cc0",
-  0.35: "#00b4d8",
-  0.55: "#38e54d",
-  0.75: "#ffd60a",
-  1.0: "#ff2400",
+  0.2: "rgba(61, 29, 110, 0.35)",
+  0.45: "#3D1D6E",
+  0.7: "#B0338A",
+  1.0: "#FF4F6E",
 };
 
 function radiusForZoom(z: number): number {
@@ -282,20 +281,20 @@ export default function BenchmarkMap({
                         </p>
                       ) : null}
                       {place.address ? (
-                        <p className="mt-1 text-[10px] leading-snug text-[#6F6685]">
+                        <p className="mt-1 text-[10px] leading-snug text-[#5A5270]">
                           {place.address}
                         </p>
                       ) : null}
 
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[#F4F2F7] p-2">
-                          <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                          <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                             {b.rating ?? "Rating"}
                           </p>
                           <p className="text-[16px] font-bold">{ratingLabel(place)}</p>
                         </div>
                         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[#F4F2F7] p-2">
-                          <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                          <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                             {b.totalReviews ?? "Total reviews"}
                           </p>
                           <p className="text-[16px] font-bold">
@@ -305,27 +304,27 @@ export default function BenchmarkMap({
                       </div>
 
                       <div className="mt-3 border-t border-[var(--ui-line)] pt-3">
-                        <p className="text-[9px] uppercase tracking-wide text-[#6F6685]">
+                        <p className="text-[9px] uppercase tracking-wide text-[#5A5270]">
                           {sentimentMixTitle}
                         </p>
                         <div className="mt-1 grid grid-cols-2 gap-2">
                           {place.sentiment_ready ? (
                             <>
-                              <div className="rounded-[8px] border border-[#8FC9A9]/30 bg-[#8FC9A9]/10 p-2">
-                                <p className="text-[9px] uppercase tracking-wide text-[#116631]">
+                              <div className="rounded-[8px] border border-[#0F7A52]/30 bg-[#E8F4EE] p-2">
+                                <p className="text-[9px] uppercase tracking-wide text-[#0B6B47]">
                                   {sentimentPositiveLabel}
                                 </p>
-                                <p className="text-[16px] font-bold text-[#116631]">
+                                <p className="text-[16px] font-bold text-[#0B6B47]">
                                   {place.positive_pct != null
                                     ? `${Math.round(place.positive_pct)}%`
                                     : "—"}
                                 </p>
                               </div>
-                              <div className="rounded-[8px] border border-[#E2A1B2]/30 bg-[#E2A1B2]/10 p-2">
-                                <p className="text-[9px] uppercase tracking-wide text-[#B3123A]">
+                              <div className="rounded-[8px] border border-[#FF4F6E]/30 bg-[#FDEDEB] p-2">
+                                <p className="text-[9px] uppercase tracking-wide text-[#B42318]">
                                   {sentimentNegativeLabel}
                                 </p>
-                                <p className="text-[16px] font-bold text-[#B3123A]">
+                                <p className="text-[16px] font-bold text-[#B42318]">
                                   {place.negative_pct != null
                                     ? `${Math.round(place.negative_pct)}%`
                                     : "—"}
@@ -335,7 +334,7 @@ export default function BenchmarkMap({
                           ) : (
                             <div className="col-span-2 flex animate-pulse items-center gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[#F1F2F5] p-2">
                               <span className="h-3 w-3 rounded-full bg-[#3B2D5E]" aria-hidden />
-                              <p className="text-[10px] text-[#6F6685]">
+                              <p className="text-[10px] text-[#5A5270]">
                                 {bAny.heatmapSentimentPending ??
                                   "Waiting for sentiment computation…"}
                               </p>
@@ -389,11 +388,11 @@ export default function BenchmarkMap({
           {variant === "heatmap" ? (
             <>
               <div className="mt-1 flex h-2 w-36 overflow-hidden rounded-full" aria-hidden>
-                {["#8FD3FF", "#7AE7A7", "#FFE082", "#FF9F6E", "#FF4F6E"].map((color) => (
+                {["rgba(61, 29, 110, 0.35)", "#3D1D6E", "#B0338A", "#FF4F6E"].map((color) => (
                   <span key={color} className="flex-1" style={{ backgroundColor: color }} />
                 ))}
               </div>
-              <div className="mt-1 flex justify-between text-[9px] font-semibold text-[#6F6685]">
+              <div className="mt-1 flex justify-between text-[9px] font-semibold text-[#5A5270]">
                 <span>{bAny.heatmapLow ?? "Low"}</span>
                 <span>{bAny.heatmapHigh ?? "High"}</span>
               </div>
@@ -401,10 +400,10 @@ export default function BenchmarkMap({
           ) : (
             <div className="mt-1 flex flex-col gap-1 text-[9px] font-semibold text-[#3B2D5E]">
               {[
-                { color: "#176A45", label: "5★" },
-                { color: "#10A96B", label: "4★" },
-                { color: "#F2B95E", label: "3★" },
-                { color: "#C0392B", label: "<3★" },
+                { color: "#3D1D6E", label: "5★" },
+                { color: "#B0338A", label: "4★" },
+                { color: "rgba(255, 79, 110, 0.55)", label: "3★" },
+                { color: "#FF4F6E", label: "<3★" },
                 { color: "#F1F2F5", label: bAny.heatmapNoRating ?? "No rating" },
               ].map((band) => (
                 <span key={band.label} className="flex items-center gap-1.5">

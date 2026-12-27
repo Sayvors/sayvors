@@ -9,6 +9,8 @@ import {
 } from "@/lib/api-analytics";
 import { sendInboxMessage } from "@/lib/api-inbox";
 import { copyToClipboard } from "@/lib/clipboard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 function fill(s: string, vars: Record<string, string | number>): string {
@@ -59,7 +61,8 @@ const PLATFORM_META: Record<string, { label: string; color: string; bg: string }
 export default function AskForReview() {
   const { t, locale, dir } = useI18n();
   const a = t.reviews.ask;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const [businesses, setBusinesses] = useState<BusinessProfile[]>([]);
   const [groups, setGroups] = useState<ContactGroup[]>(() => {
     try {
@@ -462,11 +465,11 @@ export default function AskForReview() {
     showPlatform: boolean
   ) => {
     if (contactsLoading) {
-      return <p className="px-3 py-2 text-[11px] text-ink/45">{a.loadingContacts}</p>;
+      return <p className="px-3 py-2 text-[11px] text-ink/65">{a.loadingContacts}</p>;
     }
     if (list.length === 0) {
       return (
-        <p className="px-3 py-2 text-[11px] text-ink/45">
+        <p className="px-3 py-2 text-[11px] text-ink/65">
           {a.emptyContacts}
         </p>
       );
@@ -486,7 +489,7 @@ export default function AskForReview() {
                 onChange={() => toggleContact(contact.id)}
                 className="h-3.5 w-3.5 rounded border-ink/20 text-deep-violet-600 accent-deep-violet-600"
               />
-              <span className={`flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg ${meta?.bg ?? "bg-ink/[0.06]"} ${meta?.color ?? "text-ink/50"}`}>
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg ${meta?.bg ?? "bg-ink/[0.06]"} ${meta?.color ?? "text-ink/65"}`}>
                 {contact.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <Image src={contact.avatarUrl} alt="" width={28} height={28} className="h-7 w-7 object-cover" />
@@ -498,10 +501,10 @@ export default function AskForReview() {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[12px] font-medium text-ink">{contact.name}</span>
-                <span className="block truncate text-[10px] text-ink/40">{contact.number}</span>
+                <span className="block truncate text-[10px] text-ink/65">{contact.number}</span>
               </span>
               {showPlatform && (
-                <span className={`shrink-0 text-[10px] font-bold ${meta?.color ?? "text-ink/40"}`}>
+                <span className={`shrink-0 text-[10px] font-bold ${meta?.color ?? "text-ink/65"}`}>
                   {meta?.label ?? contact.platform}
                 </span>
               )}
@@ -511,6 +514,10 @@ export default function AskForReview() {
       </div>
     );
   };
+
+  if (reviewRequestsAllowed === false) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
 
   return (
     <section
@@ -525,12 +532,12 @@ export default function AskForReview() {
         </span>
         <div>
           <h2 className="text-[14px] font-bold text-ink">{a.title}</h2>
-          <p className="text-[11px] text-ink/45">{a.sub}</p>
+          <p className="text-[11px] text-ink/65">{a.sub}</p>
         </div>
       </div>
 
       <div className="mt-4">
-        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+        <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/65">
           {a.selectBusiness}
         </p>
         <div className="space-y-1.5">
@@ -553,7 +560,7 @@ export default function AskForReview() {
         </div>
         {selectedBusiness?.reviewLink && (
           <div className="mt-3 rounded-lg border border-ink/[0.06] bg-white px-3 py-2.5">
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/65">
               {a.publicLink}
             </p>
             <div className="flex items-center gap-2">
@@ -572,7 +579,7 @@ export default function AskForReview() {
                 {linkCopied ? a.copied : a.copyLink}
               </button>
             </div>
-            {linkError && <p className="mt-1 text-[10px] text-coral">{linkError}</p>}
+            {linkError && <p className="mt-1 text-[10px] text-red-600">{linkError}</p>}
           </div>
         )}
       </div>
@@ -593,7 +600,7 @@ export default function AskForReview() {
           </span>
           <div>
             <p className="text-[12px] font-bold text-ink">{a.waTitle}</p>
-            <p className="text-[10px] text-ink/45">{a.waSub}</p>
+            <p className="text-[10px] text-ink/65">{a.waSub}</p>
           </div>
         </button>
 
@@ -615,7 +622,7 @@ export default function AskForReview() {
           </span>
           <div>
             <p className="text-[12px] font-bold text-ink">{a.contactsTitle}</p>
-            <p className="text-[10px] text-ink/45">
+            <p className="text-[10px] text-ink/65">
               {contactsLoading ? a.contactsLoading : fill(a.contactsN, { n: fmt(contacts.length) })}
             </p>
           </div>
@@ -637,7 +644,7 @@ export default function AskForReview() {
           </span>
           <div>
             <p className="text-[12px] font-bold text-ink">{a.emailTitle}</p>
-            <p className="text-[10px] text-ink/45">{a.emailSub}</p>
+            <p className="text-[10px] text-ink/65">{a.emailSub}</p>
           </div>
         </button>
 
@@ -646,7 +653,7 @@ export default function AskForReview() {
       {activeChannel === "whatsapp" && (
         <div className="mt-4 rounded-[8px] border border-ink/[0.06] bg-ink/[0.02] p-4">
           <p className="text-[12px] font-semibold text-ink">{a.waPanelTitle}</p>
-          <p className="mt-1 text-[11px] text-ink/50">
+          <p className="mt-1 text-[11px] text-ink/65">
             {a.waPanelBody}
           </p>
           <p className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-2.5 py-2 text-[10px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
@@ -655,7 +662,7 @@ export default function AskForReview() {
 
           <div className="mt-3">
             <div className="mb-1.5 flex items-center justify-between">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-ink/65">
                 {a.waContacts}
               </p>
               <button
@@ -677,7 +684,7 @@ export default function AskForReview() {
               <button
                 onClick={handleSendSelected}
                 disabled={sendBusy}
-                className="mt-2 w-full rounded-[8px] bg-emerald px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.99] disabled:opacity-50"
+                className="mt-2 w-full rounded-[8px] bg-deep-violet px-3 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.99] disabled:opacity-50"
               >
                 {sendBusy ? a.sending : selectedContactIds.size === 1 ? a.sendSelectedOne : fill(a.sendSelectedN, { n: fmt(selectedContactIds.size) })}
               </button>
@@ -685,7 +692,7 @@ export default function AskForReview() {
           </div>
 
           <div className="mt-3 border-t border-ink/[0.06] pt-3">
-            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+            <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-ink/65">
               {a.newNumber}
             </p>
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -707,7 +714,7 @@ export default function AskForReview() {
               <button
                 onClick={() => void handleWhatsAppSend(undefined, phoneName)}
                 disabled={!phoneNumber.trim()}
-                className="rounded-lg bg-emerald px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-emerald/25 outline-none transition hover:bg-emerald/90 focus-visible:ring-2 focus-visible:ring-emerald/40 active:scale-[0.98] disabled:opacity-50"
+                className="rounded-lg bg-deep-violet px-3 py-1.5 text-[11px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
               >
                 {a.send}
               </button>
@@ -720,7 +727,7 @@ export default function AskForReview() {
       {activeChannel === "contacts" && (
         <div className="mt-4 rounded-[8px] border border-ink/[0.06] bg-ink/[0.02] p-4">
           <p className="text-[12px] font-semibold text-ink">{a.contactsPanelTitle}</p>
-          <p className="mt-1 text-[11px] text-ink/50">
+          <p className="mt-1 text-[11px] text-ink/65">
             {a.contactsPanelBody}
           </p>
 
@@ -740,7 +747,7 @@ export default function AskForReview() {
                 className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
                   platformTab === ptab
                     ? "bg-white text-deep-violet shadow-sm"
-                    : "text-ink/45 hover:text-ink/70"
+                    : "text-ink/65 hover:text-ink/70"
                 }`}
               >
                 {ptab === "all" ? a.allTab : PLATFORM_META[ptab]?.label ?? ptab}
@@ -749,7 +756,7 @@ export default function AskForReview() {
           </div>
 
           <div className="mt-4 rounded-lg border border-ink/[0.06] bg-white p-3">
-            <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40">{a.groupsTitle}</p>
+            <p className="text-[10px] font-bold uppercase tracking-wide text-ink/65">{a.groupsTitle}</p>
             <div className="mt-2 flex gap-2">
               <input
                 type="text"
@@ -766,7 +773,7 @@ export default function AskForReview() {
                 {a.saveGroup}
               </button>
             </div>
-            <p className="mt-1 text-[10px] text-ink/40">{a.groupHint}</p>
+            <p className="mt-1 text-[10px] text-ink/65">{a.groupHint}</p>
             {groups.length > 0 && (
               <ul className="mt-2 space-y-1.5">
                 {groups.map((g) => (
@@ -785,7 +792,7 @@ export default function AskForReview() {
 
           <div className="mt-3">
             <div className="mb-1.5 flex items-center justify-between">
-              <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-ink/65">
                 {platformTab === "all" ? a.allContacts : PLATFORM_META[platformTab]?.label}
               </p>
               <button
@@ -800,7 +807,7 @@ export default function AskForReview() {
                 {(["whatsapp", "instagram", "facebook"] as const).map((p) =>
                   groupedContacts[p].length > 0 ? (
                     <div key={p}>
-                      <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-ink/40">
+                      <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-ink/65">
                         {PLATFORM_META[p]?.label ?? p} · {groupedContacts[p].length}
                       </p>
                       {contactList(groupedContacts[p], "text-deep-violet", false)}
@@ -828,7 +835,7 @@ export default function AskForReview() {
       {activeChannel === "email" && (
         <div className="mt-4 rounded-[8px] border border-ink/[0.06] bg-ink/[0.02] p-4">
           <p className="text-[12px] font-semibold text-ink">{a.emailPanelTitle}</p>
-          <p className="mt-1 text-[11px] text-ink/50">
+          <p className="mt-1 text-[11px] text-ink/65">
             {a.emailPanelBody}
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">

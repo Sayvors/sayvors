@@ -79,7 +79,7 @@ function escapeHtml(value: string): string {
 function branchIcon(name: string, rating: number | null | undefined, verified: boolean, logoUrl?: string | null) {
   const rim = ratingRim(rating);
   const badge = verified
-    ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#2E9E5B;border:2px solid #fff"></span>'
+    ? '<span style="position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border-radius:999px;background:#0F7A52;border:2px solid #fff"></span>'
     : "";
   /* With a profile photo the pin is a round photo disc; initials sit behind
    * the image so a failed load still shows the branch lettering. */
@@ -242,11 +242,11 @@ export default function HQNetworkMap({
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{labels.title}</h2>
-            <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/50 dark:bg-fog/[0.08] dark:text-fog/60">
+            <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
               {nodes.length}
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
             {nodes.length > 0
               ? labels.subtitle.replace("{count}", String(nodes.length))
               : labels.empty}
@@ -260,13 +260,13 @@ export default function HQNetworkMap({
                 {stats.reviews}
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-ink/[0.04] px-2.5 py-1 text-[10px] font-bold tabular-nums text-ink/70 dark:bg-fog/[0.07] dark:text-fog/70">
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#2E9E5B]" />
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#0F7A52]" />
                 {stats.verified}
               </span>
             </div>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-ink/55 dark:text-fog/55">
+        <div className="flex flex-wrap items-center gap-3 text-[10px] font-semibold text-ink/65 dark:text-fog/65">
           <div
             className="flex overflow-hidden rounded-[6px] border border-ink/[0.12] dark:border-fog/[0.12]"
             role="group"
@@ -320,7 +320,7 @@ export default function HQNetworkMap({
 
       {nodes.length === 0 ? (
         <div className="flex flex-col items-center gap-2 p-8 text-center">
-          <p className="text-[12px] text-ink/45 dark:text-fog/45">{labels.empty}</p>
+          <p className="text-[12px] text-ink/65 dark:text-fog/65">{labels.empty}</p>
           <Link
             href="/dashboard/locations/new"
             className={`inline-flex h-9 items-center rounded-[8px] bg-deep-violet px-4 text-[11px] font-bold text-white ${FOCUS}`}
@@ -412,7 +412,7 @@ export default function HQNetworkMap({
                     </h3>
                     <p
                       dir="auto"
-                      className="mt-0.5 truncate text-[10px] text-ink/45 dark:text-fog/45"
+                      className="mt-0.5 truncate text-[10px] text-ink/65 dark:text-fog/65"
                     >
                       {selected.loc.address}
                     </p>
@@ -422,17 +422,17 @@ export default function HQNetworkMap({
                     type="button"
                     onClick={closePanel}
                     aria-label="Close"
-                    className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[15px] text-ink/45 hover:bg-ink/[0.05] dark:text-fog/45 ${FOCUS}`}
+                    className={`-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-[15px] text-ink/65 hover:bg-ink/[0.05] dark:text-fog/65 ${FOCUS}`}
                   >
                     ×
                   </button>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="font-mono text-[15px] font-bold tabular-nums text-ink dark:text-fog">
+                  <span className="font-sans text-[15px] font-bold tabular-nums text-ink dark:text-fog">
                     {selected.loc.rating != null ? selected.loc.rating.toFixed(1) : "—"}
                     <span className="text-[11px] text-[#F5A623]">★</span>
                   </span>
-                  <span className="text-ink/45 dark:text-fog/45">
+                  <span className="text-ink/65 dark:text-fog/65">
                     {(selected.loc.reviews ?? 0).toLocaleString()} {labels.reviewsWord}
                   </span>
                   <span
@@ -446,7 +446,7 @@ export default function HQNetworkMap({
                   </span>
                 </div>
                 {selected.approximate ? (
-                  <p className="mt-1 text-[10px] text-ink/40 dark:text-fog/40">
+                  <p className="mt-1 text-[10px] text-ink/65 dark:text-fog/65">
                     {labels.approximate}
                   </p>
                 ) : null}
@@ -471,7 +471,7 @@ export default function HQNetworkMap({
 
           <details className="border-t border-ink/[0.06] dark:border-fog/[0.06]">
             <summary
-              className={`cursor-pointer px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45 ${FOCUS}`}
+              className={`cursor-pointer px-4 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65 ${FOCUS}`}
             >
               {labels.allLocations.replace("{count}", String(nodes.length))}
             </summary>
@@ -498,7 +498,7 @@ export default function HQNetworkMap({
                   >
                     {node.loc.name}
                   </button>
-                  <span className="text-ink/45 dark:text-fog/45">{node.loc.address}</span>
+                  <span className="text-ink/65 dark:text-fog/65">{node.loc.address}</span>
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                       node.loc.is_verified

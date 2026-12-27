@@ -14,7 +14,7 @@ import PlanGate from "@/components/billing/PlanGate";
  * components/analytics/ (OverviewPanel) and their own route files.
  *
  * Theme: the Team page's flat system. This root carries `.team-ui` — the
- * class that DEFINES the --ui-* variables and paints the #F5F5F5 page —
+ * class that DEFINES the --ui-* variables and paints the Fog page —
  * so every panel rendered below it can consume the vars. Three colours
  * only: ink, surface, sunken; depth from hairlines, never shadows. */
 
@@ -34,7 +34,7 @@ function AnalyticsShell() {
   return (
     <div className="team-ui flex h-full flex-col">
       <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <h1 className="text-[20px] font-bold text-[var(--ui-ink)] sm:text-[22px]">{t.nav.analytics}</h1>
+        <h1 className="text-[20px] font-bold text-[var(--ui-text)] sm:text-[22px]">{t.nav.analytics}</h1>
         <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)] sm:text-[13px]">
           {t.analytics.subtitle}
         </p>
@@ -60,7 +60,7 @@ function AnalyticsShell() {
                 className={`whitespace-nowrap rounded-[8px] px-3.5 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
                   active
                     ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                    : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                    : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                 }`}
               >
                 {label}

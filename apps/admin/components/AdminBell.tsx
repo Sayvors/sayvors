@@ -96,7 +96,12 @@ export default function AdminBell() {
     }
     const groups = [...byKey.values()];
     return actionableOnly
-      ? groups.filter((g) => g.item.kind === "request" || g.item.severity !== "info")
+      ? groups.filter(
+          (g) =>
+            g.item.kind === "request" ||
+            g.item.kind === "audit_request" ||
+            g.item.severity !== "info",
+        )
       : groups;
   }, [items, actionableOnly]);
 

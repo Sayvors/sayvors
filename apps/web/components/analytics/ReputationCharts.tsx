@@ -14,12 +14,6 @@ export const CHART_COLORS = {
   violet: "#3D1D6E",
   magenta: "#B0338A",
   coral: "#FF4F6E",
-  blue: "#0B5CAD",
-  green: "#116631",
-  teal: "#0F766E",
-  amber: "#8A6100",
-  orange: "#C2410C",
-  red: "#B3123A",
   grid: "#E8E5EE",
   surface: "#FFFFFF",
 } as const;
@@ -116,7 +110,7 @@ export function DonutChart({
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="font-mono text-[26px] font-bold leading-none text-[var(--ui-ink,#14101F)]">{centerValue}</span>
+          <span className="font-display text-[26px] font-bold leading-none text-[var(--ui-text,#14101F)]">{centerValue}</span>
           <span className="mt-1 max-w-24 text-[10px] font-semibold uppercase tracking-wide text-[var(--ui-ink-2,#3B2D5E)]">
             {centerLabel}
           </span>
@@ -133,7 +127,7 @@ export function DonutChart({
               />
               <span className="truncate">{segment.label}</span>
             </span>
-            <span className="shrink-0 font-mono font-bold text-[var(--ui-ink,#14101F)]">
+            <span className="shrink-0 font-sans font-bold text-[var(--ui-text,#14101F)]">
               {pct(segment.value, total)}%
             </span>
           </li>
@@ -161,10 +155,10 @@ export function ImportOutcomesDonut({
   };
 }) {
   const segments: DonutSegment[] = [
-    { label: labels.published, value: counts.published, color: CHART_COLORS.green },
-    { label: labels.alreadyAnswered, value: counts.alreadyAnswered, color: CHART_COLORS.blue },
-    { label: labels.unanswered, value: counts.unanswered, color: CHART_COLORS.amber },
-    { label: labels.needsAttention, value: counts.needsAttention, color: CHART_COLORS.red },
+    { label: labels.published, value: counts.published, color: CHART_COLORS.violet },
+    { label: labels.alreadyAnswered, value: counts.alreadyAnswered, color: CHART_COLORS.magenta },
+    { label: labels.unanswered, value: counts.unanswered, color: CHART_COLORS.coral },
+    { label: labels.needsAttention, value: counts.needsAttention, color: CHART_COLORS.coral },
   ];
   const total = segments.reduce((sum, segment) => sum + safeValue(segment.value), 0);
   return (
@@ -207,7 +201,7 @@ export function ReviewVolumeBars({
           const height = Math.max(4, (row.value / max) * 88);
           return (
             <div key={row.label} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-              <span className="font-mono text-[9px] font-bold text-[var(--ui-ink-2,#3B2D5E)]">{row.value}</span>
+              <span className="font-sans text-[9px] font-bold text-[var(--ui-ink-2,#3B2D5E)]">{row.value}</span>
               <div
                 data-highlight={highlight ? "true" : "false"}
                 title={`${row.label}: ${row.value}`}
@@ -234,11 +228,11 @@ export function ReviewVolumeBars({
 }
 
 const RATING_COLORS: Record<number, string> = {
-  5: CHART_COLORS.green,
-  4: CHART_COLORS.teal,
-  3: CHART_COLORS.amber,
-  2: CHART_COLORS.orange,
-  1: CHART_COLORS.red,
+  5: CHART_COLORS.violet,
+  4: CHART_COLORS.magenta,
+  3: CHART_COLORS.coral,
+  2: CHART_COLORS.coral,
+  1: CHART_COLORS.coral,
 };
 
 export function RatingTrend({
@@ -274,7 +268,7 @@ export function RatingTrend({
         aria-label={`${ariaLabel}: ${summary}`}
       >
         <SvgGridLines ticks={axis} x1={16} x2={294} stroke={CHART_COLORS.grid} />
-        <SvgYAxis ticks={axis} x={14} format={(value) => String(Math.round(value))} fill="#6F6685" fontSize={8} />
+        <SvgYAxis ticks={axis} x={14} format={(value) => String(Math.round(value))} fill="#5A5270" fontSize={8} />
         <line
           data-average-line
           x1="16"
@@ -306,7 +300,7 @@ export function RatingTrend({
         })}
       </svg>
       <figcaption className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[9px] text-[var(--ui-ink-2,#3B2D5E)]/70">
-        <span className="font-mono font-bold text-[#3D1D6E] dark:text-[#C9A8FF]">Avg {average.toFixed(1)}</span>
+        <span className="font-sans font-bold text-[#3D1D6E] dark:text-[#C9A8FF]">Avg {average.toFixed(1)}</span>
         {[5, 4, 3, 2, 1].map((rating) => (
           <span key={rating} className="inline-flex items-center gap-1">
             <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: RATING_COLORS[rating] }} />

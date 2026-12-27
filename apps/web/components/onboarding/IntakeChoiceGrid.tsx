@@ -70,7 +70,7 @@ export default function IntakeChoiceGrid({
             </span>
             {choice.description ? (
               <span
-                className={`text-[11px] leading-snug ${active ? (notSure ? "text-ink/60" : "text-white/75") : "text-ink/50 dark:text-fog/50"}`}
+                className={`text-[11px] leading-snug ${active ? (notSure ? "text-ink/60" : "text-white/75") : "text-ink/65 dark:text-fog/65"}`}
               >
                 {choice.description}
               </span>

@@ -90,7 +90,7 @@ function ResetPasswordContent() {
       <div className="w-full max-w-sm rounded-[8px] border border-ink/[0.06] bg-white p-8 dark:border-fog/[0.06] dark:bg-ink">
         <div className="mb-6 text-center">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">Reset Password</h1>
-          <p className="mt-1 text-[13px] text-ink/45 dark:text-fog/45">Enter your new password below.</p>
+          <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">Enter your new password below.</p>
         </div>
 
         {status === "success" ? (
@@ -100,7 +100,7 @@ function ResetPasswordContent() {
                 <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
-            <p className="text-[13px] text-ink/50 dark:text-fog/50">Password reset successfully!</p>
+            <p className="text-[13px] text-ink/65 dark:text-fog/65">Password reset successfully!</p>
             <a href="/login" className="mt-2 text-[13px] font-medium text-deep-violet hover:underline">
               Go to Login
             </a>
@@ -114,7 +114,7 @@ function ResetPasswordContent() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
-                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/25 dark:focus:bg-ink"
+                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/65 dark:focus:bg-ink"
                 placeholder="••••••••"
               />
               {password && (
@@ -123,7 +123,7 @@ function ResetPasswordContent() {
                     <span
                       key={rule}
                       className={`text-[10px] ${
-                        validation.errors.includes(rule) ? "text-coral/60" : "text-emerald-600"
+                        validation.errors.includes(rule) ? "text-red-600" : "text-emerald-600"
                       }`}
                     >
                       {validation.errors.includes(rule) ? "• " : "✓ "}{rule}
@@ -140,15 +140,15 @@ function ResetPasswordContent() {
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 required
-                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/25 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/25 dark:focus:bg-ink"
+                className="mt-1 h-10 w-full rounded-lg border border-ink/[0.08] bg-fog/30 px-3.5 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 focus:bg-white focus:ring-2 focus:ring-deep-violet/[0.06] dark:border-fog/[0.08] dark:bg-ink/40 dark:text-fog dark:placeholder:text-fog/65 dark:focus:bg-ink"
                 placeholder="••••••••"
               />
               {confirm && password !== confirm && (
-                <p className="mt-1 text-[10px] text-coral">Passwords don&apos;t match</p>
+                <p className="mt-1 text-[10px] text-red-600">Passwords don&apos;t match</p>
               )}
             </div>
 
-            {error && <p className="text-[12px] text-coral">{error}</p>}
+            {error && <p className="text-[12px] text-red-600">{error}</p>}
 
             <button
               type="submit"

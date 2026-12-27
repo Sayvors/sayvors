@@ -20,7 +20,7 @@ const CARD =
 export default function ProfileStrength({ profile }: { profile: Profile }) {
   const { t, locale } = useI18n();
   const pf = t.profile;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const checks = profileChecks(profile);
   const done = checks.filter((check) => check.done).length;
   const percent = Math.round((done / checks.length) * 100);
@@ -31,7 +31,7 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
       ? { bar: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" }
       : percent >= 50
         ? { bar: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" }
-        : { bar: "bg-coral", text: "text-coral" };
+        : { bar: "bg-red-500", text: "text-red-600" };
 
   return (
     <section aria-labelledby="strength-title" className={CARD}>
@@ -40,11 +40,11 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
           <h2 id="strength-title" className="text-[17px] font-black tracking-tight text-ink dark:text-fog">
           {pf.strengthTitle}
           </h2>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {fill(pf.strengthSub, { done: fmt(done), total: fmt(checks.length) })}
           </p>
         </div>
-        <span className={`text-[24px] font-black tabular-nums leading-none ${tone.text}`}>
+        <span className={`font-display text-[24px] font-black tabular-nums leading-none ${tone.text}`}>
           {fill(pf.strengthSr, { n: fmt(percent) })}
         </span>
       </div>
@@ -71,10 +71,10 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
       ) : (
         <ul className="mt-4 space-y-2">
           {missing.slice(0, 4).map((check) => (
-            <li key={check.label} className="flex items-center gap-2 text-[11.5px] text-ink/55 dark:text-fog/55">
+            <li key={check.label} className="flex items-center gap-2 text-[11.5px] text-ink/65 dark:text-fog/65">
               <span
                 aria-hidden
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-ink/20 text-[9px] font-bold text-ink/40 dark:border-white/25 dark:text-fog/40"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-ink/20 text-[9px] font-bold text-ink/65 dark:border-white/25 dark:text-fog/65"
               >
                 +
               </span>

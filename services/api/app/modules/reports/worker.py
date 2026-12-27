@@ -99,9 +99,18 @@ async def monthly_reports_once(
                 )
             )
         ).scalars().all()
+        from ..billing.entitlements import get_entitlements
+
         by_tenant: dict[str, list] = {}
+        entitled: dict[str, bool] = {}
         for channel in channels:
             try:
+                if channel.user_id not in entitled:
+                    ent = await get_entitlements(channel.user_id, db)
+                    entitled[channel.user_id] = ent.has_feature("reports")
+                if not entitled[channel.user_id]:
+                    totals["skipped_plan"] = totals.get("skipped_plan", 0) + 1
+                    continue
                 existing = await service.latest_report(db, channel.id, month)
                 if existing is not None and existing.status == "ready":
                     totals["reused"] += 1

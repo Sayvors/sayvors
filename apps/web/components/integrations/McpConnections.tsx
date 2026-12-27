@@ -633,7 +633,7 @@ export default function McpConnections() {
       className="scroll-mt-24 rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5"
     >
       <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
-      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
         {copy.sub}
       </p>
 
@@ -671,7 +671,7 @@ export default function McpConnections() {
             <span className="block text-[12px] font-semibold text-ink dark:text-fog">
               {copy.autoPilotTitle}
             </span>
-            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
               {copy.autoPilotHint}
             </span>
           </div>
@@ -699,7 +699,7 @@ export default function McpConnections() {
             className={`mt-1.5 block text-[10.5px] font-semibold ${
               autoFeatures.length
                 ? "text-amber-800 dark:text-amber-200"
-                : "text-ink/45 dark:text-fog/45"
+                : "text-ink/65 dark:text-fog/65"
             }`}
           >
             {autoApprove
@@ -730,7 +730,7 @@ export default function McpConnections() {
                 <span className="block text-[11.5px] font-semibold text-ink dark:text-fog">
                   {copy[feature.labelKey]}
                 </span>
-                <span className="mt-0.5 block text-[10px] leading-relaxed text-ink/50 dark:text-fog/50">
+                <span className="mt-0.5 block text-[10px] leading-relaxed text-ink/65 dark:text-fog/65">
                   {copy[feature.hintKey]}
                 </span>
               </span>
@@ -779,13 +779,13 @@ export default function McpConnections() {
           <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
             {copy.scopeLabel}
           </p>
-          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.08] dark:text-fog/60">
+          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
             {scopeIds.length === 0
               ? copy.scopeAll
               : copy.scopeSelected.replace("{n}", String(scopeIds.length))}
           </span>
         </div>
-        <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+        <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           {copy.scopeHint}
         </p>
         {scopeLoading ? (
@@ -817,7 +817,7 @@ export default function McpConnections() {
                   <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
                     {channel.name}
                   </span>
-                  <span className="block text-[9.5px] uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                  <span className="block text-[9.5px] uppercase tracking-wide text-ink/65 dark:text-fog/65">
                     {channel.platform.replace("_", " ")} · {channel.status}
                   </span>
                 </span>
@@ -850,7 +850,7 @@ export default function McpConnections() {
             <span className="block text-[12px] font-semibold text-ink dark:text-fog">
               {copy.createAutoPilot}
             </span>
-            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
               {copy.createAutoPilotHint}
             </span>
           </span>
@@ -890,7 +890,7 @@ export default function McpConnections() {
               <span className="block text-[12px] font-semibold text-ink dark:text-fog">
                 {item.label}
               </span>
-              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {item.hint}
               </span>
             </span>
@@ -902,7 +902,7 @@ export default function McpConnections() {
         <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">
           <p className="text-[11.5px] font-bold text-deep-violet">{copy.tokenOnce}</p>
           <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[12px] text-ink dark:bg-ink dark:text-fog">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[12px] text-ink dark:bg-ink dark:text-fog">
               {created.token}
             </code>
             <button
@@ -917,7 +917,7 @@ export default function McpConnections() {
             {copy.url}
           </p>
           <div className="mt-1 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-mono text-[11.5px] text-ink dark:bg-ink dark:text-fog">
+            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[11.5px] text-ink dark:bg-ink dark:text-fog">
               {created.mcp_url}
             </code>
             <button
@@ -934,7 +934,7 @@ export default function McpConnections() {
                 <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
                   {copy.museNoteTitle}
                 </p>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                   {copy.museNote}
                 </p>
               </div>
@@ -955,7 +955,7 @@ export default function McpConnections() {
       {rows === null ? (
         <div className="mt-4 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
       ) : rows.length === 0 ? (
-        <p className="mt-3 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+        <p className="mt-3 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
           {copy.empty}
         </p>
       ) : (
@@ -965,25 +965,25 @@ export default function McpConnections() {
               <span className="min-w-[10rem] flex-1">
                 <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                   {row.name}{" "}
-                  <span className="font-mono text-[10.5px] font-normal text-ink/35 dark:text-fog/35">
+                  <span className="font-sans text-[10.5px] font-normal text-ink/65 dark:text-fog/65">
                     {row.prefix}…
                   </span>
                 </span>
-                <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
                   {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
                   {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))} ·{" "}
                   {(row.scopes?.length ? row.scopes : ["sayvors:read"])
                     .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
                     .join(", ")}
                 </span>
-                <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
                   {copy.tokenScopeLine.replace("{value}", scopeText(row.channel_scope))}
                 </span>
               </span>
               <span
                 className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${
                   row.revoked_at
-                    ? "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                    ? "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                     : "bg-emerald-500/10 text-emerald-600"
                 }`}
               >
@@ -1006,7 +1006,7 @@ export default function McpConnections() {
                 <button
                   type="button"
                   onClick={() => setConfirmId(null)}
-                  className="text-[11px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45"
+                  className="text-[11px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
                 >
                   {copy.cancel}
                 </button>
@@ -1021,7 +1021,7 @@ export default function McpConnections() {
           <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
             {copy.usageTitle}
           </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
             {copy.usageSub}
           </p>
         </div>
@@ -1049,7 +1049,7 @@ export default function McpConnections() {
                   key={item.label}
                   className="rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] px-3 py-2 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
                 >
-                  <p className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-ink/45 dark:text-fog/45">
+                  <p className="text-[9.5px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                     {item.label}
                   </p>
                   <p className="mt-0.5 text-[15px] font-bold text-ink dark:text-fog">
@@ -1059,7 +1059,7 @@ export default function McpConnections() {
               ))}
             </div>
             {usage.summary.calls === 0 ? (
-              <p className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-3 text-center text-[11.5px] text-ink/45 dark:bg-fog/[0.04] dark:text-fog/45">
+              <p className="rounded-[8px] bg-[var(--ui-sunken)] px-3 py-3 text-center text-[11.5px] text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
                 {copy.usageEmpty}
               </p>
             ) : (
@@ -1067,7 +1067,7 @@ export default function McpConnections() {
                 <div className="overflow-x-auto rounded-[8px] border border-ink/[0.08] dark:border-fog/[0.1]">
                   <table className="w-full min-w-[380px] border-collapse text-start text-[11px]">
                     <thead>
-                      <tr className="border-b border-ink/[0.07] text-[9.5px] uppercase tracking-[0.08em] text-ink/45 dark:border-fog/[0.08] dark:text-fog/45">
+                      <tr className="border-b border-ink/[0.07] text-[9.5px] uppercase tracking-[0.08em] text-ink/65 dark:border-fog/[0.08] dark:text-fog/65">
                         <th className="px-2.5 py-2 text-start">{copy.usageConnection}</th>
                         <th className="px-2 py-2 text-end">{copy.usageCalls}</th>
                         <th className="px-2 py-2 text-end">{copy.usageFailed}</th>
@@ -1087,7 +1087,7 @@ export default function McpConnections() {
                             <td className="max-w-[160px] truncate px-2.5 py-2 font-semibold text-ink dark:text-fog">
                               {row.label}
                               {row.prefix ? (
-                                <span className="ms-1 font-mono text-[9.5px] font-normal text-ink/35 dark:text-fog/35">
+                                <span className="ms-1 font-sans text-[9.5px] font-normal text-ink/65 dark:text-fog/65">
                                   {row.prefix}…
                                 </span>
                               ) : null}
@@ -1101,7 +1101,7 @@ export default function McpConnections() {
                             <td className="px-2 py-2 text-end tabular-nums text-ink/70 dark:text-fog/70">
                               {Math.round(row.avg_duration_ms)} ms
                             </td>
-                            <td className="whitespace-nowrap px-2.5 py-2 text-end text-ink/50 dark:text-fog/50">
+                            <td className="whitespace-nowrap px-2.5 py-2 text-end text-ink/65 dark:text-fog/65">
                               {when(row.last_call_at, copy.never)}
                             </td>
                           </tr>
@@ -1110,7 +1110,7 @@ export default function McpConnections() {
                   </table>
                 </div>
                 <div className="rounded-[8px] border border-ink/[0.08] p-2.5 dark:border-fog/[0.1]">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/45 dark:text-fog/45">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                     {copy.usageTopTools}
                   </p>
                   <ul className="mt-1.5 space-y-1">
@@ -1119,10 +1119,10 @@ export default function McpConnections() {
                         key={tool.tool_name}
                         className="flex items-center justify-between gap-2 text-[11px]"
                       >
-                        <span className="truncate font-mono text-ink/65 dark:text-fog/65">
+                        <span className="truncate font-sans text-ink/65 dark:text-fog/65">
                           {tool.tool_name}
                         </span>
-                        <span className="shrink-0 tabular-nums text-ink/50 dark:text-fog/50">
+                        <span className="shrink-0 tabular-nums text-ink/65 dark:text-fog/65">
                           {tool.calls}
                           {tool.failed ? ` · ${tool.failed} failed` : ""}
                         </span>
@@ -1140,7 +1140,7 @@ export default function McpConnections() {
         <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
           {copy.connectedTitle}
         </p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
           {copy.connectedSub}
         </p>
         {connectionsError && (
@@ -1157,7 +1157,7 @@ export default function McpConnections() {
             className="mt-3 h-10 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
           />
         ) : connections.length === 0 ? (
-          <p className="mt-2 text-[11.5px] text-ink/40 dark:text-fog/40">
+          <p className="mt-2 text-[11.5px] text-ink/65 dark:text-fog/65">
             {copy.connectedEmpty}
           </p>
         ) : (
@@ -1171,7 +1171,7 @@ export default function McpConnections() {
                   <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                     {conn.client_name}
                   </span>
-                  <span className="block text-[10.5px] text-ink/40 dark:text-fog/40">
+                  <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
                     {copy.connectedOn.replace(
                       "{when}",
                       when(conn.created_at, copy.never),
@@ -1208,7 +1208,7 @@ export default function McpConnections() {
                   <button
                     type="button"
                     onClick={() => setConfirmConnId(null)}
-                    className="text-[11px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45"
+                    className="text-[11px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
                   >
                     {copy.cancel}
                   </button>
@@ -1223,7 +1223,7 @@ export default function McpConnections() {
         <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
           {copy.howTitle}
         </p>
-        <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+        <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           <li>{copy.how1}</li>
           <li>{copy.how2}</li>
           <li>{copy.how3}</li>

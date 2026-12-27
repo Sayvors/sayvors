@@ -109,7 +109,7 @@ export default function PostsGrid({
   const { t, locale } = useI18n();
   const g = t.channelHub.instagram.postsGrid;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const { data, error, loading, retry } = useAsync(
     () => fetchInstagramPosts(igId),
     [igId],
@@ -134,7 +134,7 @@ export default function PostsGrid({
         <button
           type="button"
           onClick={retry}
-          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-ink)]"
+          className="ui-btn mt-3 rounded-lg bg-[var(--ui-surface)] px-4 py-2.5 text-[12px] font-semibold text-[var(--ui-text)]"
         >
           {g.retry}
         </button>

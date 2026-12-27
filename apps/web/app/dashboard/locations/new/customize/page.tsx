@@ -154,7 +154,7 @@ export default function CustomizeLocationPage() {
 
   if (!listing) {
     return (
-      <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 shadow-sm dark:border-fog/[0.08] dark:bg-ink">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">Location not found</h1>
           <p className="mt-2 text-[13px] text-ink/60 dark:text-fog/60">{loadError}</p>
@@ -176,7 +176,7 @@ export default function CustomizeLocationPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="rounded-[8px] border border-red-200 bg-red-50 p-5 text-[13px] text-red-700 dark:border-red-500/25 dark:bg-red-500/10 dark:text-red-200">
           {loadError}
         </div>
@@ -186,19 +186,19 @@ export default function CustomizeLocationPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-5xl p-3 sm:p-6">
+      <div className="w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link
             href="/dashboard/locations"
-            className="inline-flex text-[12px] font-semibold text-ink/50 transition hover:text-ink dark:text-fog/50 dark:hover:text-fog"
+            className="inline-flex text-[12px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"
           >
             ← Locations
           </Link>
           <h1 className="mt-3 text-[21px] font-bold tracking-tight text-ink dark:text-fog">
             Customize profile
           </h1>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-ink/50 dark:text-fog/50">
+          <p className="mt-1 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
             {profile?.name ?? "Your location"}
           </p>
           <ol className="mt-5 space-y-3">
@@ -213,7 +213,7 @@ export default function CustomizeLocationPage() {
                         ? "bg-emerald-500 text-white"
                         : active
                           ? "bg-deep-violet text-white"
-                          : "bg-ink/[0.06] text-ink/35 dark:bg-fog/[0.08] dark:text-fog/35"
+                          : "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
                     }`}
                   >
                     {done ? "✓" : index + 1}
@@ -224,7 +224,7 @@ export default function CustomizeLocationPage() {
                         ? "text-ink dark:text-fog"
                         : done
                           ? "text-ink/65 dark:text-fog/65"
-                          : "text-ink/40 dark:text-fog/40"
+                          : "text-ink/65 dark:text-fog/65"
                     }`}
                   >
                     {label}
@@ -233,7 +233,7 @@ export default function CustomizeLocationPage() {
               );
             })}
           </ol>
-          <div className="mt-6 rounded-[8px] border border-ink/[0.06] bg-white p-3 text-[11px] leading-relaxed text-ink/50 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/50">
+          <div className="mt-6 rounded-[8px] border border-ink/[0.06] bg-white p-3 text-[11px] leading-relaxed text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
             Google shows these edits once the location is verified. You can skip any step and come
             back from Locations.
           </div>
@@ -259,7 +259,7 @@ export default function CustomizeLocationPage() {
                     Step 1 of {STEPS.length}
                   </p>
                   <h2 className="text-[20px] font-bold text-ink dark:text-fog">Add business hours</h2>
-                  <p className="mt-1 text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                     Let customers know when you are open. Closed days are hidden from Google.
                   </p>
                 </div>
@@ -285,7 +285,7 @@ export default function CustomizeLocationPage() {
                           </span>
                         </label>
                         {value.closed ? (
-                          <span className="text-[11.5px] text-ink/35 dark:text-fog/35">Closed</span>
+                          <span className="text-[11.5px] text-ink/65 dark:text-fog/65">Closed</span>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
                             <input
@@ -295,7 +295,7 @@ export default function CustomizeLocationPage() {
                               className="input-field w-32"
                               aria-label={`${day} opening time`}
                             />
-                            <span className="text-[11px] text-ink/35">to</span>
+                            <span className="text-[11px] text-ink/65">to</span>
                             <input
                               type="time"
                               value={value.close}
@@ -329,7 +329,7 @@ export default function CustomizeLocationPage() {
                   <h2 className="text-[20px] font-bold text-ink dark:text-fog">
                     Add business description
                   </h2>
-                  <p className="mt-1 text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                     Tell customers what you offer. Google gives you up to 750 characters.
                   </p>
                 </div>
@@ -341,7 +341,7 @@ export default function CustomizeLocationPage() {
                     placeholder="What does your business do? What makes it different?"
                     className="input-field resize-y"
                   />
-                  <p className="mt-1 text-right text-[10.5px] text-ink/35 dark:text-fog/35">
+                  <p className="mt-1 text-right text-[10.5px] text-ink/65 dark:text-fog/65">
                     {description.length}/750
                   </p>
                 </div>
@@ -363,7 +363,7 @@ export default function CustomizeLocationPage() {
                     Step 3 of {STEPS.length}
                   </p>
                   <h2 className="text-[20px] font-bold text-ink dark:text-fog">Add photos</h2>
-                  <p className="mt-1 text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                     A storefront photo helps customers recognise you. Add product or interior
                     photos to show what you do.
                   </p>
@@ -374,7 +374,7 @@ export default function CustomizeLocationPage() {
                     <span className="block text-[12.5px] font-semibold text-ink dark:text-fog">
                       Storefront photo
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] text-ink/45 dark:text-fog/45">
+                    <span className="mt-0.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
                       The exterior customers see from the street
                     </span>
                     <input
@@ -393,7 +393,7 @@ export default function CustomizeLocationPage() {
                     <span className="block text-[12.5px] font-semibold text-ink dark:text-fog">
                       Business photos
                     </span>
-                    <span className="mt-0.5 block text-[10.5px] text-ink/45 dark:text-fog/45">
+                    <span className="mt-0.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
                       Interior, products or team photos
                     </span>
                     <input
@@ -412,7 +412,7 @@ export default function CustomizeLocationPage() {
                 </div>
 
                 {uploading && (
-                  <p className="text-[11.5px] text-ink/50 dark:text-fog/50">Uploading photo...</p>
+                  <p className="text-[11.5px] text-ink/65 dark:text-fog/65">Uploading photo...</p>
                 )}
                 {uploaded.length > 0 && (
                   <ul className="space-y-1 rounded-[8px] border border-emerald-200 bg-emerald-50 p-3 text-[11.5px] text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200">
@@ -442,7 +442,7 @@ export default function CustomizeLocationPage() {
                   <h2 className="text-[20px] font-bold text-ink dark:text-fog">
                     Your edits will be visible once you&apos;re verified
                   </h2>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                     You can continue to make updates at any time. All edits become visible to
                     customers on Google once the location is verified.
                   </p>

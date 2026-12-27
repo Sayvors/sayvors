@@ -358,7 +358,7 @@ export default function AiVisibilityPage() {
                     ].map(([label, value]) => (
                       <div key={String(label)} className="rounded-[var(--ai-radius-control)] bg-[var(--ai-sunken)] px-2 py-2">
                         <dt className="text-[9px] font-bold uppercase tracking-wide text-[var(--ai-muted)]">{label}</dt>
-                        <dd className="mt-1 font-mono text-[14px] font-bold text-[var(--ai-ink)]">{formatRate(value as number | null)}</dd>
+                        <dd className="mt-1 font-sans text-[14px] font-bold text-[var(--ai-ink)]">{formatRate(value as number | null)}</dd>
                       </div>
                     ))}
                   </dl>

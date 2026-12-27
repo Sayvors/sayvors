@@ -74,7 +74,7 @@ function CompareLine({ label, googleValue, userValue }: { label: string; googleV
   return (
     <div className="rounded-[8px] border-l-2 border-amber-400 bg-amber-500/[0.06] px-3 py-2">
       <p className="text-[10px] font-bold uppercase tracking-wide text-amber-600">{label}</p>
-      <p className="mt-0.5 text-[11px] text-ink/50">
+      <p className="mt-0.5 text-[11px] text-ink/65">
         Google&apos;s record: <span className="font-semibold text-ink/70">{googleValue || "—"}</span>
       </p>
       <p className="text-[11px] text-ink/70">
@@ -187,7 +187,7 @@ export default function BusinessDetailsSection() {
     <section className="ui-card p-5" aria-label="Business details">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">Business details</h3>
+          <h3 className="text-[14px] font-bold text-[var(--ui-text)]">Business details</h3>
           <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
             The AI answers with <strong>your details first</strong>. Google&apos;s data can lag for days or
             weeks (edits stuck “pending”), so tell us what&apos;s true today — the assistant stays fast and
@@ -257,7 +257,7 @@ export default function BusinessDetailsSection() {
                     const row = hours[d];
                     return (
                       <div key={d} className="flex items-center gap-2 text-[11.5px]">
-                        <span className="w-20 shrink-0 font-semibold text-[var(--ui-ink)]">{d}</span>
+                        <span className="w-20 shrink-0 font-semibold text-[var(--ui-text)]">{d}</span>
                         <label className="flex items-center gap-1.5 text-[11px] text-[var(--ui-ink-2)]">
                           <input type="checkbox" checked={row.closed} onChange={(e) => setHours((h) => ({ ...h, [d]: { ...h[d], closed: e.target.checked } }))} className="h-3.5 w-3.5 accent-deep-violet" />
                           Closed
@@ -292,11 +292,11 @@ export default function BusinessDetailsSection() {
                           <input type="time" value={s.close} onChange={(e) => setSpecial((arr) => arr.map((x, i) => (i === idx ? { ...x, close: e.target.value } : x)))} className="input-field !w-auto px-2 py-1 text-[11px]" />
                         </>
                       )}
-                      <button type="button" onClick={() => setSpecial((arr) => arr.filter((_, i) => i !== idx))} className="rounded-[8px] px-1.5 py-1 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-coral" aria-label={`Remove special hour ${idx + 1}`}>✕</button>
+                      <button type="button" onClick={() => setSpecial((arr) => arr.filter((_, i) => i !== idx))} className="rounded-[8px] px-1.5 py-1 text-[11px] font-semibold text-[var(--ui-ink-2)] transition hover:text-red-600" aria-label={`Remove special hour ${idx + 1}`}>✕</button>
                     </div>
                   ))}
                 </div>
-                <button type="button" onClick={() => setSpecial((arr) => [...arr, { date: "", open: "09:00", close: "17:00", closed: false }])} className="mt-2 rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] transition hover:border-deep-violet hover:text-deep-violet">
+                <button type="button" onClick={() => setSpecial((arr) => [...arr, { date: "", open: "09:00", close: "17:00", closed: false }])} className="mt-2 rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] transition hover:border-deep-violet hover:text-deep-violet">
                   + Add special hours
                 </button>
               </div>

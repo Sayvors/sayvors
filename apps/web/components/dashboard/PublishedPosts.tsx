@@ -43,7 +43,7 @@ type StatusDict = Dict["publish"]["status"];
 const AMBER = "bg-amber-500/15 text-amber-700 dark:text-amber-400";
 const GREEN = "bg-[#e7f8ef] text-[#0c7a43]";
 const RED = "bg-red-500/10 text-red-700 dark:text-red-400";
-const GREY = "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.07] dark:text-fog/45";
+const GREY = "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65";
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -95,7 +95,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   const { posts: legacyPosts, error: legacyError, refresh: refreshLegacy } = useLocationPosts();
   const { t, locale } = useI18n();
   const p = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [armDelete, setArmDelete] = useState(false);
@@ -311,11 +311,11 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   return (
     <div className="flex flex-col">
       {/* ── Header ── */}
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-6 py-5 dark:border-fog/[0.06] dark:bg-ink">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-end justify-between gap-4 xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-4 py-4 sm:px-6 sm:py-6 dark:border-fog/[0.06] dark:bg-ink">
+        <div className="flex w-full flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink dark:text-fog">{p.feedTitle}</h1>
-            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink/50 dark:text-fog/50">
+            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
               {p.feedSub}
             </p>
           </div>
@@ -339,7 +339,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
               }}
               aria-label={p.refreshAria}
               title={p.refreshTitle}
-              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white text-ink/50 shadow-[0_8px_18px_-14px_rgba(61,29,110,0.6)] transition duration-200 hover:bg-ink/[0.04] hover:text-ink active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:border-fog/[0.1] dark:bg-fog/[0.04] dark:text-fog/45"
+              className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white text-ink/65 shadow-[0_8px_18px_-14px_rgba(61,29,110,0.6)] transition duration-200 hover:bg-ink/[0.04] hover:text-ink active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:border-fog/[0.1] dark:bg-fog/[0.04] dark:text-fog/65"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden>
                 <path d="M20 11a8 8 0 1 0-2.3 5.7" strokeLinecap="round" />
@@ -351,8 +351,8 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
       </div>
 
       {notice && (
-        <div className="px-6 pt-4">
-          <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+        <div className="px-4 pt-4 sm:px-6">
+          <div className="w-full">
             <p
               role={notice.kind === "err" ? "alert" : "status"}
               className={`flex items-start gap-2.5 rounded-[8px] border px-4 py-3 text-[13px] font-medium shadow-[0_12px_28px_-22px_rgba(61,29,110,0.45)] ${
@@ -368,16 +368,16 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
       )}
 
       {/* ── Feed ── */}
-      <div className="px-6 pt-5">
-        <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pt-5 sm:px-6">
+        <div className="w-full">
           <ScheduledPostsCalendar items={scheduledEntries} onScheduleDate={onPublish} />
         </div>
       </div>
 
       {/* Source filter: the feed holds pipeline posts and legacy Google posts,
           so "show me only Google" or "only social" has to be one click. */}
-      <div className="px-6 pt-4">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pt-4 sm:px-6">
+        <div className="flex w-full flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08]">
           {/* Status first: it is the filter people reach for ("what went
               out?"), and Published is the default. Source narrows it after. */}
           {([
@@ -394,7 +394,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
               className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition ${
                 statusFilter === chip.key
                   ? "bg-deep-violet text-white shadow-[0_8px_16px_-12px_rgba(61,29,110,0.9)]"
-                  : "text-ink/50 hover:bg-ink/[0.04] dark:text-fog/50 dark:hover:bg-fog/[0.06]"
+                  : "text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
               }`}
             >
               {chip.label}
@@ -415,7 +415,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
               className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
                 sourceFilter === chip.key
                   ? "bg-ink text-[var(--ui-on-ink)]"
-                  : "text-ink/45 hover:bg-ink/[0.04] dark:text-fog/45 dark:hover:bg-fog/[0.06]"
+                  : "text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
               }`}
             >
               {chip.label}
@@ -425,8 +425,8 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
         </div>
       </div>
 
-      <div className="px-6 pb-6 pt-5">
-        <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pb-6 pt-4 sm:px-6 sm:pt-6">
+        <div className="w-full">
           {jobs === null && legacyPosts === null && !feedError && (
             <div className="flex h-56 items-center justify-center"><LogoLoader size={28} /></div>
           )}
@@ -444,7 +444,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
                 </svg>
               </span>
               <p className="mt-4 text-[17px] font-bold text-ink dark:text-fog">{p.emptyTitle}</p>
-              <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-ink/45 dark:text-fog/45">
+              <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {p.emptyBody}
               </p>
               <button
@@ -457,7 +457,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
             </div>
           )}
           {list.length > 0 && filteredList.length === 0 && (
-            <p className="rounded-[8px] bg-ink/[0.03] px-4 py-6 text-center text-[13px] text-ink/45 dark:bg-fog/[0.05] dark:text-fog/45">
+            <p className="rounded-[8px] bg-ink/[0.03] px-4 py-6 text-center text-[13px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
               {labels.emptyFilter}
             </p>
           )}
@@ -515,7 +515,7 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
       {checked.size > 0 && (
         <div className="sticky bottom-3 z-20 mt-4 rounded-[8px] border border-ink/[0.08] bg-white px-5 py-3 shadow-[0_24px_48px_-24px_rgba(20,16,31,0.55)] dark:border-fog/[0.1] dark:bg-ink">
           <div className="flex flex-wrap items-center gap-3">
-            <p className="min-w-0 flex-1 text-[13px] font-semibold text-ink/55 dark:text-fog/55">
+            <p className="min-w-0 flex-1 text-[13px] font-semibold text-ink/65 dark:text-fog/65">
               {fill(p.selectedLine, { n: fmt(selectedDeletable.length) })}
             </p>
             <button
@@ -639,7 +639,7 @@ function GooglePostDetailDialog({
               <h2 id="google-post-detail-title" className="truncate text-[15px] font-bold text-ink dark:text-fog">
                 {post.location_name || post.business_name || "Google Business Profile"}
               </h2>
-              <p className="mt-0.5 text-[12px] text-ink/50 dark:text-fog/50">
+              <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">
                 {post.post_type}
               </p>
             </div>
@@ -649,7 +649,7 @@ function GooglePostDetailDialog({
             onClick={onClose}
             autoFocus
             aria-label={d.close}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-ink/45 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:text-fog/45"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-ink/65 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:text-fog/65"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden>
               <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
@@ -665,7 +665,7 @@ function GooglePostDetailDialog({
               onChange={(e) => setCaption(e.target.value)}
               rows={2}
               maxLength={500}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet/60"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet/60"
             />
           </label>
           <label className="block text-[12px] font-semibold text-ink/60 dark:text-fog/60">
@@ -675,7 +675,7 @@ function GooglePostDetailDialog({
               onChange={(e) => setDescription(e.target.value)}
               rows={4}
               maxLength={1500}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet/60"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet/60"
             />
           </label>
           {!isEvent && (
@@ -685,7 +685,7 @@ function GooglePostDetailDialog({
                 <select
                   value={ctaType}
                   onChange={(e) => setCtaType(e.target.value)}
-                  className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet/60"
+                  className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet/60"
                 >
                   <option value="">{d.noButton}</option>
                   <option value="book">Book</option>
@@ -704,7 +704,7 @@ function GooglePostDetailDialog({
                     value={ctaUrl}
                     onChange={(e) => setCtaUrl(e.target.value)}
                     placeholder="https://…"
-                    className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-ink)] outline-none focus-visible:border-deep-violet/60"
+                    className="mt-1 w-full rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5 text-[13px] text-[var(--ui-text)] outline-none focus-visible:border-deep-violet/60"
                   />
                 </label>
               )}
@@ -780,7 +780,7 @@ function LegacyPostCard({
 }) {
   const { t, locale } = useI18n();
   const c = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const chip = legacyChip(post, c.status);
   const text = post.title ? [post.title, post.description].filter(Boolean).join(" — ") : post.description;
@@ -810,7 +810,7 @@ function LegacyPostCard({
           {post.location_name || post.business_name || "Google Business Profile"}
         </span>
         {text && (
-          <span className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-ink/55 dark:text-fog/55">{text}</span>
+          <span className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">{text}</span>
         )}
         {post.status === "failed" && post.error && (
           <span className="mt-1 line-clamp-2 text-[11px] font-medium text-red-600 dark:text-red-400" title={post.error}>
@@ -846,11 +846,11 @@ function LegacyPostCard({
             </span>
           )}
           {hasMetrics && (
-            <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/50 dark:bg-fog/[0.07] dark:text-fog/50">
+            <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65">
               {fill(c.views, { n: fmt(post.views ?? 0) })}{post.cta_clicks ? fill(c.clicks, { n: fmt(post.cta_clicks) }) : ""}
             </span>
           )}
-          <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">
+          <span className="ml-auto shrink-0 text-[10px] text-ink/65 dark:text-fog/65">
             {new Date(shownAt).toLocaleDateString(dateLocale)}
           </span>
         </span>
@@ -880,7 +880,7 @@ function PostCard({
 }) {
   const { t, locale } = useI18n();
   const c = t.publish;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const chip = statusChip(job, c.status);
   const metaLabel = (m: string) => c.methods[m as keyof typeof c.methods]?.label ?? m;
   const platform = job.platform as PlatformKey | null;
@@ -897,7 +897,7 @@ function PostCard({
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-ink/[0.04] dark:bg-fog/[0.06]">
           <PlatformMark platform={platform ?? "google_reviews"} size={14} />
         </span>
-        <span className="truncate text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+        <span className="truncate text-[10.5px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
           {meta?.label ?? c.postFallback}
         </span>
         {job.method && (
@@ -925,7 +925,7 @@ function PostCard({
           <span className="block truncate text-[13px] font-bold text-ink dark:text-fog">
             {destination}
           </span>
-          <span className="mt-0.5 line-clamp-2 block text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+          <span className="mt-0.5 line-clamp-2 block text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
             {job.caption || c.noCaption}
           </span>
         </span>
@@ -964,7 +964,7 @@ function PostCard({
         )}
         {job.delete_at && !alreadyGone && (
           <span
-            className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/50 dark:bg-fog/[0.07] dark:text-fog/50"
+            className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[11px] font-semibold text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65"
             title={fill(c.comesDownTitle, { date: new Date(job.delete_at).toLocaleString(dateLocale) })}
           >
             {fill(c.comesDown, { date: new Date(job.delete_at).toLocaleDateString(dateLocale) })}
@@ -985,7 +985,7 @@ function PostCard({
             {c.cancel}
           </button>
         )}
-        <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">
+        <span className="ml-auto shrink-0 text-[10px] text-ink/65 dark:text-fog/65">
           {new Date(job.created_at).toLocaleDateString(dateLocale)}
         </span>
       </div>
@@ -1000,7 +1000,7 @@ function JobThumb({ url, platform }: { url?: string | null; platform: PlatformKe
   const [failed, setFailed] = useState(false);
   if (!url || failed) {
     return (
-      <span className="grid h-full w-full place-items-center text-ink/15 dark:text-fog/15">
+      <span className="grid h-full w-full place-items-center text-ink/65 dark:text-fog/65">
         {platform === "google_reviews" ? <GoogleBusinessLogo size={28} /> : platform ? <PlatformMark platform={platform} size={28} /> : null}
       </span>
     );

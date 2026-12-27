@@ -83,7 +83,7 @@ const COPY = {
     approve: "Approve",
     approveExecute: "Approve & execute",
     willExecute:
-      "Approving executes this action through the existing Sayvors pipeline after re-checking permission and policy gates.",
+      "Approving carries out this request. Nothing is sent or published before you approve.",
     executedLabel: "Execution result",
     executionDetails: "Execution details",
     executionFailed: "Execution failed",
@@ -142,7 +142,7 @@ const COPY = {
     approve: "موافقة",
     approveExecute: "موافقة وتنفيذ",
     willExecute:
-      "الموافقة تنفّذ هذا الإجراء عبر مسار Sayvors الحالي بعد إعادة التحقق من الصلاحيات والسياسات.",
+      "الموافقة تنفّذ هذا الطلب. لا يُرسل أو يُنشر أي شيء قبل موافقتك.",
     executedLabel: "نتيجة التنفيذ",
     executionDetails: "تفاصيل التنفيذ",
     executionFailed: "فشل التنفيذ",
@@ -186,30 +186,135 @@ function statusClass(status: string): string {
   if (status === "rejected" || status === "failed") {
     return "bg-red-500/15 text-red-700 dark:text-red-300";
   }
-  return "bg-ink/[0.06] text-ink/55 dark:bg-fog/[0.08] dark:text-fog/55";
+  return "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65";
 }
 
 function formatWhen(value: string | null, locale: string): string {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(locale === "ar" ? "ar-SA" : undefined, {
+  return date.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : undefined, {
     dateStyle: "medium",
     timeStyle: "short",
   });
 }
 
-function targetSummary(target: Record<string, unknown>): string {
+// Arabic labels for the backend's English KIND_LABELS. Falls back to the
+// server label (or raw kind) for anything not listed.
+const AR_KIND_LABELS: Record<string, string> = {
+  dm_reply: "مسودة رد رسالة مباشرة",
+  comment_reply: "مسودة رد تعليق",
+  mention_reply: "مسودة رد إشارة",
+  review_request: "مسودة طلب تقييم",
+  content_calendar: "تقويم المحتوى",
+  campaign_pack: "حزمة حملة",
+  review_reply_publish: "نشر رد على تقييم",
+  comment_reply_publish: "نشر رد على تعليق",
+  comment_moderation: "إدارة تعليق",
+  mention_reply_publish: "نشر رد إشارة",
+  dm_reply_publish: "إرسال رد رسالة مباشرة",
+  post_publish: "نشر منشور",
+  review_request_send: "إرسال طلب تقييم",
+  report_generate: "إنشاء التقرير الشهري",
+  hours_update: "تحديث ساعات العمل",
+  location_details_update: "تحديث تفاصيل الموقع",
+  services_update: "تحديث الخدمات",
+  guard_restore: "استعادة تغييرات ملف Google",
+  google_media_add: "إضافة صورة إلى Google",
+  google_media_delete: "حذف صورة من Google",
+  google_post_update: "تحديث منشور Google",
+  google_post_delete: "حذف منشور Google",
+  competitor_refresh: "تحديث المنافسين",
+  review_reply_edit: "تعديل رد Google",
+  review_reply_delete: "حذف رد Google",
+  review_reply_batch_publish: "نشر ردود Google دفعة واحدة",
+  google_action_link_create: "إضافة رابط إجراء",
+  google_action_link_update: "تحديث رابط إجراء",
+  google_action_link_delete: "حذف رابط إجراء",
+  google_open_override: "تغيير حالة الفتح/الإغلاق",
+  local_rank_scan: "تشغيل مسح شبكة الترتيب",
+  ai_visibility_scan: "تشغيل مسح ظهور الذكاء الاصطناعي",
+};
+
+const TARGET_KEY_LABELS: Record<"en" | "ar", Record<string, string>> = {
+  en: {
+    channel_id: "Channel",
+    thread_id: "Thread",
+    reply_id: "Reply",
+    days: "Days",
+    place_id: "Place",
+    alert_id: "Alert",
+    change_ids: "Changes",
+    location_id: "Location",
+    campaign_id: "Campaign",
+  },
+  ar: {
+    channel_id: "القناة",
+    thread_id: "المحادثة",
+    reply_id: "الرد",
+    days: "الأيام",
+    place_id: "المكان",
+    alert_id: "التنبيه",
+    change_ids: "التغييرات",
+    location_id: "الموقع",
+    campaign_id: "الحملة",
+  },
+};
+
+// Internal identifiers are never shown on the approval card; only readable
+// target fields (e.g. a thread or location name) are surfaced.
+const ID_TARGET_KEYS = new Set(["id", "channel_id", "thread_id", "reply_id", "place_id", "alert_id", "location_id", "campaign_id", "change_ids"]);
+
+const AR_APPROVAL_TITLES: Array<[RegExp, string]> = [
+  [/^Publish reply to (.+?) review at (.+)$/u, "نشر الرد على تقييم $1 في $2"],
+  [/^Edit reply to (.+?) review at (.+)$/u, "تعديل الرد على تقييم $1 في $2"],
+  [/^Delete Google reply to (.+?) review at (.+)$/u, "حذف رد Google على تقييم $1 في $2"],
+  [/^Publish (\d+) review replies - (.+)$/u, "نشر $1 ردود على التقييمات - $2"],
+  [/^Send review request via (.+)$/u, "إرسال طلب تقييم عبر $1"],
+];
+
+const AR_APPROVAL_WARNINGS: Record<string, string> = {
+  "Publishing sends the public reply to Google; approval re-checks that the reply is still pending.":
+    "ينشر الرد العلني على Google؛ ويعيد الاعتماد التحقق من أن الرد لا يزال بانتظار الموافقة.",
+  "Nothing is posted until you approve in Sayvors.":
+    "لا يُنشر أي شيء حتى توافق في Sayvors.",
+  "Approving updates the public reply on Google (or publishes the edited draft).":
+    "الموافقة تحدّث الرد العلني على Google (أو تنشر المسودة المعدّلة).",
+  "Google moderates review replies; a rejected update is reported visibly and the reply row is marked failed.":
+    "تراجع Google الردود على التقييمات؛ يُعرض الرفض بوضوح وتُعلَّم صف الرد كفاشل.",
+  "Nothing is changed until you approve in Sayvors.":
+    "لا يتغيّر شيء حتى توافق في Sayvors.",
+  "Approving publishes {count} replies sequentially to Google.":
+    "الموافقة تنشر {count} رداً بالتتابع على Google.",
+};
+
+function localizeApprovalTitle(title: string, localeKey: "en" | "ar"): string {
+  if (localeKey !== "ar") return title;
+  for (const [pattern, replacement] of AR_APPROVAL_TITLES) {
+    if (pattern.test(title)) return title.replace(pattern, replacement);
+  }
+  return title;
+}
+
+function localizeApprovalWarning(warning: string, localeKey: "en" | "ar"): string {
+  if (localeKey !== "ar") return warning;
+  return AR_APPROVAL_WARNINGS[warning] ?? warning;
+}
+
+function targetSummary(target: Record<string, unknown>, localeKey: "en" | "ar"): string {
   const parts: string[] = [];
+  const labels = TARGET_KEY_LABELS[localeKey];
   for (const [key, value] of Object.entries(target || {})) {
     if (value === null || value === undefined || value === "") continue;
+    if (ID_TARGET_KEYS.has(key) || key.endsWith("_id") || key.endsWith("_ids")) continue;
+    const label = labels[key] ?? key;
     if (Array.isArray(value)) {
-      if (value.length) parts.push(`${key}: ${value.join(", ")}`);
+      if (value.length) parts.push(`${label}: ${value.join(", ")}`);
     } else {
-      parts.push(`${key}: ${String(value)}`);
+      parts.push(`${label}: ${String(value)}`);
     }
   }
-  return parts.slice(0, 4).join(" · ") || "-";
+  return parts.slice(0, 4).join(" · ");
 }
 
 export default function ApprovalsPage() {
@@ -345,12 +450,12 @@ export default function ApprovalsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-4 sm:px-0">
+      <div className="w-full px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
         <header className="mb-4">
         <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
           {copy.title}
         </h1>
-        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           {copy.subtitle}
         </p>
       </header>
@@ -428,7 +533,7 @@ export default function ApprovalsPage() {
           ))}
         </div>
       ) : items && items.length === 0 ? (
-        <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/50 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/50">
+        <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
           {copy.empty}
         </p>
       ) : (
@@ -447,7 +552,9 @@ export default function ApprovalsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet dark:text-violet-light">
-                        {item.kind_label}
+                        {localeKey === "ar"
+                          ? AR_KIND_LABELS[item.kind] ?? item.kind_label
+                          : item.kind_label}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusClass(item.status)}`}
@@ -456,11 +563,14 @@ export default function ApprovalsPage() {
                       </span>
                     </div>
                     <h2 className="mt-1.5 text-[14px] font-bold text-ink dark:text-fog">
-                      {item.title}
+                      {localizeApprovalTitle(item.title, localeKey)}
                     </h2>
-                    <p className="mt-0.5 text-[11px] text-ink/45 dark:text-fog/45">
-                      {copy.created}: {formatWhen(item.created_at, localeKey)} ·{" "}
-                      {copy.target}: {targetSummary(item.target)}
+                    <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
+                      {copy.created}: {formatWhen(item.created_at, localeKey)}
+                      {(() => {
+                        const t = targetSummary(item.target, localeKey);
+                        return t ? <> · {copy.target}: {t}</> : null;
+                      })()}
                     </p>
                   </div>
                 </div>
@@ -478,7 +588,7 @@ export default function ApprovalsPage() {
                     </p>
                     <ul className="mt-1 list-inside list-disc space-y-0.5 text-[11.5px] leading-relaxed text-amber-900/80 dark:text-amber-200/80">
                       {item.warnings.map((warning) => (
-                        <li key={warning}>{warning}</li>
+                        <li key={warning}>{localizeApprovalWarning(warning, localeKey)}</li>
                       ))}
                     </ul>
                   </div>
@@ -488,7 +598,7 @@ export default function ApprovalsPage() {
                   <div className="mt-3">
                     <label
                       htmlFor={`draft-${item.id}`}
-                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50"
+                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
                     >
                       {item.executable ? copy.proposedChanges : copy.draftText}
                     </label>
@@ -506,7 +616,7 @@ export default function ApprovalsPage() {
                           rows={4}
                           className="mt-1 w-full rounded-[10px] border border-ink/[0.12] bg-white px-3 py-2 text-[12.5px] leading-relaxed text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 dark:border-fog/[0.14] dark:bg-ink dark:text-fog"
                         />
-                        <p className="mt-0.5 text-[10.5px] text-ink/45 dark:text-fog/45">
+                        <p className="mt-0.5 text-[10.5px] text-ink/65 dark:text-fog/65">
                           {copy.editHint}
                         </p>
                       </>
@@ -523,7 +633,7 @@ export default function ApprovalsPage() {
 
                 {item.sections.length > 0 && (
                   <div className="mt-3 space-y-2">
-                    <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50">
+                    <p className="text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                       {copy.sections}
                     </p>
                     {item.sections.map((section, index) => (
@@ -540,7 +650,7 @@ export default function ApprovalsPage() {
                       </div>
                     ))}
                     {!item.editable && item.status === "pending" && item.can_decide && (
-                      <p className="text-[10.5px] text-ink/45 dark:text-fog/45">
+                      <p className="text-[10.5px] text-ink/65 dark:text-fog/65">
                         {copy.notEditable}
                       </p>
                     )}
@@ -610,7 +720,7 @@ export default function ApprovalsPage() {
                   <div className="mt-4 border-t border-ink/[0.07] pt-3 dark:border-fog/[0.08]">
                     <label
                       htmlFor={`note-${item.id}`}
-                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/50 dark:text-fog/50"
+                      className="block text-[10.5px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
                     >
                       {copy.decisionNote}
                     </label>
@@ -653,13 +763,13 @@ export default function ApprovalsPage() {
                 )}
 
                 {item.status === "pending" && !item.can_decide && (
-                  <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11.5px] text-ink/55 dark:bg-fog/[0.05] dark:text-fog/55">
+                  <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11.5px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
                     {copy.noPermission}
                   </p>
                 )}
 
                 {item.status !== "pending" && (
-                  <p className="mt-3 text-[11.5px] text-ink/55 dark:text-fog/55">
+                  <p className="mt-3 text-[11.5px] text-ink/65 dark:text-fog/65">
                     <strong>{copy.decided}:</strong>{" "}
                     {formatWhen(item.decided_at, localeKey)}
                     {item.decision_note ? ` · ${item.decision_note}` : ""}

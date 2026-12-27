@@ -42,10 +42,10 @@ export default function PeriodDeltaCards({ subjects, mainKey, days }: { subjects
               return (
                 <tr key={s.key} className="border-b border-[var(--ui-line)] last:border-0">
                   <td className={`px-2 py-2 ${own ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`}>{s.name || "—"}</td>
-                  <td className="px-2 py-2 font-mono text-[#3B2D5E]">{s.metrics.period_reviews ?? "—"}</td>
-                  <td className={`px-2 py-2 font-mono font-semibold ${rd == null ? "text-[#8A8496]" : rd > 0 ? "text-[#116631]" : rd < 0 ? "text-[#B3123A]" : "text-[#3B2D5E]"}`}>{fmtDelta(rd)}</td>
-                  <td className="px-2 py-2 font-mono text-[#3B2D5E]">{s.metrics.period_avg_rating ?? "—"}</td>
-                  <td className={`px-2 py-2 font-mono font-semibold ${ad == null ? "text-[#8A8496]" : ad > 0 ? "text-[#116631]" : ad < 0 ? "text-[#B3123A]" : "text-[#3B2D5E]"}`}>{fmtDelta(ad)}</td>
+                  <td className="px-2 py-2 font-sans text-[#3B2D5E]">{s.metrics.period_reviews ?? "—"}</td>
+                  <td className={`px-2 py-2 font-sans font-semibold ${rd == null ? "text-[#5A5270]" : rd > 0 ? "text-[#0B6B47]" : rd < 0 ? "text-[#B42318]" : "text-[#3B2D5E]"}`}>{fmtDelta(rd)}</td>
+                  <td className="px-2 py-2 font-sans text-[#3B2D5E]">{s.metrics.period_avg_rating ?? "—"}</td>
+                  <td className={`px-2 py-2 font-sans font-semibold ${ad == null ? "text-[#5A5270]" : ad > 0 ? "text-[#0B6B47]" : ad < 0 ? "text-[#B42318]" : "text-[#3B2D5E]"}`}>{fmtDelta(ad)}</td>
                 </tr>
               );
             })}

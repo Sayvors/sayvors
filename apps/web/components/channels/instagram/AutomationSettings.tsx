@@ -118,7 +118,7 @@ function Toggle({
   return (
     <div className="flex items-center justify-between gap-4 border-t border-[var(--ui-line)] py-3 first:border-0 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{label}</p>
+        <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">{label}</p>
         {hint && (
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">{hint}</p>
         )}
@@ -131,7 +131,7 @@ function Toggle({
         disabled={disabled || busy}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
-          checked ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+          checked ? "bg-deep-violet" : "bg-[var(--ui-line-strong)]"
         }`}
       >
         <span
@@ -170,7 +170,7 @@ function NumberField({
   return (
     <div className="flex items-center justify-between gap-4 border-t border-[var(--ui-line)] py-3">
       <div className="min-w-0">
-        <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{label}</p>
+        <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">{label}</p>
         <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">{hint}</p>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -180,13 +180,13 @@ function NumberField({
           value={draft}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
-          className="h-8 w-20 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[12px] tabular-nums text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+          className="h-8 w-20 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[12px] tabular-nums text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
         />
         <button
           type="button"
           disabled={disabled || !valid || parsed === value}
           onClick={() => onSave(parsed)}
-          className="h-8 rounded-[8px] border border-[var(--ui-line)] px-2.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-35"
+          className="h-8 rounded-[8px] border border-[var(--ui-line)] px-2.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-35"
         >
           ✓
         </button>
@@ -304,7 +304,7 @@ export default function AutomationSettings({
   return (
     <div className="mt-6 space-y-4">
       <div>
-        <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{copy.title}</h2>
+        <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
         <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
           {copy.sub}
         </p>
@@ -324,7 +324,7 @@ export default function AutomationSettings({
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="ui-panel bg-[var(--ui-surface)] p-5">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.dms}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.dms}</h3>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                 dmEnabled ? "bg-emerald-500/10 text-emerald-600" : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
@@ -350,7 +350,7 @@ export default function AutomationSettings({
 
         <section className="ui-panel bg-[var(--ui-surface)] p-5">
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.comments}</h3>
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.comments}</h3>
             <span
               className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
                 commentsOn ? "bg-emerald-500/10 text-emerald-600" : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"

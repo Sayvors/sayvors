@@ -45,7 +45,7 @@ function AddLocationTile({ label }: { label: string }) {
           window.setTimeout(() => el.focus(), 250);
         }
       }}
-      className={`group flex min-h-[104px] flex-col items-center justify-center gap-1.5 bg-[#F1F2F5] text-[#8A8496] transition-colors hover:bg-[#E9E6F0] hover:text-[#3D1D6E] ${FOCUS}`}
+      className={`group flex min-h-[104px] flex-col items-center justify-center gap-1.5 bg-[#F1F2F5] text-[#5A5270] transition-colors hover:bg-[#E9E6F0] hover:text-[#3D1D6E] ${FOCUS}`}
       aria-label={label}
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5" aria-hidden>
@@ -80,7 +80,7 @@ export default function HeatmapGrid() {
     return (
       <section aria-label={b.marketHeatmap} className="mb-6">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">{b.marketHeatmap}</h2>
+          <h2 className="text-[14px] font-bold text-[var(--ui-text)]">{b.marketHeatmap}</h2>
         </div>
         <div className="grid grid-cols-2 gap-0 overflow-hidden rounded-[8px] sm:grid-cols-4 xl:grid-cols-5">
           {Array.from({ length: SLOT_COUNT }, (_, i) => (
@@ -94,9 +94,9 @@ export default function HeatmapGrid() {
   if (query.isError) {
     return (
       <section aria-label={b.marketHeatmap} className="mb-6">
-        <h2 className="mb-3 text-[14px] font-bold text-[var(--ui-ink)]">{b.marketHeatmap}</h2>
+        <h2 className="mb-3 text-[14px] font-bold text-[var(--ui-text)]">{b.marketHeatmap}</h2>
         <div className="rounded-[8px] border border-[#FF4F6E]/25 bg-white px-5 py-6">
-          <p role="alert" className="text-[12px] font-semibold text-[#B32442]">{b.loadFailed}</p>
+          <p role="alert" className="text-[12px] font-semibold text-[#B42318]">{b.loadFailed}</p>
           <button
             type="button"
             onClick={() => void query.refetch()}
@@ -115,7 +115,7 @@ export default function HeatmapGrid() {
     <section aria-label={b.marketHeatmap} className="mb-6">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
         <div>
-          <h2 className="text-[14px] font-bold text-[var(--ui-ink)]">{b.marketHeatmap}</h2>
+          <h2 className="text-[14px] font-bold text-[var(--ui-text)]">{b.marketHeatmap}</h2>
           <p className="text-[10px] text-[#3B2D5E]">{b.heatmapHint}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -178,14 +178,14 @@ export default function HeatmapGrid() {
                   {p.label || p.name || p.place_id}
                 </h3>
                 <div>
-                  <p className="font-mono text-[24px] font-bold leading-none">
+                  <p className="font-display text-[24px] font-bold leading-none">
                     {p.rating != null ? p.rating.toFixed(1) : "—"}
                     <span aria-hidden className="ms-0.5 text-[13px]">★</span>
                   </p>
                   <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide" style={{ color: tone.fg, opacity: 0.85 }}>
                     {p.rating != null ? (b.avgRating ?? "Avg rating") : (b.heatmapNoRating ?? "No rating")}
                   </p>
-                  <p className="mt-1.5 font-mono text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
+                  <p className="mt-1.5 font-sans text-[12px] font-bold" style={{ color: tone.fg, opacity: 0.9 }}>
                     {p.review_count ?? 0} <span className="text-[9px] font-semibold">{b.reviews ?? "reviews"}</span>
                   </p>
                 </div>
@@ -197,11 +197,11 @@ export default function HeatmapGrid() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={b.marketHeatmap}>
         {[
-          { color: "#C0392B", label: "< 3.0" },
-          { color: "#F2B95E", label: "3.0–3.9" },
-          { color: "#F7DFA5", label: "4.0–4.4" },
-          { color: "#10A96B", label: "4.5–4.9" },
-          { color: "#176A45", label: "5.0" },
+          { color: "#FF4F6E", label: "< 3.0" },
+          { color: "rgba(255, 79, 110, 0.55)", label: "3.0–3.9" },
+          { color: "#B0338A", label: "4.0–4.4" },
+          { color: "rgba(61, 29, 110, 0.72)", label: "4.5–4.9" },
+          { color: "#3D1D6E", label: "5.0" },
           { color: "#F1F2F5", label: b.heatmapNoRating ?? "No rating" },
         ].map(({ color, label }) => (
           <span key={label} className="flex items-center gap-1.5">

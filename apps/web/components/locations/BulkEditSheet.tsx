@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 
 const COLUMNS = [
   { key: "listing_id", label: "Listing ID", readonly: true, width: "160px" },
@@ -121,6 +123,7 @@ function parseCsv(text: string): Row[] {
 type Mode = "choose" | "sheet";
 
 export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
+  const bulkEditAllowed = useFeatureEnabled("bulk_edit_csv");
   const [mode, setMode] = useState<Mode>("choose");
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
@@ -191,13 +194,10 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
       const form = new FormData();
       const blob = new Blob([csv], { type: "text/csv" });
       form.append("file", blob, "bulk_edit.csv");
-      const res = await fetch("/api/v1/locations/bulk-upload", {
+      const data = await apiFetch("/api/v1/locations/bulk-upload", {
         method: "POST",
-        credentials: "include",
         body: form,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Upload failed");
       setReport(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed");
@@ -206,13 +206,27 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  if (bulkEditAllowed === false) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="w-full max-w-lg rounded-[12px] bg-white p-4 shadow-2xl dark:bg-ink">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[16px] font-bold text-ink dark:text-fog">Bulk edit locations</h2>
+            <button onClick={onClose} className="text-ink/65 hover:text-ink dark:text-fog/65">✕</button>
+          </div>
+          <PlanRequiredCard feature="bulk_edit_csv" />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="relative flex w-full max-w-6xl flex-col rounded-[8px] bg-white shadow-xl dark:bg-ink" style={{ maxHeight: "90vh" }}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-ink/[0.08] px-4 py-3 dark:border-fog/[0.08]">
           <h2 className="text-[16px] font-bold text-ink dark:text-fog">Bulk edit locations</h2>
-          <button onClick={onClose} className="text-ink/40 hover:text-ink dark:text-fog/40">✕</button>
+          <button onClick={onClose} className="text-ink/65 hover:text-ink dark:text-fog/65">✕</button>
         </div>
 
         {error && (
@@ -231,7 +245,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
               >
                 <div className="mb-2 text-[24px]">📊</div>
                 <p className="text-[14px] font-bold text-ink dark:text-fog">Open spreadsheet here</p>
-                <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
+                <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
                   Edit all listings in an Excel-like grid right in your browser. Changes are saved when you click &quot;Save changes&quot;.
                 </p>
               </button>
@@ -255,7 +269,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
               >
                 <div className="mb-2 text-[24px]">📥</div>
                 <p className="text-[14px] font-bold text-ink dark:text-fog">Download CSV template</p>
-                <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
+                <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
                   Download a CSV file, edit it in Excel or Google Sheets, then upload it back.
                 </p>
               </button>
@@ -276,7 +290,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                   </svg>
                   Download CSV
                 </button>
-                <span className="text-[11px] text-ink/40 dark:text-fog/40">{rows.length} rows</span>
+                <span className="text-[11px] text-ink/65 dark:text-fog/65">{rows.length} rows</span>
                 {report && report.failed > 0 && (
                   <span className="text-[11px] font-semibold text-red-700">{report.failed} failed</span>
                 )}
@@ -301,7 +315,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
             <div className="flex-1 overflow-auto">
               {loading ? (
                 <div className="flex h-40 items-center justify-center">
-                  <p className="text-[13px] text-ink/50 dark:text-fog/50">Loading listing data…</p>
+                  <p className="text-[13px] text-ink/65 dark:text-fog/65">Loading listing data…</p>
                 </div>
               ) : (
                 <table className="w-full border-collapse text-[11px]">
@@ -310,7 +324,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                       {COLUMNS.map((col) => (
                         <th key={col.key} className="whitespace-nowrap border-b border-r border-ink/[0.08] px-2 py-2 text-left font-semibold text-ink/60 dark:border-fog/[0.08] dark:text-fog/60" style={{ minWidth: col.width }}>
                           {col.label}
-                          {col.readonly && <span className="ml-1 text-[9px] text-ink/30 dark:text-fog/30">(ro)</span>}
+                          {col.readonly && <span className="ml-1 text-[9px] text-ink/65 dark:text-fog/65">(ro)</span>}
                         </th>
                       ))}
                     </tr>
@@ -321,7 +335,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                         {COLUMNS.map((col) => (
                           <td key={col.key} className="border-r border-ink/[0.06] px-1 py-0.5 dark:border-fog/[0.06]">
                             {col.readonly ? (
-                              <span className="block px-1 py-1 font-mono text-[10px] text-ink/50 dark:text-fog/50">{row[col.key]}</span>
+                              <span className="block px-1 py-1 font-sans text-[10px] text-ink/65 dark:text-fog/65">{row[col.key]}</span>
                             ) : (
                               <input
                                 type="text"
@@ -342,7 +356,7 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
 
             {/* Footer */}
             <div className="flex items-center justify-between border-t border-ink/[0.08] px-4 py-3 dark:border-fog/[0.08]">
-              <span className="text-[11px] text-ink/40 dark:text-fog/40">{rows.length} rows</span>
+              <span className="text-[11px] text-ink/65 dark:text-fog/65">{rows.length} rows</span>
               <div className="flex gap-2">
                 {report && report.failed > 0 && (
                   <span className="text-[11px] font-semibold text-red-700">

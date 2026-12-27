@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { queryKeys } from "@/lib/query-keys";
@@ -26,25 +26,121 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { planLabel } from "@/lib/plan-gating";
 
 function fmtCents(c: number, locale: string): string {
-  const n = new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  const n = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(c / 100);
   return `$${n}`;
 }
 
 function fmtNum(n: number, locale: string): string {
-  return new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     maximumFractionDigits: 0,
   }).format(n);
 }
 
-// Online card payments are not connected yet. Until they are, only the
-// included free trial and the sales-assisted Enterprise plan are actionable;
-// so only those are listed. Starter/Pro/Growth stay seeded in the catalog for
-// when payments land, but showing a price with no way to buy it reads as a
-// broken checkout.
-const ENABLED_PLAN_SLUGS = new Set(["free-trial", "enterprise"]);
-const TRIAL_CREDIT_CENTS = 1000; // $10 - keep in step with TRIAL_CREDIT_CENTS
+// Curated presentation for the public Core / Growth / Enterprise catalog.
+// The API is the source of truth for prices, limits and feature flags; this
+// copy only explains what each tier is for. Unknown public plans fall back to
+// the API description + feature labels so admin-created plans still render.
+const PLAN_PRESENTATION: Record<
+  "en" | "ar",
+  Record<string, { tagline: string; branches: string; highlights: string[] }>
+> = {
+  en: {
+    core: {
+      tagline: "Control every branch",
+      branches: "From 3 branches",
+      highlights: [
+        "Branch data, hours and reviews in one place",
+        "Dialect replies with tones and approval rules",
+        "Tickets, alerts, Today Brief and reports",
+        "Benchmarking and employee mentions included",
+        "Posts & media, team roles, location setup, Google updates, Memory, Ask Sayvors, Data Bank and MCP",
+      ],
+    },
+    growth: {
+      tagline: "Run every channel, every day",
+      branches: "From 5 branches",
+      highlights: [
+        "Everything in Core",
+        "WhatsApp and social inbox with leads and human handoff",
+        "Review requests and campaigns",
+        "Guard alerts, including photos showing a foreign contact number",
+      ],
+    },
+    enterprise: {
+      tagline: "Protect the whole brand",
+      branches: "From 20 branches",
+      highlights: [
+        "Everything in Growth",
+        "Full Brand Protection: fake branches, scans and evidence",
+        "Advanced integrations and API (Foodics POS, website crawler)",
+        "Success manager and support agreement",
+      ],
+    },
+  },
+  ar: {
+    core: {
+      tagline: "تحكّم في كل فرع",
+      branches: "من 3 فروع",
+      highlights: [
+        "بيانات الفروع وساعات العمل والتقييمات في مكان واحد",
+        "ردود باللهجة المحلية مع النبرات وقواعد الموافقة",
+        "التذاكر والتنبيهات والملخص اليومي والتقارير",
+        "المقارنة المرجعية والإشارات إلى الموظفين",
+        "المنشورات والوسائط والفرق والمواقع وتحديثات Google والذاكرة وAsk Sayvors وبنك البيانات وMCP",
+      ],
+    },
+    growth: {
+      tagline: "شغّل كل قناة، كل يوم",
+      branches: "من 5 فروع",
+      highlights: [
+        "كل ما في الخطة الأساسية",
+        "واتساب وصندوق التواصل الاجتماعي مع العملاء المحتملين والتسليم البشري",
+        "طلبات التقييم والحملات",
+        "تنبيهات الحارس، بما فيها الصور التي تحتوي على رقم تواصل غريب",
+      ],
+    },
+    enterprise: {
+      tagline: "احمِ العلامة التجارية بالكامل",
+      branches: "من 20 فرعاً",
+      highlights: [
+        "كل ما في خطة النمو",
+        "حماية العلامة التجارية الكاملة: الفروع المزيفة والفحوصات والأدلة",
+        "التكاملات المتقدمة وواجهة API (Foodics وزاحف الموقع)",
+        "مدير نجاح واتفاقية دعم",
+      ],
+    },
+  },
+};
+
+const FEATURE_GROUPS: { en: string; ar: string; keys: string[] }[] = [
+  {
+    en: "Branch operations",
+    ar: "إدارة الفروع",
+    keys: ["channels", "posts", "media", "scheduling", "verifications", "bulk_edit_csv", "reviews", "growth", "analytics"],
+  },
+  {
+    en: "AI & knowledge",
+    ar: "الذكاء والمعرفة",
+    keys: ["ai_replies", "assistant", "automation", "databank", "voice", "voice_replies", "social_response_style"],
+  },
+  {
+    en: "Team & insight",
+    ar: "الفريق والرؤى",
+    keys: ["employee_mentions", "reports", "ticket_assignment", "benchmarking", "benchmark_external", "leads"],
+  },
+  {
+    en: "Messaging & growth",
+    ar: "التواصل والنمو",
+    keys: ["messaging", "social_inbox", "review_requests"],
+  },
+  {
+    en: "Protection & Enterprise",
+    ar: "الحماية والمؤسسات",
+    keys: ["guard", "brand_protection", "crawler", "integrations_api"],
+  },
+];
 
 function PlanCard({
   plan,
@@ -65,10 +161,13 @@ function PlanCard({
 }) {
   const { t, locale } = useI18n();
   const labels = locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS;
-  const features = FEATURE_ORDER.filter((k) => (plan.features || {})[k]);
+  const presentation =
+    PLAN_PRESENTATION[locale === "ar" ? "ar" : "en"][plan.slug] ?? null;
+  const enabledFeatures = FEATURE_ORDER.filter((k) => (plan.features || {})[k]);
+  const fallbackHighlights = enabledFeatures.slice(0, 8).map((k) => labels[k] || k);
+  const highlights = presentation?.highlights ?? fallbackHighlights;
   const isEnterprise = plan.slug === "enterprise";
-  const isTrial = plan.slug === "free-trial";
-  const creditCents = isTrial ? TRIAL_CREDIT_CENTS : plan.included_credit_cents;
+  const creditCents = plan.included_credit_cents;
   return (
     <div
       className={`relative flex flex-col rounded-[8px] border border-ink/[0.08] bg-white p-6 ${
@@ -76,16 +175,29 @@ function PlanCard({
       }`}
     >
       {current && (
-        <div className="absolute -top-3 right-4 rounded-full bg-emerald-500 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg">
+        <div className="absolute -top-3 right-4 rounded-full bg-deep-violet px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-white shadow-lg">
           {t.dashboard.plans.currentBadge}
         </div>
       )}
 
       <div className="mb-4">
-        <h3 className="text-[18px] font-bold text-ink dark:text-fog">
-          {planLabel(plan.slug, t.dashboard.plans.planNames, plan.name)}
-        </h3>
-        <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">{plan.description}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-[20px] font-bold tracking-tight text-ink dark:text-fog">
+            {planLabel(plan.slug, t.dashboard.plans.planNames, plan.name)}
+          </h3>
+          <span className="rounded-full bg-deep-violet/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet dark:bg-deep-violet/20 dark:text-violet-soft">
+            {presentation?.branches ??
+              (plan.max_locations == null
+                ? t.dashboard.plans.unlimited
+                : `${fmtNum(plan.max_locations, locale)} ${t.dashboard.plans.locations.toLowerCase()}`)}
+          </span>
+        </div>
+        <p className="mt-1.5 text-[13px] font-semibold text-ink/75 dark:text-fog/75">
+          {presentation?.tagline ?? plan.description}
+        </p>
+        {presentation?.tagline && plan.description && (
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">{plan.description}</p>
+        )}
       </div>
 
       <div className="mb-5 flex items-baseline gap-1">
@@ -93,13 +205,13 @@ function PlanCard({
           {isEnterprise ? t.dashboard.plans.custom : plan.price_cents === 0 ? t.dashboard.plans.free : fmtCents(plan.price_cents, locale)}
         </span>
         {!isEnterprise && plan.price_cents > 0 && (
-          <span className="text-[13px] text-ink/45 dark:text-fog/45">{t.dashboard.plans.perMonth}</span>
+          <span className="text-[13px] text-ink/65 dark:text-fog/65">{t.dashboard.plans.perMonth}</span>
         )}
       </div>
 
       <div className="mb-5 grid grid-cols-2 gap-2 text-[11px]">
         <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.aiCredit}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.aiCredit}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -107,13 +219,13 @@ function PlanCard({
           </div>
         </div>
         <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.channels}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.channels}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise ? t.dashboard.plans.custom : plan.max_channels == null ? t.dashboard.plans.unlimited : plan.max_channels}
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.whatsappMonthly}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.whatsappMonthly}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -123,7 +235,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.locations}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.locations}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -133,7 +245,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.teamMembers}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.teamMembers}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -143,7 +255,7 @@ function PlanCard({
           </div>
         </div>
         <div className="col-span-2 rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/45 dark:text-fog/45">{t.dashboard.plans.regenerations}</div>
+          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.regenerations}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise
               ? t.dashboard.plans.custom
@@ -154,22 +266,27 @@ function PlanCard({
         </div>
       </div>
 
-      <ul className="mb-6 flex-1 space-y-2">
-        {features.map((k) => (
-          <li key={k} className="flex items-center gap-2 text-[12px] text-ink/75 dark:text-fog/75">
-            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+      <ul className="mb-6 flex-1 space-y-2.5">
+        {highlights.map((line, index) => (
+          <li key={index} className="flex items-start gap-2.5 text-[12px] leading-relaxed text-ink/75 dark:text-fog/75">
+            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
               <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path d="M2.5 6l2.5 2.5L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-            {labels[k] || k}
+            {line}
           </li>
         ))}
+        {!presentation && enabledFeatures.length > fallbackHighlights.length && (
+          <li className="text-[11px] text-ink/65 dark:text-fog/65">
+            +{enabledFeatures.length - fallbackHighlights.length} {t.dashboard.plans.feature.toLowerCase()}
+          </li>
+        )}
       </ul>
 
       <button
         onClick={onSelect}
-        disabled={current || (isEnterprise && selectBusy)}
+        disabled={current || selectBusy}
         className={`w-full rounded-[8px] px-4 py-3 text-[13px] font-bold transition-all ${
           current
             ? "cursor-default bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
@@ -178,17 +295,15 @@ function PlanCard({
       >
         {current
           ? t.dashboard.plans.currentPlanCta
-          : isEnterprise
-            ? selectBusy
-              ? t.dashboard.billing.topup.sending
-              : t.dashboard.plans.request
-            : t.dashboard.plans.included}
+          : selectBusy
+            ? t.dashboard.billing.topup.sending
+            : t.dashboard.plans.request}
       </button>
-      {isEnterprise && (selectNotice || selectError) && (
+      {(selectNotice || selectError) && (
         <p
           role="status"
           className={`mt-2 text-[11px] leading-snug ${
-            selectError ? "text-coral" : "text-emerald-600 dark:text-emerald-400"
+            selectError ? "text-red-600" : "text-emerald-600 dark:text-emerald-400"
           }`}
         >
           {selectError ?? selectNotice}
@@ -202,6 +317,7 @@ export default function PlansPage() {
   const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [requestBusy, setRequestBusy] = useState(false);
+  const [requestSlug, setRequestSlug] = useState<string | null>(null);
   const [requestNotice, setRequestNotice] = useState<string | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const { data: plans, isLoading: plansLoading } = useQuery({
@@ -226,12 +342,12 @@ export default function PlansPage() {
   const maxChannels = entitlements?.max_channels ?? null;
 
   const handleSelect = async (plan: WebPlan) => {
-    if (plan.slug !== "enterprise") return;
     setRequestBusy(true);
+    setRequestSlug(plan.slug);
     setRequestNotice(null);
     setRequestError(null);
     try {
-      const result = await createBillingRequest({ kind: "plan", plan_slug: "enterprise" });
+      const result = await createBillingRequest({ kind: "plan", plan_slug: plan.slug });
       setRequestNotice(result.duplicate ? t.dashboard.billing.topup.duplicate : t.dashboard.billing.topup.sent);
       await queryClient.invalidateQueries({ queryKey: ["billing", "requests"] });
     } catch (e) {
@@ -249,14 +365,13 @@ export default function PlansPage() {
     );
   }
 
-  const sortedPlans = [...(plans || [])]
-    // Only plans that can actually be actioned are listed; see ENABLED_PLAN_SLUGS.
-    .filter((p) => ENABLED_PLAN_SLUGS.has(p.slug))
-    .sort((a, b) => a.sort_order - b.sort_order);
+  const sortedPlans = [...(plans || [])].sort(
+    (a, b) => a.sort_order - b.sort_order,
+  );
 
   return (
     <div className="relative h-full overflow-y-auto">
-      <div className="relative mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="relative w-full px-4 py-4 sm:px-6 sm:py-6">
         {/* header */}
         <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -267,17 +382,17 @@ export default function PlansPage() {
             <h1 className="mt-3 text-[30px] font-extrabold tracking-tight text-ink dark:text-fog">
               {t.dashboard.plans.title}
             </h1>
-            <p className="mt-1 max-w-2xl text-[14px] text-ink/55 dark:text-fog/55">
+            <p className="mt-1 max-w-2xl text-[14px] text-ink/65 dark:text-fog/65">
               {t.dashboard.plans.subtitle}
             </p>
           </div>
           {entitlements && (
             <div className="rounded-[8px] border border-ink/[0.08] bg-white px-4 py-3 dark:border-fog/[0.08] dark:bg-ink/60">
-              <div className="text-[10px] uppercase tracking-wider text-ink/45 dark:text-fog/45">{t.dashboard.plans.currentPlan}</div>
+              <div className="text-[10px] uppercase tracking-wider text-ink/65 dark:text-fog/65">{t.dashboard.plans.currentPlan}</div>
               <div className="mt-0.5 text-[16px] font-bold text-ink dark:text-fog">
                 {planLabel(currentSlug, t.dashboard.plans.planNames, entitlements.plan_name)}
               </div>
-              <div className="text-[11px] text-ink/50 dark:text-fog/50">
+              <div className="text-[11px] text-ink/65 dark:text-fog/65">
                 {entitlements.promo_active ? t.dashboard.plans.promoActive : entitlements.status}
               </div>
             </div>
@@ -329,7 +444,7 @@ export default function PlansPage() {
         </div>
 
         {/* plan grid */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className={`grid grid-cols-1 gap-6 ${sortedPlans.length >= 3 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>
           {sortedPlans.map((p) => (
             <PlanCard
               key={p.id}
@@ -337,9 +452,9 @@ export default function PlansPage() {
               current={p.slug === currentSlug}
               scPerUsd={budget?.credits_per_usd ?? 1000}
               onSelect={() => void handleSelect(p)}
-              selectBusy={requestBusy}
-              selectNotice={requestNotice}
-              selectError={requestError}
+              selectBusy={requestBusy && requestSlug === p.slug}
+              selectNotice={requestSlug === p.slug ? requestNotice : null}
+              selectError={requestSlug === p.slug ? requestError : null}
             />
           ))}
         </div>
@@ -365,33 +480,45 @@ export default function PlansPage() {
                 </tr>
               </thead>
               <tbody>
-                {FEATURE_ORDER.map((k) => (
-                  <tr key={k} className="border-b border-ink/[0.04] last:border-0 dark:border-fog/[0.04]">
-                    <td className="px-4 py-2.5 text-ink/75 dark:text-fog/75">{(locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS)[k]}</td>
-                    {sortedPlans.map((p) => {
-                      const on = !!(p.features || {})[k];
-                      return (
-                        <td key={p.id} className="px-3 py-2.5 text-center">
-                          {on ? (
-                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                              <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5">
-                                <path d="M2.5 6l2.5 2.5L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </span>
-                          ) : (
-                            <span className="inline-block h-1.5 w-1.5 rounded-full bg-ink/15 dark:bg-fog/15" />
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
+                {FEATURE_GROUPS.map((group) => (
+                  <Fragment key={group.en}>
+                    <tr className="bg-ink/[0.02] dark:bg-fog/[0.03]">
+                      <td
+                        colSpan={sortedPlans.length + 1}
+                        className="px-4 py-2 text-[11px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65"
+                      >
+                        {locale === "ar" ? group.ar : group.en}
+                      </td>
+                    </tr>
+                    {group.keys.map((k) => (
+                      <tr key={k} className="border-b border-ink/[0.04] last:border-0 dark:border-fog/[0.04]">
+                        <td className="px-4 py-2.5 text-ink/75 dark:text-fog/75">{(locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS)[k] ?? k}</td>
+                        {sortedPlans.map((p) => {
+                          const on = !!(p.features || {})[k];
+                          return (
+                            <td key={p.id} className="px-3 py-2.5 text-center">
+                              {on ? (
+                                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                  <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                    <path d="M2.5 6l2.5 2.5L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
+                                  </svg>
+                                </span>
+                              ) : (
+                                <span className="inline-block h-1.5 w-1.5 rounded-full bg-ink/15 dark:bg-fog/15" />
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
 
-        <p className="mt-8 text-center text-[11px] text-ink/40 dark:text-fog/40">
+        <p className="mt-8 text-center text-[11px] text-ink/65 dark:text-fog/65">
           {t.dashboard.plans.footer}
         </p>
       </div>
@@ -418,7 +545,7 @@ function UsageMeter({
   return (
     <div className="rounded-[8px] border border-ink/[0.08] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-ink/55 dark:text-fog/55">{label}</span>
+        <span className="text-[11px] font-medium text-ink/65 dark:text-fog/65">{label}</span>
         <span className="text-[12px] font-bold text-ink dark:text-fog">
           {display ?? `${used}${suffix ? suffix : ""}${max != null ? ` / ${max}` : ""}`}
         </span>

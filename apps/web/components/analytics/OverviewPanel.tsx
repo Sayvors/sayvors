@@ -17,6 +17,8 @@ import MessagingSection from "@/components/analytics/MessagingSection";
 import { MetricChart, RatingDistribution } from "@/components/analytics/Charts";
 import PulseCards from "@/components/analytics/PulseCards";
 import RatingMovementSection from "@/components/analytics/RatingMovementSection";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import type { PresenceData } from "@/components/analytics/PresenceSection";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -52,7 +54,7 @@ function ResponseTimeCard({ responseTime }: {
   return (
     <section className="ui-card p-4 sm:p-5" aria-label={k.responseSla}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{k.responseSla}</h3>
+        <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{k.responseSla}</h3>
         <span className="text-[11px] text-[var(--ui-ink-2)]">
           {k.responseSlaSub.replace("{n}", String(responseTime.sample_size))}
         </span>
@@ -60,13 +62,13 @@ function ResponseTimeCard({ responseTime }: {
       <div className="mt-3 flex flex-wrap gap-6">
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseMedian}</p>
-          <p className="text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-text)]">
             {formatDuration(responseTime.median_seconds, k)}
           </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-[var(--ui-ink-2)]">{k.responseP90}</p>
-          <p className="text-[22px] font-bold text-[var(--ui-ink)]">
+          <p className="font-display text-[22px] font-bold text-[var(--ui-text)]">
             {formatDuration(responseTime.p90_seconds, k)}
           </p>
         </div>
@@ -78,9 +80,9 @@ function ResponseTimeCard({ responseTime }: {
               {k[`bucket_${bucket.key}` as keyof typeof k] as string}
             </span>
             <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--ui-sunken)]">
-              <span className="block h-full bg-[var(--ui-ink)]" style={{ width: `${bucket.pct}%` }} />
+              <span className="block h-full bg-[#3D1D6E]" style={{ width: `${bucket.pct}%` }} />
             </span>
-            <span className="w-12 shrink-0 text-right font-semibold text-[var(--ui-ink)]">{bucket.pct}%</span>
+            <span className="w-12 shrink-0 text-right font-semibold text-[var(--ui-text)]">{bucket.pct}%</span>
           </div>
         ))}
       </div>
@@ -158,6 +160,9 @@ export default function OverviewPanel() {
   const edits = editsQuery.data?.items ?? [];
   const loading = channelsQuery.isPending || overviewQuery.isPending;
   const error = overviewQuery.isError && !overviewQuery.data;
+  const overviewEntitlement = isEntitlementError(overviewQuery.error)
+    ? overviewQuery.error
+    : null;
 
   // Google presence snapshot from the native performance rollups. No second
   // provider profile is involved; the selected branch supplies its Maps link.
@@ -175,7 +180,7 @@ export default function OverviewPanel() {
         (channels.length > 1
           ? t.analytics.allBusinesses(channels.length)
           : channels[0]?.label ?? "Google Business"),
-      windowLabel: `last ${days} days`,
+      windowLabel: t.analytics.pulse.lastDays(days),
       searchViews: sum(points.map((p) => p.impressions_search)),
       mapViews: sum(points.map((p) => p.impressions_maps)),
       websiteClicks: sum(points.map((p) => p.website_clicks)),
@@ -187,15 +192,15 @@ export default function OverviewPanel() {
       placeId: selected?.placeId ?? null,
       branchCount,
     };
-  }, [channels, channelId, days, overview, points]);
+  }, [channels, channelId, days, overview, points, t]);
 
   const hasData = !!overview && overview.total_reviews > 0;
   const hasPresence = !!presence;
   const rangeBtn = (active: boolean) =>
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
-        ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+        ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
+        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
   return (
@@ -209,7 +214,7 @@ export default function OverviewPanel() {
                 setChannelId(e.target.value || null);
               }}
               aria-label={t.dashboard.glance.filterByLocation}
-              className="h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-auto"
+              className="h-8 w-full rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-2 text-[12px] text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-auto"
             >
               <option value="">{t.nav.allLocations}</option>
               {channels.map((c) => (
@@ -227,7 +232,7 @@ export default function OverviewPanel() {
                 aria-pressed={days === r}
                 className={rangeBtn(days === r)}
               >
-                {r}d
+                {t.analytics.rangeDaysShort(r)}
               </button>
             ))}
           </div>
@@ -240,37 +245,46 @@ export default function OverviewPanel() {
       )}
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">Couldn&apos;t load your analytics.</p>
-          <p className="text-[11px] text-[var(--ui-ink-2)]">Check that the API is running, then try again.</p>
-          <button
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: ["analytics"] });
-              setRefreshToken((t) => t + 1);
-            }}
-            className="ui-btn bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            Retry
-          </button>
-        </div>
+        overviewEntitlement ? (
+          <div className="ui-card p-4">
+            <PlanRequiredCard
+              feature={overviewEntitlement.feature ?? "analytics"}
+              compact
+            />
+          </div>
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{t.analytics.overviewLoadError}</p>
+            <p className="text-[11px] text-[var(--ui-ink-2)]">{t.analytics.overviewLoadHint}</p>
+            <button
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ["analytics"] });
+                setRefreshToken((t) => t + 1);
+              }}
+              className="ui-btn bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {t.common.retry}
+            </button>
+          </div>
+        )
       ) : !hasData && !hasPresence && messagingHasData === false && !loading ? (
         /* Empty state — no reviews and no connected listing */
         <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]">
+          <div className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-[#3D1D6E] text-[var(--ui-on-ink)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6" aria-hidden>
               <path d="M21 21H5a2 2 0 01-2-2V5a2 2 0 012-2h14a2 2 0 012 2v16z" strokeLinecap="round" strokeLinejoin="round" />
               <path d="M7 14l3-3 2 2 4-5" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </div>
-          <p className="text-[14px] font-bold text-[var(--ui-ink)]">No review data yet</p>
+          <p className="text-[14px] font-bold text-[var(--ui-text)]">{t.analytics.noReviewDataTitle}</p>
           <p className="max-w-sm text-[12px] text-[var(--ui-ink-2)]">
-            Connect your Google Business Profile and enable auto-reply — insights will appear here as reviews come in.
+            {t.analytics.noReviewDataHint}
           </p>
           <Link
             href="/dashboard/channels"
-            className="ui-btn mt-1 bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            className="ui-btn mt-1 bg-[#3D1D6E] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
           >
-            Connect a channel
+            {t.nav.connectChannel}
           </Link>
         </div>
       ) : (
@@ -290,16 +304,16 @@ export default function OverviewPanel() {
             <div className="ui-card p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">Review edits</h3>
+                  <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.reviewEditsTitle}</h3>
                   <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
-                    {edits.length} customer edit{edits.length === 1 ? "" : "s"} changed the rating or text after the first sync.
+                    {t.analytics.reviewEditsLine(edits.length)}
                   </p>
                 </div>
                 <Link
                   href="/dashboard/reviews?tab=edited"
-                  className="text-[12px] font-semibold text-[var(--ui-ink)] underline underline-offset-2"
+                  className="text-[12px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
                 >
-                  Open edits
+                  {t.analytics.openEdits}
                 </Link>
               </div>
               <ul className="mt-3 divide-y divide-[var(--ui-line)]">
@@ -311,7 +325,7 @@ export default function OverviewPanel() {
                   return (
                     <li key={edit.id} className="py-2.5 first:pt-0 last:pb-0">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold text-[var(--ui-ink)]">
+                        <span className="text-[12px] font-semibold text-[var(--ui-text)]">
                           {edit.reviewer_name ?? t.dashboard.glance.googleReviewer}
                         </span>
                         <span
@@ -321,7 +335,7 @@ export default function OverviewPanel() {
                               : delta < 0
                                 ? "text-[#B42318]"
                                 : delta > 0
-                                  ? "text-[#137333]"
+                                  ? "text-[#0B6B47]"
                                   : "text-[var(--ui-ink-2)]"
                           }`}
                         >
@@ -343,7 +357,7 @@ export default function OverviewPanel() {
           {presence && (
             <section className="ui-card flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <div className="min-w-0">
-                <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.presence.title}</h3>
+                <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.presence.title}</h3>
                 <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
                   {t.analytics.presence.acquisitionSummary}
                 </p>
@@ -353,7 +367,7 @@ export default function OverviewPanel() {
               </div>
               <Link
                 href="/dashboard/analytics?tab=growth"
-                className="ui-btn shrink-0 rounded-[8px] bg-[var(--ui-ink)] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
+                className="ui-btn shrink-0 rounded-[8px] bg-[#3D1D6E] px-3 py-2 text-[11px] font-bold text-[var(--ui-on-ink)]"
               >
                 {t.analytics.presence.viewGrowthDetails}
               </Link>
@@ -368,15 +382,15 @@ export default function OverviewPanel() {
                   ) : (
                     <MetricChart
                       points={points}
-                      source="Connected review channels"
-                      sourceDetail={`last ${days} days`}
+                      source={t.analytics.pulse.connectedReviewChannels}
+                      sourceDetail={t.analytics.pulse.lastDays(days)}
                       sourceHref={channels.length > 0 ? GBP_DASHBOARD_URL : undefined}
                       sourceLinkLabel={t.analytics.pulse.openGbpDashboard}
                     />
                   )}
                 </div>
                 <div className="ui-card p-4 sm:p-5">
-                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-ink)]">{t.analytics.charts.ratingDistribution}</h3>
+                  <h3 className="mb-3 text-[13px] font-bold text-[var(--ui-text)]">{t.analytics.charts.ratingDistribution}</h3>
                   {loading ? (
                     <div className="flex items-center gap-4" aria-hidden>
                       <div className="h-36 w-36 shrink-0 animate-pulse rounded-full bg-[var(--ui-sunken)]" />

@@ -86,7 +86,7 @@ export default function QuickAccess() {
     >
       <div className="flex items-center gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-deep-violet dark:bg-violet-soft" />
-        <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/40 dark:text-fog/40">
+        <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.18em] text-ink/65 dark:text-fog/65">
           {copy.title}
         </p>
       </div>
@@ -110,7 +110,7 @@ export default function QuickAccess() {
                 stroke="currentColor"
                 strokeWidth="1.6"
                 aria-hidden
-                className="h-3 w-3 shrink-0 text-ink/20 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:text-fog/25 dark:group-hover:text-violet-soft"
+                className="h-3 w-3 shrink-0 text-ink/65 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:text-fog/65 dark:group-hover:text-violet-soft"
               >
                 <path d="M5.5 3l5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>

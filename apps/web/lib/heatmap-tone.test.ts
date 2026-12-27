@@ -26,25 +26,25 @@ function mkPlace(over: Partial<SavedPlace> = {}): SavedPlace {
 }
 
 describe("toneForRating", () => {
-  it("5.0 is deep green", () => {
-    expect(toneForRating(5).bg).toBe("#176A45");
+  it("5.0 is Deep Violet", () => {
+    expect(toneForRating(5).bg).toBe("#3D1D6E");
     expect(toneForRating(5).fg).toBe("#FFFFFF");
   });
   it("4.5–4.9 is green", () => {
-    expect(toneForRating(4.5).bg).toBe("#10A96B");
-    expect(toneForRating(4.9).bg).toBe("#10A96B");
+    expect(toneForRating(4.5).bg).toBe("rgba(61, 29, 110, 0.72)");
+    expect(toneForRating(4.9).bg).toBe("rgba(61, 29, 110, 0.72)");
   });
   it("4.0–4.4 is light amber", () => {
-    expect(toneForRating(4.0).bg).toBe("#F7DFA5");
-    expect(toneForRating(4.4).bg).toBe("#F7DFA5");
+    expect(toneForRating(4.0).bg).toBe("#B0338A");
+    expect(toneForRating(4.4).bg).toBe("#B0338A");
   });
   it("3.0–3.9 is amber", () => {
-    expect(toneForRating(3.0).bg).toBe("#F2B95E");
-    expect(toneForRating(3.9).bg).toBe("#F2B95E");
+    expect(toneForRating(3.0).bg).toBe("rgba(255, 79, 110, 0.55)");
+    expect(toneForRating(3.9).bg).toBe("rgba(255, 79, 110, 0.55)");
   });
-  it("below 3.0 is red", () => {
-    expect(toneForRating(2.9).bg).toBe("#C0392B");
-    expect(toneForRating(1.0).bg).toBe("#C0392B");
+  it("below 3.0 is Coral", () => {
+    expect(toneForRating(2.9).bg).toBe("#FF4F6E");
+    expect(toneForRating(1.0).bg).toBe("#FF4F6E");
   });
   it("null is grey", () => {
     expect(toneForRating(null).bg).toBe("#F1F2F5");

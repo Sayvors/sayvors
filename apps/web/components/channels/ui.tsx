@@ -31,7 +31,7 @@ export function Switch({
       <span
         className={`relative inline-block h-6 w-10 shrink-0 rounded-full ${
           checked
-            ? "bg-[var(--ui-ink)]"
+            ? "bg-deep-violet"
             : "border border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]"
         }`}
       >

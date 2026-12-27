@@ -46,8 +46,8 @@ export default function MarketPositionScatter({ subjects, mainKey }: { subjects:
           <rect x={pad} y={10} width={W - pad * 2} height={H - pad - 10} rx="8" fill="#FAFAFB" stroke="rgba(20,16,31,0.08)" />
           <line x1={midX} x2={midX} y1={10} y2={H - pad} stroke="rgba(20,16,31,0.08)" />
           <line x1={pad} x2={W - pad} y1={midY} y2={midY} stroke="rgba(20,16,31,0.08)" />
-          <text x={W - pad - 4} y={18} textAnchor="end" fontSize="8" fill="#116631">{m.strong}</text>
-          <text x={pad + 4} y={H - pad - 4} fontSize="8" fill="#8A6100">{m.watch}</text>
+          <text x={W - pad - 4} y={18} textAnchor="end" fontSize="8" fill="#3D1D6E">{m.strong}</text>
+          <text x={pad + 4} y={H - pad - 4} fontSize="8" fill="#B0338A">{m.watch}</text>
           {points.map((p) => {
             const own = p.s.key === mainKey;
             const radius = 4 + Math.sqrt(p.r / maxR) * 6;

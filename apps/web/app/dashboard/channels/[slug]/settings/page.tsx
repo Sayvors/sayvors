@@ -49,7 +49,7 @@ function Toggle({
 }
 
 export default function ChannelSettingsPage() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const cs = t.channelHub.chanSettings;
   const params = useParams();
   const slug = params.slug as string;
@@ -178,7 +178,7 @@ export default function ChannelSettingsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col bg-[#f3f0ff]">
+    <div className="flex h-full flex-col bg-fog dark:bg-ink">
       {/* Header */}
       <div className="border-b border-deep-violet/10 bg-white px-4 sm:px-6 py-4">
         <Breadcrumbs
@@ -216,7 +216,7 @@ export default function ChannelSettingsPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto max-w-2xl space-y-6">
+        <div className="w-full max-w-2xl space-y-6">
 
           {/* ── Response Style (WhatsApp only) ── */}
           {isWhatsApp && (
@@ -226,7 +226,7 @@ export default function ChannelSettingsPage() {
                 <div className="mb-1 flex items-center justify-between">
                   <h2 className="text-[15px] font-bold text-ink">{cs.respStyleTitle}</h2>
                   {styleStatus === "saving" && (
-                    <span className="text-[12px] text-ink/50">{cs.saving}</span>
+                    <span className="text-[12px] text-ink/65">{cs.saving}</span>
                   )}
                   {styleStatus === "saved" && (
                     <span className="text-[12px] font-semibold text-emerald-600">
@@ -320,14 +320,14 @@ export default function ChannelSettingsPage() {
                 <div className="flex items-center gap-3">
                   <span className={`h-3 w-3 rounded-full ${connected ? "bg-emerald-500" : "bg-ink/20"}`} />
                   <div>
-                    <span className={`text-[14px] font-semibold ${connected ? "text-emerald-600" : "text-ink/50"}`}>
+                    <span className={`text-[14px] font-semibold ${connected ? "text-emerald-600" : "text-ink/65"}`}>
                       {channelsQuery.isPending
                         ? "…"
                         : connected
                           ? cs.connected
                           : cs.disconnected}
                     </span>
-                    <p className="text-[11px] text-ink/45">
+                    <p className="text-[11px] text-ink/65">
                       {connected ? cs.connOk : cs.connNeed}
                       {platformChannels.length > 1 ? ` · ${platformChannels.length} branches` : ""}
                     </p>
@@ -356,11 +356,11 @@ export default function ChannelSettingsPage() {
           href={`/dashboard/channels/${slug}`}
           className="rounded-[8px] border-2 border-ink/10 px-4 sm:px-5 py-2 sm:py-2.5 text-[12px] sm:text-[13px] font-semibold text-ink/60 transition hover:bg-ink/[0.03] hover:text-ink"
         >
-          Back
+          {t.common.back}
         </Link>
         {/* Every setting on this page saves as you change it. */}
-        <span className="text-[11.5px] font-medium text-ink/40">
-          Changes save automatically
+        <span className="text-[11.5px] font-medium text-ink/65">
+          {locale === "ar" ? "تُحفظ التغييرات تلقائياً" : "Changes save automatically"}
         </span>
       </div>
     </div>

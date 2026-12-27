@@ -55,7 +55,10 @@ def _maps_rows(alert: GuardAlert) -> list[dict[str, str]]:
 
     def add(role: str, place_id: Any, name: Any, fallback: Any = None) -> None:
         pid = str(place_id or "").strip()
-        url = report_guide._place_maps_url(pid, fallback) if pid else None
+        if not pid or pid.startswith(("media:", "web:", "channel:")):
+            url = str(fallback or "") if str(fallback or "").startswith("https://") else None
+        else:
+            url = report_guide._place_maps_url(pid, fallback)
         if not url or url in seen or len(rows) >= MAX_MAPS_URLS:
             return
         seen.add(url)
@@ -66,17 +69,25 @@ def _maps_rows(alert: GuardAlert) -> list[dict[str, str]]:
             "url": url,
         })
 
-    add(
-        "suspected",
-        alert.place_id,
-        alert.listing_name,
-        alert.google_maps_uri,
-    )
-    add(
-        "duplicate_of",
-        detected.get("duplicate_of_place_id"),
-        detected.get("duplicate_of_name"),
-    )
+    if alert.alert_type == "SUSPICIOUS_MEDIA":
+        add(
+            "official_branch",
+            detected.get("branch_place_id") or detected.get("official_place_id"),
+            alert.listing_name or detected.get("branch_name"),
+            alert.google_maps_uri,
+        )
+    else:
+        add(
+            "suspected",
+            alert.place_id,
+            alert.listing_name,
+            alert.google_maps_uri,
+        )
+        add(
+            "duplicate_of",
+            detected.get("duplicate_of_place_id"),
+            detected.get("duplicate_of_name"),
+        )
     for place_id in expected.get("official_place_ids") or []:
         add("official", place_id, "")
     return rows
@@ -161,6 +172,26 @@ def _manifest(alert: GuardAlert) -> dict[str, Any]:
             "favicon_sha256": evidence.get("favicon_sha256"),
             "clone_similarity": evidence.get("clone_similarity"),
             "web_risk": evidence.get("web_risk"),
+        },
+        "media": {
+            "source": detected.get("media_source"),
+            "kind": detected.get("media_kind"),
+            "google_media_name": detected.get("google_media_name"),
+            "review_id": detected.get("review_id"),
+            "review_rating": detected.get("review_rating"),
+            "branch_place_id": detected.get("branch_place_id"),
+            "branch_name": detected.get("branch_name"),
+            "categories": list(detected.get("categories") or []),
+            "category_labels": list(detected.get("category_labels") or []),
+            "confidence": detected.get("confidence"),
+            "summary": detected.get("summary"),
+            "reasons": list(detected.get("reasons") or []),
+            "signals": list(detected.get("signals") or []),
+            "engine": detected.get("engine"),
+            "model": detected.get("model"),
+            "content_sha256": detected.get("content_sha256"),
+            "storage_key": detected.get("storage_key"),
+            "media_url": detected.get("media_url"),
         },
         "fingerprints": {
             "detected_value_sha256": _canonical_sha256(detected),

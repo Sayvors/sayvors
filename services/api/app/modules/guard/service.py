@@ -788,6 +788,11 @@ async def location_summary(
         "open_changes": open_changes,
         "performance": state.performance if state else None,
         "has_snapshot": bool(state and state.fields),
+        "fields": (
+            dict(state.fields)
+            if state is not None and isinstance(state.fields, dict)
+            else None
+        ),
     }
 
 

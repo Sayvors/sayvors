@@ -52,7 +52,7 @@ export default function AutoPilotDialog({
           </span>
           <div className="flex-1">
             <h2 className="text-[15px] font-bold text-ink dark:text-fog">{t.pilot.dialogTitle}</h2>
-            <p className="text-[11px] text-ink/45 dark:text-fog/45">
+            <p className="text-[11px] text-ink/65 dark:text-fog/65">
               {channels.length === 1
                 ? t.pilot.locationsOne
                 : t.pilot.locationsMany.replace("{count}", String(channels.length))}
@@ -62,7 +62,7 @@ export default function AutoPilotDialog({
             onClick={onClose}
             disabled={saving}
             aria-label={t.pilot.close}
-            className="rounded-lg p-1.5 text-ink/35 transition hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40 dark:text-fog/40 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+            className="rounded-lg p-1.5 text-ink/65 transition hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40 dark:text-fog/65 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-4 w-4">
               <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
@@ -87,7 +87,7 @@ export default function AutoPilotDialog({
               <span className="block text-[13px] font-bold text-ink dark:text-fog">
                 {t.pilot.enableTitle}
               </span>
-              <span className="mt-0.5 block text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+              <span className="mt-0.5 block text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {t.pilot.enableDesc}
               </span>
             </span>
@@ -109,14 +109,14 @@ export default function AutoPilotDialog({
               <span className="block text-[13px] font-bold text-ink dark:text-fog">
                 {t.pilot.manualTitle}
               </span>
-              <span className="mt-0.5 block text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+              <span className="mt-0.5 block text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {t.pilot.manualDesc}
               </span>
             </span>
           </button>
 
           {!hasChannels && (
-            <p className="rounded-lg bg-ink/[0.03] px-3 py-2.5 text-center text-[12px] text-ink/55 dark:bg-fog/[0.05] dark:text-fog/55">
+            <p className="rounded-lg bg-ink/[0.03] px-3 py-2.5 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
               {t.pilot.noChannels}{" "}
               <Link href="/dashboard/channels" onClick={onClose} className="font-semibold text-deep-violet hover:underline">
                 {t.pilot.connectFirst}
@@ -126,7 +126,7 @@ export default function AutoPilotDialog({
           )}
 
           {error && (
-            <p role="alert" className="text-[12px] font-medium text-coral">{error}</p>
+            <p role="alert" className="text-[12px] font-medium text-red-600">{error}</p>
           )}
         </div>
 

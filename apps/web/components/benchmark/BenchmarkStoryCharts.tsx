@@ -34,28 +34,28 @@ export default function BenchmarkStoryCharts({ subjects, mainKey, reviewSubjects
       <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <article className="rounded-[8px] border border-[var(--ui-line)] bg-white p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.ratingGap}</p>
-          <p className="mt-1 text-[22px] font-bold text-[#14101F]">{ratingGap == null ? "—" : ratingGap <= 0 ? "Leader" : ratingGap.toFixed(1)}</p>
+          <p className="mt-1 font-display text-[22px] font-bold text-[#14101F]">{ratingGap == null ? "—" : ratingGap <= 0 ? "Leader" : ratingGap.toFixed(1)}</p>
           <p className="text-[10px] text-[#3B2D5E]">{ratingGap != null && ratingGap > 0 ? s.starsBehindLeader : s.vsTopCompetitor}</p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#F1F2F5]"><div className="h-full rounded-full bg-[#FF4F6E]" style={{ width: `${Math.max(0, Math.min(100, ((own.metrics.avg_rating ?? 0) / 5) * 100))}%` }} /></div>
           <p className="mt-1 text-[10px] text-[#3B2D5E]">{s.yourRating}: {own.metrics.avg_rating?.toFixed(1) ?? "—"} / 5</p>
         </article>
         <article className="rounded-[8px] border border-[var(--ui-line)] bg-white p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.responseHealth}</p>
-          <p className="mt-1 text-[22px] font-bold text-[#14101F]">{responseRate == null ? "—" : `${Math.round(responseRate)}%`}</p>
+          <p className="mt-1 font-display text-[22px] font-bold text-[#14101F]">{responseRate == null ? "—" : `${Math.round(responseRate)}%`}</p>
           <p className="text-[10px] text-[#3B2D5E]">{s.repliesInSample}</p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#F1F2F5]"><div className="h-full rounded-full bg-[#3D1D6E]" style={{ width: `${Math.max(0, Math.min(100, responseRate ?? 0))}%` }} /></div>
           <p className="mt-1 text-[10px] text-[#3B2D5E]">{ownReview ? `${ownReview.summary.answered}/${ownReview.summary.sampled} ${s.answered}` : s.noSample}</p>
         </article>
         <article className="rounded-[8px] border border-[var(--ui-line)] bg-white p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.sentimentMix}</p>
-          <p className="mt-1 text-[22px] font-bold text-[#14101F]">{own.facts.positive_pct == null ? "—" : `${Math.round(own.facts.positive_pct)}%`}</p>
+          <p className="mt-1 font-display text-[22px] font-bold text-[#14101F]">{own.facts.positive_pct == null ? "—" : `${Math.round(own.facts.positive_pct)}%`}</p>
           <p className="text-[10px] text-[#3B2D5E]">{s.positive}</p>
-          <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden><div className="bg-[#116631]" style={{ width: `${Math.max(0, own.facts.positive_pct ?? 0)}%` }} /><div className="bg-[#D8D8DC]" style={{ width: `${Math.max(0, neutralPct ?? 0)}%` }} /><div className="bg-[#B3123A]" style={{ width: `${Math.max(0, own.facts.negative_pct ?? 0)}%` }} /></div>
-          <div className="mt-1 flex gap-2 text-[9px] text-[#3B2D5E]"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#116631]" />{s.pos}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#D8D8DC]" />{s.neu}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#B3123A]" />{s.neg}</span></div>
+          <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden><div className="bg-[#3D1D6E]" style={{ width: `${Math.max(0, own.facts.positive_pct ?? 0)}%` }} /><div className="bg-[#B0338A]" style={{ width: `${Math.max(0, neutralPct ?? 0)}%` }} /><div className="bg-[#FF4F6E]" style={{ width: `${Math.max(0, own.facts.negative_pct ?? 0)}%` }} /></div>
+          <div className="mt-1 flex gap-2 text-[9px] text-[#3B2D5E]"><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />{s.pos}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#B0338A]" />{s.neu}</span><span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#FF4F6E]" />{s.neg}</span></div>
         </article>
         <article className="rounded-[8px] border border-[var(--ui-line)] bg-white p-3">
           <p className="text-[10px] font-bold uppercase tracking-wide text-[#3B2D5E]">{s.ratingMomentum}</p>
-          <p className="mt-1 text-[22px] font-bold text-[#14101F]">{ownHistory.length >= 2 ? `${(ownHistory[ownHistory.length - 1] - ownHistory[0] > 0 ? "+" : "")}${(ownHistory[ownHistory.length - 1] - ownHistory[0]).toFixed(1)}` : "—"}</p>
+          <p className="mt-1 font-display text-[22px] font-bold text-[#14101F]">{ownHistory.length >= 2 ? `${(ownHistory[ownHistory.length - 1] - ownHistory[0] > 0 ? "+" : "")}${(ownHistory[ownHistory.length - 1] - ownHistory[0]).toFixed(1)}` : "—"}</p>
           <p className="text-[10px] text-[#3B2D5E]">{s.changeOverHistory}</p>
           <div className="mt-2"><Sparkline points={ownHistory} color="#3D1D6E" /></div>
         </article>
@@ -68,8 +68,8 @@ export default function BenchmarkStoryCharts({ subjects, mainKey, reviewSubjects
             return (
               <div key={x.key} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] items-center gap-2">
                 <span className={`truncate text-[10px] ${x.key === own.key ? "font-bold text-[#14101F]" : "text-[#3B2D5E]"}`} title={x.name ?? undefined}>{x.name || "—"}</span>
-                <div className="flex h-2.5 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden>{has ? <><div className="bg-[#116631]" style={{ width: `${pos}%` }} /><div className="bg-[#D8D8DC]" style={{ width: `${neu}%` }} /><div className="bg-[#B3123A]" style={{ width: `${neg}%` }} /></> : null}</div>
-                <span className="font-mono text-[10px] text-[#3B2D5E]">{has ? `${Math.round(pos)}%` : "—"}</span>
+                <div className="flex h-2.5 overflow-hidden rounded-full bg-[#F1F2F5]" aria-hidden>{has ? <><div className="bg-[#3D1D6E]" style={{ width: `${pos}%` }} /><div className="bg-[#B0338A]" style={{ width: `${neu}%` }} /><div className="bg-[#FF4F6E]" style={{ width: `${neg}%` }} /></> : null}</div>
+                <span className="font-sans text-[10px] text-[#3B2D5E]">{has ? `${Math.round(pos)}%` : "—"}</span>
               </div>
             );
           })}

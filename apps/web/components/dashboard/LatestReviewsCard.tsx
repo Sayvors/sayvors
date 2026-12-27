@@ -49,7 +49,7 @@ export default function LatestReviewsCard() {
         <div className="min-w-0">
           <h2
             id="latest-reviews-title"
-            className="truncate text-[14px] font-bold tracking-tight text-[var(--ui-ink)]"
+            className="truncate text-[14px] font-bold tracking-tight text-[var(--ui-text)]"
           >
             {lr.title}
           </h2>
@@ -80,14 +80,14 @@ export default function LatestReviewsCard() {
           <button
             type="button"
             onClick={() => void latestQuery.refetch()}
-            className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-ink)] outline-none transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1 text-[11px] font-bold text-[var(--ui-text)] outline-none transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
           >
             {t.common.retry}
           </button>
         </div>
       ) : items.length === 0 ? (
         <div className="flex flex-col items-center gap-1.5 rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-10 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{lr.emptyTitle}</p>
+          <p className="text-[13px] font-semibold text-[var(--ui-text)]">{lr.emptyTitle}</p>
           <p className="text-[11.5px] text-[var(--ui-ink-2)]">{lr.emptyBody}</p>
         </div>
       ) : (

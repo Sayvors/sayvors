@@ -120,7 +120,7 @@ function SwitchRow({
   return (
     <div className="flex items-center justify-between gap-4 border-t border-[var(--ui-line)] py-2.5 first:border-0 first:pt-0 last:pb-0">
       <div className="min-w-0">
-        <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{label}</p>
+        <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">{label}</p>
         {hint && (
           <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">{hint}</p>
         )}
@@ -133,7 +133,7 @@ function SwitchRow({
         disabled={disabled || busy}
         onClick={() => onChange(!checked)}
         className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
-          checked ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+          checked ? "bg-deep-violet" : "bg-[var(--ui-line-strong)]"
         } ${FOCUS}`}
       >
         <span
@@ -240,9 +240,9 @@ export default function FacebookSettings({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="w-full max-w-3xl space-y-4">
       <div>
-        <h2 className="text-[15px] font-semibold text-[var(--ui-ink)]">{copy.title}</h2>
+        <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
         <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
           {copy.sub}
         </p>
@@ -261,7 +261,7 @@ export default function FacebookSettings({
 
       <section className={PANEL}>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.dms}</h3>
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.dms}</h3>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
               dmEnabled
@@ -277,7 +277,7 @@ export default function FacebookSettings({
         </p>
         {channelId ? (
           <div className="mt-3 flex items-center justify-between gap-4 border-t border-[var(--ui-line)] pt-3">
-            <p className="text-[12.5px] font-semibold text-[var(--ui-ink)]">{copy.aiDms}</p>
+            <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">{copy.aiDms}</p>
             <button
               type="button"
               role="switch"
@@ -286,7 +286,7 @@ export default function FacebookSettings({
               disabled={busy || dmEnabled === null}
               onClick={() => void saveDm(!dmEnabled)}
               className={`relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-40 ${
-                dmEnabled ? "bg-[var(--ui-ink)]" : "bg-[var(--ui-line-strong)]"
+                dmEnabled ? "bg-deep-violet" : "bg-[var(--ui-line-strong)]"
               } ${FOCUS}`}
             >
               <span
@@ -306,7 +306,7 @@ export default function FacebookSettings({
 
       <section className={PANEL}>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.comments}</h3>
+          <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.comments}</h3>
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
               auto?.enabled
@@ -379,26 +379,26 @@ export default function FacebookSettings({
         <button
           type="button"
           onClick={onOpenComments}
-          className={`mt-3 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
+          className={`mt-3 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] ${FOCUS}`}
         >
           {copy.openComments} →
         </button>
       </section>
 
       <section className={PANEL}>
-        <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.page}</h3>
+        <h3 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.page}</h3>
         <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <div>
             <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
               {copy.page}
             </dt>
-            <dd className="mt-0.5 text-[13px] text-[var(--ui-ink)]">{pageName ?? "—"}</dd>
+            <dd className="mt-0.5 text-[13px] text-[var(--ui-text)]">{pageName ?? "—"}</dd>
           </div>
           <div>
             <dt className="text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
               {copy.pageId}
             </dt>
-            <dd className="mt-0.5 font-mono text-[12px] text-[var(--ui-ink)]">{pageId}</dd>
+            <dd className="mt-0.5 font-sans text-[12px] text-[var(--ui-text)]">{pageId}</dd>
           </div>
         </dl>
       </section>

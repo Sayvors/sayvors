@@ -374,7 +374,7 @@ export default function WhatsAppConnectFlow() {
           ) : (
             <>
               {numbers.length === 0 ? (
-                <p className="mt-4 rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] text-ink/50 dark:bg-fog/[0.04] dark:text-fog/50">
+                <p className="mt-4 rounded-lg bg-ink/[0.03] px-3 py-2.5 text-[12px] text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
                   {w.noNumbers}{" "}
                   <button
                     type="button"
@@ -400,13 +400,13 @@ export default function WhatsAppConnectFlow() {
                             prev.includes(n.id) ? prev.filter((x) => x !== n.id) : [...prev, n.id]
                           )
                         }
-                        className="h-4 w-4 shrink-0 accent-[#5b2d8e]"
+                        className="h-4 w-4 shrink-0 accent-[#3d1d6e]"
                       />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">
                           {n.phone || n.name || n.external_asset_id}
                         </span>
-                        <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">
+                        <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">
                           {n.name || w.waNumber}
                           {n.active ? w.currentlyActive : ""}
                         </span>
@@ -499,16 +499,16 @@ function ModeCard({
           {selected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
         </span>
         <span className="text-[13.5px] font-semibold text-ink dark:text-fog">{title}</span>
-        <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/50 dark:bg-fog/[0.08] dark:text-fog/50">
+        <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65">
           {badge}
         </span>
       </span>
-      <span className="mt-1.5 block text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+      <span className="mt-1.5 block text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
         {body}
       </span>
       <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {points.map((p) => (
-          <span key={p} className="text-[11px] text-ink/40 dark:text-fog/40">
+          <span key={p} className="text-[11px] text-ink/65 dark:text-fog/65">
             · {p}
           </span>
         ))}

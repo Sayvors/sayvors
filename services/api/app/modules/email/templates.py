@@ -383,6 +383,7 @@ def guard_alert_email(
     summary: str,
     duplicate_count: int = 0,
     review_count: int = 0,
+    media_count: int = 0,
     dashboard_url: str,
     report_url: str,
     frontend_url: str,
@@ -433,6 +434,9 @@ def guard_alert_email(
             kind_color = "#6B3FB5"
         elif kind == "REVIEW_ANOMALY":
             kind_label = "Review anomaly"
+            kind_color = "#B42318"
+        elif kind == "SUSPICIOUS_MEDIA":
+            kind_label = "Suspicious photo"
             kind_color = "#B42318"
         else:
             kind_label = "Unauthorized edit"
@@ -523,11 +527,11 @@ def guard_alert_email(
       for <strong style="color:{INK};">{safe_brand}</strong>.
     </p>
     <p style="font-family:{SANS};margin:0 0 18px;font-size:13px;line-height:21px;color:{BODY};">
-      {safe_summary}. Review each item below — report fake listings, unauthorized edits or suspicious websites yourself, then mark them in Sayvors.
+      {safe_summary}. Review each item below — report fake listings, unauthorized edits, suspicious photos or suspicious websites yourself, then mark them in Sayvors.
     </p>
     {deadline_html}
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
-      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}{_tile(review_count, "Review anomalies") if review_count else ""}</tr>
+      <tr>{_tile(total, "New alerts")}{_tile(fake_count, "Fake listings")}{_tile(tamper_count, "Unauthorized edits")}{_tile(website_count, "Website risks")}{_tile(duplicate_count, "Duplicate listings") if duplicate_count else ""}{_tile(review_count, "Review anomalies") if review_count else ""}{_tile(media_count, "Suspicious photos") if media_count else ""}</tr>
     </table>
     {cta}
     <p style="font-family:{SANS};margin:0 0 22px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
@@ -540,7 +544,7 @@ def guard_alert_email(
       <tr><td style="padding:16px 18px;">
         <p style="font-family:{SANS};margin:0 0 8px;font-size:13px;line-height:19px;font-weight:700;color:{NOTE_TEXT};">Report manually — Sayvors never auto-reports</p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12.5px;line-height:20px;color:{NOTE_TEXT};">
-          Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
+          Open the listing on Google Maps or use the Google Business Redressal Complaint Form for Google threats. For suspicious photos, verify the image and use the report guide to report the photo or review directly on Google Maps, then mark the alert reported or resolved. For suspicious websites, open the site, report it to Google Safe Browsing and your registrar/host, then return to Sayvors Guard and mark the alert reported or resolved.
         </p>
         <p style="font-family:{SANS};margin:0 0 12px;font-size:12px;line-height:19px;color:{NOTE_TEXT};">
           Sayvors cannot guarantee Google's action or response time. Keep the case id, and re-check the listing or website after 2, 4 and 6 weeks. This is not legal advice.
@@ -559,6 +563,99 @@ def guard_alert_email(
         preheader=safe_preheader,
         hero_label_ar="حماية النشاط",
         hero_label_en="Brand protection alert",
+        body_html=body_html,
+        frontend_url=frontend_url,
+        support_email=support_email,
+        help_url=help_url,
+        privacy_url=privacy_url,
+    )
+
+
+def audit_report_email(
+    *,
+    name: str,
+    business_name: str,
+    locale: str,
+    score: int | None,
+    grade: str,
+    summary: str,
+    recommendations: list[str],
+    frontend_url: str,
+    support_email: str,
+    help_url: str,
+    privacy_url: str,
+) -> str:
+    """Branded email delivering the free audit PDF attachment."""
+    from html import escape
+
+    is_ar = str(locale or "").lower().startswith("ar")
+    safe_name = escape((name or "").strip()[:120])
+    safe_business = escape((business_name or "").strip()[:160] or ("نشاطك" if is_ar else "your business"))
+    safe_summary = escape((summary or "").strip()[:1200])
+    score_text = f"{score}/100" if score is not None else "—"
+    grade_text = escape(str(grade or ""))
+    recs = [escape(str(item).strip()) for item in (recommendations or []) if str(item or "").strip()][:5]
+    if is_ar:
+        greeting = f"مرحباً {safe_name}،"
+        intro = f"تقرير تدقيق الحضور الرقمي المجاني لنشاط <strong>{safe_business}</strong> جاهز ومرفق كملف PDF."
+        score_label = "الدرجة الإجمالية"
+        recs_title = "أهم الإجراءات المقترحة"
+        attach_note = "التقرير الكامل مرفق بصيغة PDF مع هذه الرسالة."
+        cta_label = "زيارة Sayvors"
+        no_guarantee = (
+            "هذا التدقيق إرشادي ولا يضمن ترتيب البحث أو المبيعات أو استجابة Google. "
+            "سيفورز غير تابعة لـ Google."
+        )
+    else:
+        greeting = f"Hi {safe_name},"
+        intro = f"Your free online presence audit for <strong>{safe_business}</strong> is ready — the full PDF report is attached."
+        score_label = "Overall score"
+        recs_title = "Top recommendations"
+        attach_note = "The full report is attached to this email as a PDF."
+        cta_label = "Visit Sayvors"
+        no_guarantee = (
+            "This audit is an advisory checklist and does not guarantee rankings, "
+            "revenue or Google action. Sayvors is not affiliated with Google."
+        )
+    recs_html = (
+        "<ul style=\"margin:8px 0 0;padding-inline-start:20px;font-family:"
+        f"{SANS};font-size:12.5px;line-height:20px;color:{BODY};\">"
+        + "".join(f"<li>{item}</li>" for item in recs)
+        + "</ul>"
+        if recs else ""
+    )
+    body_html = f"""
+    <p style="font-family:{SANS};margin:0 0 10px;font-size:15px;line-height:24px;color:{BODY};">{greeting}</p>
+    <p style="font-family:{SANS};margin:0 0 16px;font-size:13px;line-height:21px;color:{BODY};">{intro}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;">
+      <tr>
+        <td align="center" style="background-color:{SOFT};border:1px solid {LINE};border-radius:14px;padding:16px 10px;">
+          <div style="font-family:{SANS};font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:{MUTED};">{score_label}</div>
+          <div style="font-family:{SANS};font-size:28px;line-height:34px;font-weight:700;color:{INK};">{escape(score_text)}</div>
+          <div style="font-family:{SANS};margin-top:2px;font-size:12px;color:{HERO_TO};font-weight:700;">{grade_text}</div>
+        </td>
+      </tr>
+    </table>
+    <p style="font-family:{SANS};margin:0 0 14px;font-size:13px;line-height:21px;color:{BODY};">{safe_summary}</p>
+    {f'<p style="font-family:{SANS};margin:0 0 4px;font-size:12px;font-weight:700;color:{INK};">{recs_title}</p>{recs_html}' if recs else ''}
+    {_cta(cta_label, frontend_url, arabic=is_ar)}
+    <p style="font-family:{SANS};margin:12px 0 0;font-size:12px;line-height:19px;color:{MUTED};">{escape(attach_note)}</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;background-color:{NOTE_BG};border-radius:14px;">
+      <tr><td style="padding:14px 16px;">
+        <p style="font-family:{SANS};margin:0;font-size:12px;line-height:19px;color:{NOTE_TEXT};">{escape(no_guarantee)}</p>
+      </td></tr>
+    </table>"""
+    title_en = f"Your Sayvors audit report for {business_name}"
+    title_ar = "تقرير Sayvors لتدقيق الحضور الرقمي"
+    return shell(
+        title_ar=title_ar,
+        title_en=escape(title_en),
+        preheader=escape(
+            f"{business_name} · {score_text} — Sayvors audit"
+            if not is_ar else f"{business_name} · {score_text} — تدقيق Sayvors"
+        ),
+        hero_label_ar="تدقيق الحضور الرقمي",
+        hero_label_en="Online presence audit",
         body_html=body_html,
         frontend_url=frontend_url,
         support_email=support_email,

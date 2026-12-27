@@ -73,7 +73,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-deep-violet/[0.08] px-4">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/30 dark:text-fog/30" aria-hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 shrink-0 text-ink/65 dark:text-fog/65" aria-hidden>
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
@@ -105,7 +105,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
             aria-controls="search-palette-list"
             role="combobox"
             aria-autocomplete="list"
-            className="h-12 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-ink/30 dark:text-fog dark:placeholder:text-fog/30"
+            className="h-12 w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-ink/65 dark:text-fog dark:placeholder:text-fog/65"
           />
           {query && (
             <button
@@ -115,21 +115,21 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
                 inputRef.current?.focus();
               }}
               aria-label={t.common.dismiss}
-              className="rounded p-1 text-ink/30 transition hover:text-ink/60 dark:text-fog/30 dark:hover:text-fog/60"
+              className="rounded p-1 text-ink/65 transition hover:text-ink/60 dark:text-fog/65 dark:hover:text-fog/60"
             >
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3.5 w-3.5">
                 <path d="M4 4l8 8M12 4l-8 8" strokeLinecap="round" />
               </svg>
             </button>
           )}
-          <kbd className="hidden shrink-0 rounded border border-deep-violet/[0.1] bg-white px-1.5 py-0.5 text-[10px] font-medium text-deep-violet/50 sm:block dark:bg-ink">
+          <kbd className="hidden shrink-0 rounded border border-deep-violet/[0.1] bg-white px-1.5 py-0.5 text-[10px] font-medium text-deep-violet/75 sm:block dark:bg-ink">
             esc
           </kbd>
         </div>
 
         <div ref={listRef} id="search-palette-list" role="listbox" className="max-h-[50vh] overflow-y-auto p-1.5">
           {results.length === 0 ? (
-            <p className="px-3 py-8 text-center text-[13px] text-ink/40 dark:text-fog/40">
+            <p className="px-3 py-8 text-center text-[13px] text-ink/65 dark:text-fog/65">
               No matches. Try “reviews”, “hours”, “posts”…
             </p>
           ) : (
@@ -158,7 +158,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">
                     {r.label}
                   </span>
-                  <span className="block truncate text-[10px] capitalize text-ink/35 dark:text-fog/35">
+                  <span className="block truncate text-[10px] capitalize text-ink/65 dark:text-fog/65">
                     {r.section}
                   </span>
                 </span>
@@ -172,7 +172,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        <div className="hidden items-center gap-3 border-t border-deep-violet/[0.08] px-4 py-2 text-[10px] text-ink/35 sm:flex dark:text-fog/35">
+        <div className="hidden items-center gap-3 border-t border-deep-violet/[0.08] px-4 py-2 text-[10px] text-ink/65 sm:flex dark:text-fog/65">
           <span className="flex items-center gap-1">
             <kbd className="rounded border border-deep-violet/[0.1] px-1">↑↓</kbd> navigate
           </span>

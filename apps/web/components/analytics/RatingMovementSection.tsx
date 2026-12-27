@@ -11,6 +11,8 @@ import {
 } from "@/lib/api-analytics";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { queryKeys } from "@/lib/query-keys";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 
 const MONTH_FILTERS = [3, 6, 12] as const;
 const GUARD_FILTERS = [7, 30, 90] as const;
@@ -18,7 +20,7 @@ const GUARD_FILTERS = [7, 30, 90] as const;
 function monthLabel(month: string, locale: string): string {
   const date = new Date(`${month}-01T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
   }).format(date);
 }
@@ -26,7 +28,7 @@ function monthLabel(month: string, locale: string): string {
 function fullMonthLabel(month: string, locale: string): string {
   const date = new Date(`${month}-01T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
     year: "numeric",
   }).format(date);
@@ -35,7 +37,7 @@ function fullMonthLabel(month: string, locale: string): string {
 function dayLabel(date: string, locale: string): string {
   const parsed = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime())) return date;
-  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     month: "short",
     day: "numeric",
   }).format(parsed);
@@ -96,10 +98,10 @@ function RatingMovementChart({
             delta === null
               ? "#9CA3AF"
               : delta > 0
-                ? "#137333"
+                ? "#3D1D6E"
                 : delta < 0
-                  ? "#B42318"
-                  : "#6B7280";
+                  ? "#FF4F6E"
+                  : "#B0338A";
           const valueText =
             delta === null ? "–" : `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`;
           const valueY =
@@ -186,7 +188,7 @@ function GuardDailyChart({
               <span
                 className={`block w-full rounded-t-[2px] ${
                   item.count > 0
-                    ? "bg-[#3D1D6E] dark:bg-[#B89BE8]"
+                    ? "bg-[#3D1D6E] dark:bg-[#6B3FB5]"
                     : "bg-[var(--ui-sunken)]"
                 }`}
                 style={{ height: `${heightPct}%` }}
@@ -233,11 +235,17 @@ export default function RatingMovementSection({
   const movements = movementQuery.data?.months ?? [];
   const guardItems = guardQuery.data?.items ?? [];
   const guardTotal = guardQuery.data?.total ?? 0;
+  const movementEntitlement = isEntitlementError(movementQuery.error)
+    ? movementQuery.error
+    : null;
+  const guardEntitlement = isEntitlementError(guardQuery.error)
+    ? guardQuery.error
+    : null;
   const filterBtn = (active: boolean) =>
     `rounded-[6px] px-2 py-1 text-[10.5px] font-semibold outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
         ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+        : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
     }`;
 
   return (
@@ -250,7 +258,7 @@ export default function RatingMovementSection({
         <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--ui-ink-2)]">
           {m.eyebrow}
         </p>
-        <h3 className="mt-0.5 text-[14px] font-bold text-[var(--ui-ink)]">
+        <h3 className="mt-0.5 text-[14px] font-bold text-[var(--ui-text)]">
           {m.title}
         </h3>
         <p className="mt-0.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -259,7 +267,7 @@ export default function RatingMovementSection({
       </div>
 
       {typeof periodDelta === "number" && periodDelta < 0 && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#B42318]/25 bg-[#B42318]/[0.06] px-3 py-2.5">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#B42318]/25 bg-[#FF4F6E]/[0.06] px-3 py-2.5">
           <div>
             <p className="text-[12.5px] font-bold text-[#B42318]">
               {(days === 30 ? m.dippedTitle : m.dippedTitlePeriod)(
@@ -273,7 +281,7 @@ export default function RatingMovementSection({
           <div className="flex flex-wrap gap-2">
             <Link
               href="/dashboard/reviews"
-              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)]"
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-text)]"
             >
               {m.openReviews}
             </Link>
@@ -291,7 +299,7 @@ export default function RatingMovementSection({
         <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">
+              <h4 className="text-[12px] font-bold text-[var(--ui-text)]">
                 {m.title}
               </h4>
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -321,6 +329,12 @@ export default function RatingMovementSection({
               className="mt-3 h-44 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
               aria-hidden
             />
+          ) : movementEntitlement ? (
+            <PlanRequiredCard
+              feature={movementEntitlement.feature ?? "analytics"}
+              compact
+              className="mt-3"
+            />
           ) : movementQuery.isError ? (
             <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
               {m.loadFailed}{" "}
@@ -347,15 +361,15 @@ export default function RatingMovementSection({
               />
               <div className="mt-1 flex flex-wrap items-center gap-3 text-[10px] font-semibold text-[var(--ui-ink-2)]">
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#137333]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#3D1D6E]" />
                   {m.legendUp}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#B42318]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#FF4F6E]" />
                   {m.legendDown}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#6B7280]" />
+                  <span aria-hidden className="h-2 w-2 rounded-[2px] bg-[#B0338A]" />
                   {m.legendFlat}
                 </span>
               </div>
@@ -366,7 +380,7 @@ export default function RatingMovementSection({
         <div className="rounded-[8px] border border-[var(--ui-line)] p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h4 className="text-[12px] font-bold text-[var(--ui-ink)]">
+              <h4 className="text-[12px] font-bold text-[var(--ui-text)]">
                 {m.guardTitle}
               </h4>
               <p className="mt-0.5 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -396,6 +410,12 @@ export default function RatingMovementSection({
               className="mt-3 h-32 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
               aria-hidden
             />
+          ) : guardEntitlement ? (
+            <PlanRequiredCard
+              feature={guardEntitlement.feature ?? "guard"}
+              compact
+              className="mt-3"
+            />
           ) : guardQuery.isError ? (
             <div className="mt-3 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11.5px] text-red-700">
               {m.loadFailed}{" "}
@@ -409,7 +429,7 @@ export default function RatingMovementSection({
             </div>
           ) : (
             <div className="mt-3">
-              <p className="mb-2 text-[11px] font-semibold text-[var(--ui-ink)]">
+              <p className="mb-2 text-[11px] font-semibold text-[var(--ui-text)]">
                 {m.guardTotal(guardTotal)}
               </p>
               {guardTotal === 0 ? (
@@ -426,7 +446,7 @@ export default function RatingMovementSection({
               )}
               <Link
                 href="/dashboard/guard"
-                className="mt-3 inline-block text-[11px] font-semibold text-[var(--ui-ink)] underline underline-offset-2"
+                className="mt-3 inline-block text-[11px] font-semibold text-[var(--ui-text)] underline underline-offset-2"
               >
                 {m.openGuard}
               </Link>

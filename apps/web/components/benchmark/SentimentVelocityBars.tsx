@@ -107,15 +107,15 @@ export default function SentimentVelocityBars({
             <h3 className="text-[12px] font-bold text-[#14101F]">{b.reputationMixTitle}</h3>
             <div className="flex flex-wrap gap-2 text-[9px] font-semibold text-[#3B2D5E]">
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#116631]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#3D1D6E]" />
                 {b.sentimentPositive}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#D8D8DC]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B0338A]" />
                 {b.sentimentNeutral}
               </span>
               <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="h-2 w-2 rounded-full bg-[#B3123A]" />
+                <span aria-hidden className="h-2 w-2 rounded-full bg-[#FF4F6E]" />
                 {b.sentimentNegative}
               </span>
             </div>
@@ -148,7 +148,7 @@ export default function SentimentVelocityBars({
                         <span className="truncate text-[11px] font-bold text-[#14101F]" title={name}>
                           {name}
                         </span>
-                        <span className="text-[9px] font-semibold text-[#6F6685]">
+                        <span className="text-[9px] font-semibold text-[#5A5270]">
                           {row.subject.kind === "saved"
                             ? b.sentimentSourceStars
                             : b.sentimentSourceClassified}
@@ -159,20 +159,20 @@ export default function SentimentVelocityBars({
                         aria-label={`${name}: ${Math.round(row.positive)}% ${b.sentimentPositive}, ${Math.round(row.neutral)}% ${b.sentimentNeutral}, ${Math.round(row.negative)}% ${b.sentimentNegative}`}
                         className="mt-1.5 flex h-3 overflow-hidden rounded-full bg-[#F1F2F5]"
                       >
-                        <span className="h-full bg-[#116631]" style={{ width: `${row.positive}%` }} />
-                        <span className="h-full bg-[#D8D8DC]" style={{ width: `${row.neutral}%` }} />
-                        <span className="h-full bg-[#B3123A]" style={{ width: `${row.negative}%` }} />
+                        <span className="h-full bg-[#3D1D6E]" style={{ width: `${row.positive}%` }} />
+                        <span className="h-full bg-[#B0338A]" style={{ width: `${row.neutral}%` }} />
+                        <span className="h-full bg-[#FF4F6E]" style={{ width: `${row.negative}%` }} />
                       </div>
-                      <p className="mt-1 font-mono text-[9px] text-[#3B2D5E]">
+                      <p className="mt-1 font-sans text-[9px] text-[#3B2D5E]">
                         {Math.round(row.positive)}% {b.sentimentPositive} · {Math.round(row.neutral)}% {b.sentimentNeutral} · {Math.round(row.negative)}% {b.sentimentNegative}
                       </p>
                     </div>
                     <div className="text-end">
-                      <p className="font-mono text-[10px] font-bold text-[#3B2D5E]">
+                      <p className="font-sans text-[10px] font-bold text-[#3B2D5E]">
                         {fill(b.basedOnReviews, { n: String(sampleSize(row.subject)) })}
                       </p>
                       {lowSample(row.subject) && (
-                        <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-[#8A6100]">
+                        <p className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-[#855800]">
                           {b.lowSampleBadge}
                         </p>
                       )}
@@ -182,7 +182,7 @@ export default function SentimentVelocityBars({
               })}
             </ul>
           )}
-          <p className="mt-3 border-t border-[var(--ui-line)] pt-2 text-[9px] leading-relaxed text-[#6F6685]">
+          <p className="mt-3 border-t border-[var(--ui-line)] pt-2 text-[9px] leading-relaxed text-[#5A5270]">
             {b.sentimentSourceNote}
           </p>
         </div>
@@ -190,7 +190,7 @@ export default function SentimentVelocityBars({
         <div className="rounded-[8px] border border-[var(--ui-line)] bg-[#FCFBFE] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[12px] font-bold text-[#14101F]">{b.reviewMomentumTitle}</h3>
-            <span className="text-[9px] font-semibold text-[#6F6685]">{b.metricVelocityShort}</span>
+            <span className="text-[9px] font-semibold text-[#5A5270]">{b.metricVelocityShort}</span>
           </div>
 
           {velocityRows.length === 0 ? (
@@ -221,7 +221,7 @@ export default function SentimentVelocityBars({
                           {name}
                         </span>
                         {lowSample(row.subject) && (
-                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-[#8A6100]">
+                          <span className="shrink-0 text-[8px] font-bold uppercase tracking-wide text-[#855800]">
                             {b.lowSampleBadge}
                           </span>
                         )}
@@ -237,13 +237,13 @@ export default function SentimentVelocityBars({
                         />
                       </div>
                     </div>
-                    <span className="min-w-8 text-end font-mono text-[12px] font-bold text-[#3D1D6E]">
+                    <span className="min-w-8 text-end font-sans text-[12px] font-bold text-[#14101F]">
                       {formatHeadlineValue("reviews_per_month", row.velocity)}
-                      <span className="ml-1 text-[9px] font-semibold text-[#6F6685]">
+                      <span className="ml-1 text-[9px] font-semibold text-[#5A5270]">
                         {b.metricVelocityShort}
                       </span>
                     </span>
-                    <span className="shrink-0 text-[8px] font-semibold text-[#6F6685]">
+                    <span className="shrink-0 text-[8px] font-semibold text-[#5A5270]">
                       {row.subject.metrics.reviews_last_month != null
                         ? b.velocityWindow30
                         : b.velocityWindowYear}
@@ -253,7 +253,7 @@ export default function SentimentVelocityBars({
               })}
             </ul>
           )}
-          <p className="mt-3 border-t border-[var(--ui-line)] pt-2 text-[9px] leading-relaxed text-[#6F6685]">
+          <p className="mt-3 border-t border-[var(--ui-line)] pt-2 text-[9px] leading-relaxed text-[#5A5270]">
             {b.velocitySourceNote}
           </p>
         </div>

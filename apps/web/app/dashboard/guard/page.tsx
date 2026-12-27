@@ -5,7 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import GuardBrandProtection from "@/components/dashboard/GuardBrandProtection";
+import { getEntitlements } from "@/lib/api-billing";
 import { apiFetch } from "@/lib/api-rag";
+import { formatGuardValue } from "@/lib/guard-format";
+import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardMode {
@@ -112,9 +115,11 @@ const COPY = {
     guardModeOn: "ON",
     guardModeOff: "OFF",
     guardModePartial: "{on} of {total} locations monitored",
-    guardModeOnTitle: "Guard is ON — what happens",
+    guardModeOnTitle: "Guard is on. Your profiles are protected.",
     guardModeOnBody:
-      "Every monitored Google location is checked twice a day (about every 12 hours) for changes across 28 profile fields. Changes are recorded in Change history and you get an alert. You can request an approval-gated restore; nothing changes on Google without approval.",
+      "Every change is recorded and you get an alert. Nothing changes on Google without your approval.",
+    guardModeOnTip:
+      "Every monitored location is checked twice a day (about every 12 hours) across 28 profile fields.",
     guardModeOnPaused:
       "Locations you paused individually stay paused; resume them below if needed.",
     guardModeOffTitle: "Guard is OFF — what happens",
@@ -169,6 +174,16 @@ const COPY = {
       "Checks run every 12 hours. Every watched field is alerted and logged; fields marked History only need manual editing on Google.",
     locations: "Monitored locations",
     changes: "Change history",
+    viewingLocation: "Viewing: {name}",
+    changesFor: "Change history — {name}",
+    openLocationPage: "Open location page",
+    openLocationPageAria: "Open the Guard page for {name}",
+    selectedLocation: "Selected",
+    otherOpenTitle: "Open changes on other locations",
+    otherOpenHint: "Select a location to review its changes, or open its dedicated page.",
+    otherOpenCount: "{n} open",
+    viewLocation: "View changes",
+    performanceFor: "Performance trend — {name}",
     noLocations: "No Google locations are connected yet.",
     connect: "Connect Google",
     noChanges: "No profile changes detected in the last 90 days.",
@@ -197,6 +212,10 @@ const COPY = {
     clicks: "Website clicks",
     directions: "Directions",
     when: "When",
+    detectedBy: "Detected by",
+    sourceScheduled: "Scheduled check",
+    sourceManual: "Manual check (UI)",
+    sourceMcp: "MCP check",
     field: "Field",
     previous: "Previous",
     current: "Current",
@@ -247,9 +266,11 @@ const COPY = {
     guardModeOn: "مفعّل",
     guardModeOff: "متوقف",
     guardModePartial: "{on} من {total} مواقع مراقبة",
-    guardModeOnTitle: "الحارس مفعّل — ماذا يحدث",
+    guardModeOnTitle: "الحارس مفعّل. ملفاتك محمية.",
     guardModeOnBody:
-      "يتم فحص كل موقع Google مراقب مرتين يومياً (كل 12 ساعة تقريباً) بحثاً عن تغييرات في 28 حقلاً من حقول الملف. تُسجّل التغييرات في سجل التغييرات ويصلك تنبيه. يمكنك طلب استعادة تتطلب موافقة؛ ولا يتغير شيء على Google دون موافقة.",
+      "كل تغيير يُسجَّل ويصلك تنبيه. ولا يتغير شيء على Google دون موافقتك.",
+    guardModeOnTip:
+      "يُفحص كل موقع مُراقَب مرتين يوميًا (كل 12 ساعة تقريبًا) عبر 28 حقلًا من حقول الملف.",
     guardModeOnPaused:
       "المواقع التي أوقفتها بشكل فردي تبقى متوقفة؛ استأنفها من الأسفل عند الحاجة.",
     guardModeOffTitle: "الحارس متوقف — ماذا يحدث",
@@ -303,6 +324,16 @@ const COPY = {
       "تتم الفحوصات كل 12 ساعة. كل حقل مراقَب يُسجّل ويصلك تنبيه به؛ والحقول المعلّمة «للسجل فقط» تحتاج تعديلاً يدوياً من Google.",
     locations: "المواقع المراقبة",
     changes: "سجل التغييرات",
+    viewingLocation: "تعرض الآن: {name}",
+    changesFor: "سجل التغييرات — {name}",
+    openLocationPage: "صفحة الموقع",
+    openLocationPageAria: "فتح صفحة الحارس للموقع {name}",
+    selectedLocation: "المحدد",
+    otherOpenTitle: "تغييرات مفتوحة في مواقع أخرى",
+    otherOpenHint: "اختر موقعاً لمراجعة تغييراته، أو افتح صفحته المخصصة.",
+    otherOpenCount: "{n} مفتوح",
+    viewLocation: "عرض التغييرات",
+    performanceFor: "اتجاه الأداء — {name}",
     noLocations: "لم يتم ربط أي موقع Google بعد.",
     connect: "ربط Google",
     noChanges: "لم تُكتشف تغييرات على الملف خلال آخر 90 يوماً.",
@@ -331,6 +362,10 @@ const COPY = {
     clicks: "نقرات الموقع",
     directions: "طلبات الاتجاه",
     when: "الوقت",
+    detectedBy: "اكتُشف عبر",
+    sourceScheduled: "فحص مجدول",
+    sourceManual: "فحص يدوي (الواجهة)",
+    sourceMcp: "فحص عبر MCP",
     field: "الحقل",
     previous: "السابق",
     current: "الحالي",
@@ -376,7 +411,7 @@ function fmtWhen(value: string | null, never: string, locale: string): string {
   if (!value) return never;
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString(locale === "ar" ? "ar-SA" : "en-US", {
+  return d.toLocaleString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -400,6 +435,28 @@ type GuardTab = "monitoring" | "brand";
 export default function GuardPage() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  const changeFieldLabel = (field: string | undefined, fallback: string): string => {
+    const labels: Record<string, string> = locale === "ar"
+      ? {
+          title: "اسم النشاط",
+          primary_category: "الفئة الأساسية",
+          additional_categories: "فئات إضافية",
+          phone_primary: "الهاتف الأساسي",
+          phone_additional: "هاتف إضافي",
+          website: "الموقع الإلكتروني",
+          open_status: "حالة الفتح/الإغلاق",
+          description: "الوصف",
+          regular_hours: "ساعات العمل العادية",
+          special_hours: "ساعات خاصة",
+          more_hours: "ساعات إضافية",
+          services: "الخدمات",
+          attributes: "الخصائص",
+          address_lines: "العنوان",
+          labels: "التسميات",
+        }
+      : {};
+    return labels[field || ""] || fallback;
+  };
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<GuardTab>("monitoring");
   const [selectedChannel, setSelectedChannel] = useState<string>("");
@@ -411,6 +468,21 @@ export default function GuardPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [approvalUrl, setApprovalUrl] = useState<string | null>(null);
   const [requestedKey, setRequestedKey] = useState(0);
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
+  });
+  const brandAllowed =
+    entitlementsQuery.data?.features?.brand_protection === true;
+
+  useEffect(() => {
+    if (!entitlementsQuery.data || brandAllowed || tab !== "brand") return;
+    setTab("monitoring");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("tab");
+    url.hash = "";
+    window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+  }, [brandAllowed, entitlementsQuery.data, tab]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -491,6 +563,13 @@ export default function GuardPage() {
   const competitorChanges = competitorChangesQuery.data?.items ?? [];
   const selectedLocation = useMemo(
     () => locations.find((l) => l.channel_id === selectedChannel) ?? null,
+    [locations, selectedChannel],
+  );
+  const otherOpenLocations = useMemo(
+    () =>
+      locations.filter(
+        (l) => l.channel_id !== selectedChannel && Number(l.open_changes || 0) > 0,
+      ),
     [locations, selectedChannel],
   );
 
@@ -630,13 +709,13 @@ export default function GuardPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-6xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -647,7 +726,7 @@ export default function GuardPage() {
             type="button"
             onClick={reload}
             disabled={locationsQuery.isFetching || changesQuery.isFetching}
-            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
           >
             {copy.refresh}
           </button>
@@ -673,24 +752,26 @@ export default function GuardPage() {
           >
             {copy.tabMonitoring}
           </button>
-          <button
-            type="button"
-            role="tab"
-            id="guard-tab-brand"
-            aria-selected={tab === "brand"}
-            aria-controls="guard-panel-brand"
-            onClick={() => selectTab("brand")}
-            className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
-              tab === "brand"
-                ? "bg-deep-violet text-white"
-                : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
-            }`}
-          >
-            {copy.tabBrand}
-          </button>
+          {brandAllowed && (
+            <button
+              type="button"
+              role="tab"
+              id="guard-tab-brand"
+              aria-selected={tab === "brand"}
+              aria-controls="guard-panel-brand"
+              onClick={() => selectTab("brand")}
+              className={`rounded-[8px] px-3 py-1.5 text-[12px] font-bold transition ${
+                tab === "brand"
+                  ? "bg-deep-violet text-white"
+                  : "text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
+              }`}
+            >
+              {copy.tabBrand}
+            </button>
+          )}
         </div>
 
-        {tab === "brand" ? (
+        {tab === "brand" && brandAllowed ? (
           <div
             id="guard-panel-brand"
             role="tabpanel"
@@ -713,7 +794,7 @@ export default function GuardPage() {
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-[15px] font-bold text-[var(--ui-ink)]">
+                <h2 className="text-[15px] font-bold text-[var(--ui-text)]">
                   {copy.guardMode}
                 </h2>
                 <p className="mt-0.5 text-[11.5px] text-[var(--ui-ink-2)]">
@@ -733,14 +814,14 @@ export default function GuardPage() {
                 onClick={() => void toggleGuardMode(!modeEnabled)}
                 className={`inline-flex h-8 items-center gap-2 rounded-[8px] border px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
                   modeEnabled
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                    ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet dark:text-violet-soft"
                     : "border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition ${
-                    modeEnabled ? "bg-emerald-600" : "bg-ink/25"
+                    modeEnabled ? "bg-deep-violet" : "bg-ink/25 dark:bg-fog/25"
                   }`}
                 >
                   <span
@@ -760,11 +841,22 @@ export default function GuardPage() {
               }`}
             >
               <p
-                className={`text-[12px] font-bold ${
+                className={`flex items-center gap-1.5 text-[12px] font-bold ${
                   modeEnabled ? "text-emerald-800" : "text-amber-900"
                 }`}
               >
                 {modeEnabled ? copy.guardModeOnTitle : copy.guardModeOffTitle}
+                {modeEnabled && (
+                  <span
+                    role="note"
+                    tabIndex={0}
+                    title={copy.guardModeOnTip}
+                    aria-label={copy.guardModeOnTip}
+                    className="inline-flex h-4 w-4 shrink-0 cursor-help items-center justify-center rounded-full border border-current/40 text-[9px] font-bold"
+                  >
+                    i
+                  </span>
+                )}
               </p>
               <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
                 {modeEnabled ? copy.guardModeOnBody : copy.guardModeOffBody}
@@ -810,7 +902,7 @@ export default function GuardPage() {
           </div>
         ) : locations.length === 0 ? (
           <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] p-8 text-center">
-            <p className="text-[14px] font-semibold text-[var(--ui-ink)]">{copy.noLocations}</p>
+            <p className="text-[14px] font-semibold text-[var(--ui-text)]">{copy.noLocations}</p>
             <Link href="/dashboard/locations" className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white">
               {copy.connect}
             </Link>
@@ -818,27 +910,35 @@ export default function GuardPage() {
         ) : (
           <>
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
-              <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.locations}</h2>
+              <h2 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.locations}</h2>
               <div className="mt-2 grid gap-2.5 md:grid-cols-2">
                 {locations.map((loc) => {
                   const active = loc.channel_id === selectedChannel;
                   return (
                     <div
                       key={loc.channel_id}
-                      className={`rounded-[8px] border p-3 transition ${
+                      className={`relative rounded-[8px] border p-3 transition ${
                         active
-                          ? "border-deep-violet/50 bg-deep-violet/[0.04]"
-                          : "border-[var(--ui-line)] bg-[var(--ui-surface)]"
+                          ? "border-deep-violet bg-deep-violet/[0.06] shadow-[inset_3px_0_0_0_var(--color-deep-violet,#3d1d6e)]"
+                          : "border-[var(--ui-line)] bg-[var(--ui-surface)] hover:border-[var(--ui-line-strong)]"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setSelectedChannel(loc.channel_id)}
+                          aria-pressed={active}
                           className="min-w-0 text-start"
                         >
-                          <p className="truncate text-[13px] font-bold text-[var(--ui-ink)]">{loc.name}</p>
-                          <p className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--ui-ink-2)]">
+                          <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-bold text-[var(--ui-text)]">
+                            <span className="truncate">{loc.name}</span>
+                            {active && (
+                              <span className="shrink-0 rounded-full bg-deep-violet px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-white">
+                                {copy.selectedLocation}
+                              </span>
+                            )}
+                          </p>
+                          <p className="mt-0.5 truncate font-sans text-[10.5px] text-[var(--ui-ink-2)]">
                             {loc.location_id}
                           </p>
                         </button>
@@ -857,7 +957,7 @@ export default function GuardPage() {
                           {copy.lastChecked}: {fmtWhen(loc.last_checked_at, copy.never, locale)}
                         </span>
                         <span>
-                          {copy.openChanges}: <strong className="text-[var(--ui-ink)]">{loc.open_changes}</strong>
+                          {copy.openChanges}: <strong className="text-[var(--ui-text)]">{loc.open_changes}</strong>
                         </span>
                       </div>
                       {loc.last_error && (
@@ -865,7 +965,7 @@ export default function GuardPage() {
                           {copy.lastError}: {loc.last_error}
                         </p>
                       )}
-                      <div className="mt-2.5 flex flex-wrap gap-2">
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           disabled={busy !== null}
@@ -878,10 +978,17 @@ export default function GuardPage() {
                           type="button"
                           disabled={busy !== null}
                           onClick={() => void toggleMonitoring(loc)}
-                          className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                          className="rounded-[8px] border border-[var(--ui-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                         >
                           {loc.monitor_enabled ? copy.pause : copy.resume}
                         </button>
+                        <Link
+                          href={`/dashboard/guard/locations/${encodeURIComponent(loc.channel_id)}`}
+                          aria-label={copy.openLocationPageAria.replace("{name}", loc.name)}
+                          className="ms-auto rounded-[8px] border border-deep-violet/30 bg-deep-violet/5 px-2.5 py-1.5 text-[11px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                        >
+                          {copy.openLocationPage} →
+                        </Link>
                       </div>
                     </div>
                   );
@@ -890,6 +997,9 @@ export default function GuardPage() {
 
               {selectedLocation && (
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-[var(--ui-line)] pt-2.5 text-[11px] text-[var(--ui-ink-2)]">
+                  <span className="font-bold text-deep-violet">
+                    {copy.viewingLocation.replace("{name}", selectedLocation.name)}
+                  </span>
                   <span>
                     {copy.nextCheck}: {fmtWhen(selectedLocation.next_check_at, copy.never, locale)}
                   </span>
@@ -912,10 +1022,15 @@ export default function GuardPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                     {copy.performanceTrend}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+                    {selectedLocation && (
+                      <span className="me-1.5 font-bold text-deep-violet">
+                        {selectedLocation.name} ·
+                      </span>
+                    )}
                     {copy.performanceTrendHint}
                   </p>
                 </div>
@@ -932,7 +1047,7 @@ export default function GuardPage() {
                           : "border-[var(--ui-line)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-sunken)]"
                       }`}
                     >
-                      {days}d
+                      {locale === "ar" ? `${days} يوم` : `${days}d`}
                     </button>
                   ))}
                 </div>
@@ -1010,21 +1125,35 @@ export default function GuardPage() {
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">{copy.changes}</h2>
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
+                    {selectedLocation
+                      ? copy.changesFor.replace("{name}", selectedLocation.name)
+                      : copy.changes}
+                  </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
                     {copy.restoreHint}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={selectedChanges.size === 0 || busy !== null}
-                  onClick={() => void requestRestore()}
-                  className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-40"
-                >
-                  {busy === "restore"
-                    ? copy.restoring
-                    : copy.restoreSelected.replace("{n}", String(selectedChanges.size))}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {selectedLocation && (
+                    <Link
+                      href={`/dashboard/guard/locations/${encodeURIComponent(selectedLocation.channel_id)}`}
+                      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-bold text-deep-violet transition hover:bg-[var(--ui-sunken)]"
+                    >
+                      {copy.openLocationPage} →
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    disabled={selectedChanges.size === 0 || busy !== null}
+                    onClick={() => void requestRestore()}
+                    className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white disabled:opacity-40"
+                  >
+                    {busy === "restore"
+                      ? copy.restoring
+                      : copy.restoreSelected.replace("{n}", String(selectedChanges.size))}
+                  </button>
+                </div>
               </div>
 
               {changesQuery.isPending ? (
@@ -1037,9 +1166,37 @@ export default function GuardPage() {
                   </button>
                 </div>
               ) : changes.length === 0 ? (
-                <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
-                  {copy.noChanges}
-                </p>
+                <div className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
+                  <p>{copy.noChanges}</p>
+                  {otherOpenLocations.length > 0 && (
+                    <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-[var(--ui-surface)] p-3 text-start">
+                      <p className="text-[11.5px] font-bold text-[var(--ui-text)]">
+                        {copy.otherOpenTitle}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
+                        {copy.otherOpenHint}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {otherOpenLocations.map((loc) => (
+                          <button
+                            key={loc.channel_id}
+                            type="button"
+                            onClick={() => setSelectedChannel(loc.channel_id)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-deep-violet/30 bg-deep-violet/5 px-2.5 py-1 text-[11px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                          >
+                            <span>{loc.name}</span>
+                            <span className="rounded-full bg-deep-violet px-1.5 py-0.5 text-[9.5px] font-bold text-white">
+                              {copy.otherOpenCount.replace(
+                                "{n}",
+                                String(loc.open_changes),
+                              )}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="mt-3 overflow-x-auto">
                   <table className="w-full min-w-[760px] border-collapse text-start text-[11.5px]">
@@ -1070,23 +1227,41 @@ export default function GuardPage() {
                             <td className="px-2 py-2.5 align-top">
                               <input
                                 type="checkbox"
-                                aria-label={`${copy.select} ${change.label} ${change.id}`}
+                                aria-label={`${copy.select} ${changeFieldLabel(change.field, change.label)} ${change.id}`}
                                 checked={selectedChanges.has(change.id)}
                                 disabled={!canRestore}
                                 onChange={() => toggleChange(change.id)}
                               />
                             </td>
                             <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                              {fmtWhen(change.detected_at, copy.never, locale)}
+                              <span className="block">
+                                {fmtWhen(change.detected_at, copy.never, locale)}
+                              </span>
+                              <span className="mt-0.5 block text-[10px]">
+                                {copy.detectedBy}:{" "}
+                                {change.source === "manual"
+                                  ? copy.sourceManual
+                                  : change.source === "mcp"
+                                    ? copy.sourceMcp
+                                    : copy.sourceScheduled}
+                              </span>
                             </td>
-                            <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
-                              {change.label}
+                            <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
+                              {changeFieldLabel(change.field, change.label)}
                             </td>
-                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
-                              {preview(change.old_value, copy.noValue)}
+                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]" dir="auto">
+                              {formatGuardValue(
+                                change.field,
+                                change.old_value,
+                                locale,
+                              ) || copy.noValue}
                             </td>
-                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]">
-                              {preview(change.new_value, copy.noValue)}
+                            <td className="max-w-[220px] break-words px-2 py-2.5 align-top text-[var(--ui-text)]" dir="auto">
+                              {formatGuardValue(
+                                change.field,
+                                change.new_value,
+                                locale,
+                              ) || copy.noValue}
                             </td>
                             <td className="whitespace-nowrap px-2 py-2.5 align-top">
                               <span className="rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[10px] font-bold text-[var(--ui-ink-2)]">
@@ -1099,7 +1274,7 @@ export default function GuardPage() {
                                   type="button"
                                   disabled={busy !== null}
                                   onClick={() => void acknowledge(change.id)}
-                                  className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                                  className="rounded-[8px] border border-[var(--ui-line)] px-2 py-1 text-[10.5px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                                 >
                                   {copy.acknowledge}
                                 </button>
@@ -1120,7 +1295,7 @@ export default function GuardPage() {
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-[13px] font-bold text-[var(--ui-ink)]">
+                  <h2 className="text-[13px] font-bold text-[var(--ui-text)]">
                     {copy.competitorChanges}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
@@ -1131,7 +1306,7 @@ export default function GuardPage() {
                   type="button"
                   disabled={busy !== null}
                   onClick={() => void refreshCompetitors()}
-                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
                 >
                   {busy === "refresh-competitors"
                     ? copy.refreshingCompetitors
@@ -1178,16 +1353,16 @@ export default function GuardPage() {
                           <td className="whitespace-nowrap px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
                             {fmtWhen(row.detected_at, copy.never, locale)}
                           </td>
-                          <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-ink)]">
+                          <td className="px-2 py-2.5 align-top font-semibold text-[var(--ui-text)]">
                             {row.competitor_name}
                           </td>
-                          <td className="px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                          <td className="px-2 py-2.5 align-top text-[var(--ui-text)]">
                             {row.label}
                           </td>
                           <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink-2)]">
                             {preview(row.old_value, copy.noValue)}
                           </td>
-                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-ink)]">
+                          <td className="max-w-[200px] break-words px-2 py-2.5 align-top text-[var(--ui-text)]">
                             {preview(row.new_value, copy.noValue)}
                           </td>
                         </tr>
@@ -1209,7 +1384,7 @@ export default function GuardPage() {
           </p>
           <h2
             id="guard-guide-title"
-            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[16px]"
+            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
           >
             {copy.guideTitle}
           </h2>
@@ -1227,7 +1402,7 @@ export default function GuardPage() {
                   <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
                     {index + 1}
                   </span>
-                  <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                  <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                     {useCase.title}
                   </h3>
                 </div>
@@ -1240,13 +1415,13 @@ export default function GuardPage() {
 
           <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
             <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-              <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                 {copy.stepsTitle}
               </h3>
               <ol className="mt-2 space-y-2">
                 {copy.steps.map((step, index) => (
                   <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
-                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-ink)]">
+                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-text)]">
                       {index + 1}
                     </span>
                     <span className="text-[var(--ui-ink-2)]">{step}</span>
@@ -1257,12 +1432,12 @@ export default function GuardPage() {
 
             <div className="space-y-2.5">
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {copy.fieldsTitle}
                 </h3>
                 <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsRestorableLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1270,7 +1445,7 @@ export default function GuardPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsHistoryLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1278,7 +1453,7 @@ export default function GuardPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-[var(--ui-ink)]">
+                    <dt className="font-semibold text-[var(--ui-text)]">
                       {copy.fieldsPerfLabel}
                     </dt>
                     <dd className="mt-0.5 text-[var(--ui-ink-2)]">
@@ -1289,7 +1464,7 @@ export default function GuardPage() {
               </div>
 
               <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-ink)]">
+                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
                   {copy.safetyTitle}
                 </h3>
                 <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed">

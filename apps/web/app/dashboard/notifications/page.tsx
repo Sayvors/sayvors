@@ -34,7 +34,7 @@ const TYPE_META: Record<string, { icon: string; tint: string }> = {
   reply_posted: { icon: "✓", tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300" },
   reply_failed: { icon: "!", tint: "bg-red-500/10 text-red-600 dark:text-red-400" },
   review_edited: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
-  review_ticket_created: { icon: "🎫", tint: "bg-coral/10 text-coral dark:text-coral" },
+  review_ticket_created: { icon: "🎫", tint: "bg-red-50 text-red-600 dark:text-red-300" },
   review_ticket_updated: { icon: "✎", tint: "bg-violet-500/10 text-deep-violet dark:text-violet-300" },
   review_ticket_customer: { icon: "↩", tint: "bg-amber-500/10 text-amber-600 dark:text-amber-300" },
   post_scheduled: { icon: "🕑", tint: "bg-sky-500/10 text-sky-600 dark:text-sky-300" },
@@ -71,7 +71,7 @@ function DetailRows({ n, d, fmt }: { n: BellNotification; d: NotifsDict; fmt: (n
     <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-ink/[0.03] p-2.5 text-[11.5px] dark:bg-fog/[0.04]">
       {rows.map(([k, v]) => (
         <div key={k} className="flex gap-1.5">
-          <dt className="shrink-0 font-semibold text-ink/45 dark:text-fog/45">{k}:</dt>
+          <dt className="shrink-0 font-semibold text-ink/65 dark:text-fog/65">{k}:</dt>
           <dd className="truncate text-ink/80 dark:text-fog/80">{v}</dd>
         </div>
       ))}
@@ -129,7 +129,7 @@ function NotificationPrefs() {
           PREF_META.map((m) => (
             <div key={m.key} className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{meta[m.key].label}</p>
+                <p className="text-[13px] font-semibold text-[var(--ui-text)]">{meta[m.key].label}</p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--ui-ink-2)]">{meta[m.key].hint}</p>
               </div>
               <span className="h-6 w-10 rounded-full border border-[var(--ui-line-strong)] animate-pulse" />
@@ -139,7 +139,7 @@ function NotificationPrefs() {
           PREF_META.map((m) => (
             <div key={m.key} className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-[var(--ui-ink)]">{meta[m.key].label}</p>
+                <p className="text-[13px] font-semibold text-[var(--ui-text)]">{meta[m.key].label}</p>
                 <p className="mt-0.5 text-[11.5px] leading-snug text-[var(--ui-ink-2)]">{meta[m.key].hint}</p>
               </div>
               <Switch
@@ -160,7 +160,7 @@ export default function NotificationsPage() {
   const router = useRouter();
   const { t, locale } = useI18n();
   const nt = t.notifs;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const typeLabel = (type: string) =>
     (nt.types as Record<string, string>)[type] ?? type;
@@ -224,14 +224,14 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="mx-auto max-w-2xl space-y-4">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+      <div className="w-full space-y-4">
         <div>
           <Breadcrumbs items={[{ label: nt.crumbs }]} />
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h1 className="text-[20px] font-bold text-ink dark:text-fog">{nt.title}</h1>
-              <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
+              <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
                 {total === 0
                   ? nt.subEmpty
                   : <>{fill(nt.subTotal, { n: fmt(total) })}{unread > 0 ? fill(nt.subUnread, { n: fmt(unread) }) : ""}</>}
@@ -246,12 +246,12 @@ export default function NotificationsPage() {
                       key={c}
                       onClick={() => setCategory(c)}
                       className={`relative rounded-[8px] px-3 py-1.5 text-[12px] font-semibold capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                        category === c ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 dark:text-fog/45"
+                        category === c ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 dark:text-fog/65"
                       }`}
                     >
                       {catLabel(c)}
                       {unreadN > 0 && (
-                        <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white">
+                        <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold tabular-nums text-white">
                           {unreadN > 99 ? "99+" : fmt(unreadN)}
                         </span>
                       )}
@@ -265,7 +265,7 @@ export default function NotificationsPage() {
                     key={f}
                     onClick={() => setFilter(f)}
                     className={`rounded-[8px] px-3 py-1.5 text-[12px] font-semibold capitalize outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                      filter === f ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/45 dark:text-fog/45"
+                      filter === f ? "bg-white text-ink shadow-sm dark:bg-ink dark:text-fog" : "text-ink/65 dark:text-fog/65"
                     }`}
                   >
                     {filterLabel(f)}
@@ -287,8 +287,8 @@ export default function NotificationsPage() {
         <NotificationPrefs />
 
         {listQuery.isError ? (
-          <div className="rounded-[8px] border border-coral/25 bg-white/80 p-10 text-center dark:bg-ink/40">
-            <p className="text-[13px] font-semibold text-coral">{nt.loadFailed}</p>
+          <div className="rounded-[8px] border border-red-200 bg-white/80 p-10 text-center dark:bg-ink/40">
+            <p className="text-[13px] font-semibold text-red-600">{nt.loadFailed}</p>
             <button
               onClick={() => void listQuery.refetch()}
               className="mt-3 rounded-[8px] bg-ink px-4 py-2 text-[12px] font-bold text-white dark:bg-fog dark:text-ink"
@@ -305,7 +305,7 @@ export default function NotificationsPage() {
             <p className="text-[14px] font-semibold text-ink/70 dark:text-fog/70">
               {filter === "unread" ? nt.emptyUnreadTitle : nt.emptyTitle}
             </p>
-            <p className="mt-1 text-[12px] text-ink/45 dark:text-fog/45">
+            <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
               {filter === "unread" ? nt.emptyUnreadBody : nt.emptyBody}
             </p>
           </div>
@@ -314,7 +314,7 @@ export default function NotificationsPage() {
             {items.map((n) => {
               const meta = TYPE_META[n.type];
               const label = meta ? typeLabel(n.type) : n.type;
-              const tint = meta?.tint ?? "bg-ink/[0.05] text-ink/50";
+              const tint = meta?.tint ?? "bg-ink/[0.05] text-ink/65";
               const icon = meta?.icon ?? "•";
               return (
                 <div key={n.id}>
@@ -330,7 +330,7 @@ export default function NotificationsPage() {
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="text-[13px] font-bold text-ink dark:text-fog">{n.title}</span>
-                        <span className="rounded-full bg-ink/[0.05] px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+                        <span className="rounded-full bg-ink/[0.05] px-1.5 py-px text-[9px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
                           {label}
                         </span>
                         {!n.read_at && <span aria-label={nt.unreadAria} className="h-2 w-2 rounded-full bg-deep-violet" />}
@@ -341,7 +341,7 @@ export default function NotificationsPage() {
                         </span>
                       )}
                       <DetailRows n={n} d={nt} fmt={fmt} />
-                      <span className="mt-1.5 block text-[10.5px] text-ink/35 dark:text-fog/35">
+                      <span className="mt-1.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
                         {fullTime(n.created_at, dateLocale)}
                         {n.href ? nt.tapToOpen : ""}
                       </span>

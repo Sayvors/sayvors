@@ -22,7 +22,7 @@ const HOLD_MS = 4000;
 const EXIT_MS = 420;
 
 const GOOGLE_CONIC =
-  "conic-gradient(from 0deg, #4285F4, #EA4335, #FBBC05, #34A853, #4285F4)";
+  "conic-gradient(from 0deg, #4285F4, #EA4335, #FBBC05, #0B6B47, #4285F4)";
 
 /** Google "G" in official brand colors. */
 function GoogleG({ className }: { className?: string }) {
@@ -33,7 +33,7 @@ function GoogleG({ className }: { className?: string }) {
         d="M23.5 12.27c0-.85-.08-1.66-.22-2.45H12v4.64h6.45c-.28 1.48-1.12 2.73-2.36 3.58v3h3.86c2.26-2.09 3.55-5.16 3.55-8.77z"
       />
       <path
-        fill="#34A853"
+        fill="#0B6B47"
         d="M12 24c3.24 0 5.96-1.07 7.94-2.91l-3.86-3c-1.08.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.73-4.96H1.29v3.1C3.26 21.3 7.31 24 12 24z"
       />
       <path

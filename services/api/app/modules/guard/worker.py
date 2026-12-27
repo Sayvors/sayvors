@@ -11,7 +11,9 @@ prevents duplicate change rows even if Redis is unavailable.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import and_, or_, select
@@ -73,6 +75,50 @@ async def _capture_channel(channel_id: str) -> dict:
             or channel.status != "active"
         ):
             return {"channel_id": channel_id, "skipped": True}
+        from ..billing.entitlements import get_entitlements
+
+        ent = await get_entitlements(channel.user_id, db)
+        if not ent.has_feature("guard"):
+            # Persist a paused GuardState so the due-channel query does not
+            # re-select this Core/ungated channel every sweep (which would
+            # starve entitled tenants out of the bounded batch).
+            from .models import GuardState
+
+            state = (
+                await db.execute(
+                    select(GuardState).where(GuardState.channel_id == channel.id)
+                )
+            ).scalar_one_or_none()
+            if state is None:
+                try:
+                    meta = json.loads(channel.metadata_json or "{}")
+                except (ValueError, TypeError):
+                    meta = {}
+                db.add(
+                    GuardState(
+                        id=str(uuid.uuid4()),
+                        tenant_id=channel.user_id,
+                        channel_id=channel.id,
+                        location_id=str(meta.get("location_id") or channel.id)[:128],
+                        monitor_enabled=False,
+                        fields={},
+                    )
+                )
+                await db.commit()
+            return {"channel_id": channel_id, "skipped": True, "reason": "plan"}
+        # Growth gets Guard media alerts without Brand Protection. Ensure a
+        # brand row exists so the media-only sweep can lease and scan it.
+        from . import brand_protection, media_protection
+
+        if media_protection.media_scan_enabled():
+            try:
+                await brand_protection.ensure_brand(db, channel.user_id)
+            except Exception as exc:  # noqa: BLE001 - media bootstrap must not block Guard capture
+                logger.warning(
+                    "Guard media brand bootstrap failed channel=%s: %s",
+                    channel_id,
+                    exc,
+                )
         return await capture_channel(db, channel, source="scheduled")
 
 

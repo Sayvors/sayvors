@@ -23,9 +23,9 @@ const FOCUS =
 const VISIBLE_TOPICS = 8;
 
 const COLORS = {
-  positive: "#8FC9A9",
-  neutral: "#C7C2D0",
-  negative: "#E2A1B2",
+  positive: "#3D1D6E",
+  neutral: "#B0338A",
+  negative: "#FF4F6E",
 } as const;
 
 function roleLabel(
@@ -120,7 +120,7 @@ function FocusButton({
       title={label}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border transition ${FOCUS} ${
         tracked
-          ? "border-[#2E9E5B]/25 bg-[#E6F4EA] text-[#1B7A43]"
+          ? "border-[#0F7A52]/25 bg-[#E8F4EE] text-[#0B6B47]"
           : "border-[var(--ui-line)] bg-white text-[#3D1D6E] hover:bg-[#F4F2F7] disabled:opacity-40"
       }`}
     >
@@ -248,7 +248,7 @@ export default function LocationTopics({
     <>
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">{c.googleTopicsError}</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">{c.googleTopicsError}</p>
           <button
             type="button"
             onClick={onRetry}
@@ -262,7 +262,7 @@ export default function LocationTopics({
       {addError ? (
         <p
           role="alert"
-          className="mt-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2 text-[11px] font-semibold text-[#B3123A]"
+          className="mt-3 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2 text-[11px] font-semibold text-[#B42318]"
         >
           {addError}
         </p>
@@ -338,7 +338,7 @@ export default function LocationTopics({
                       >
                         {subject.name ?? subject.key}
                       </h3>
-                      <p className="mt-0.5 text-[9px] font-semibold text-[#6F6685]">
+                      <p className="mt-0.5 text-[9px] font-semibold text-[#5A5270]">
                         {roleLabel(subject, mainKey, c)}
                       </p>
                     </header>
@@ -346,9 +346,9 @@ export default function LocationTopics({
 
 
                     {subject.status === "unavailable" ? (
-                      <p className="mt-3 text-[11px] text-[#6F6685]">{c.googleTopicsUnavailable}</p>
+                      <p className="mt-3 text-[11px] text-[#5A5270]">{c.googleTopicsUnavailable}</p>
                     ) : subject.topics.length === 0 ? (
-                      <p className="mt-3 text-[11px] leading-relaxed text-[#6F6685]">
+                      <p className="mt-3 text-[11px] leading-relaxed text-[#5A5270]">
                         {subject.sample_size === 0 ? c.noDataInWindow : c.googleTopicsEmpty}
                       </p>
                     ) : (
@@ -415,7 +415,7 @@ export default function LocationTopics({
                                     </span>
                                   ) : null}
                                 </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] tabular-nums text-[#6F6685]">
+                                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] tabular-nums text-[#5A5270]">
                                   <span className="inline-flex items-center gap-1">
                                     <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: COLORS.positive }} />
                                     {b.sentimentPositive} {topic.positive}
@@ -478,7 +478,7 @@ export default function LocationTopics({
           </p>
         </div>
         {fetching && !loading ? (
-          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#6F6685]">
+          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#5A5270]">
             {c.refreshing}
           </span>
         ) : null}

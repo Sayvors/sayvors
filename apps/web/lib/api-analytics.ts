@@ -332,6 +332,16 @@ export interface AttentionItem {
   title: string;
   detail: string | null;
   href: string | null;
+  // Structured fields so the UI can localize the title/detail instead of
+  // showing the server's English text.
+  count?: number | null;
+  oldest_days?: number | null;
+  oldest_minutes?: number | null;
+  name?: string | null;
+  rating?: number | null;
+  unanswered?: number | null;
+  stale_count?: number | null;
+  total_locations?: number | null;
 }
 
 export interface PulseResponse {

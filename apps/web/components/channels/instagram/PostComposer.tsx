@@ -48,7 +48,7 @@ const MAX_IMAGES = 10; // Instagram's carousel cap — also the API's limit.
 const CAPTION_MAX = 2200;
 
 const FIELD =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]";
 
 type Entry = { key: string; url: string; file?: File };
 
@@ -75,7 +75,7 @@ function Switch({
       <span
         className={`relative inline-block h-6 w-10 shrink-0 rounded-full ${
           checked
-            ? "bg-[var(--ui-ink)]"
+            ? "bg-deep-violet"
             : "border border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]"
         }`}
       >
@@ -178,7 +178,7 @@ export default function PostComposer({
   const { t, locale } = useI18n();
   const k = t.channelHub.instagram.composer;
   const cr = t.channelHub.instagram.cropper;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   // The quota line is informational — a refused read (older scope set)
@@ -436,7 +436,7 @@ export default function PostComposer({
       {!cropFile && (
         <>
           {publishedNote && (
-            <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] p-3 text-[12px] font-semibold text-[var(--ui-ink)]">
+            <p className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] p-3 text-[12px] font-semibold text-[var(--ui-text)]">
               {publishedNote}
             </p>
           )}
@@ -451,7 +451,7 @@ export default function PostComposer({
             />
 
             <div className="min-w-0 space-y-3">
-              <label className="flex cursor-pointer items-center justify-center rounded-[8px] border border-dashed border-[var(--ui-line)] bg-[var(--ui-sunken)] px-4 py-5 text-[12px] font-semibold text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]">
+              <label className="flex cursor-pointer items-center justify-center rounded-[8px] border border-dashed border-[var(--ui-line)] bg-[var(--ui-sunken)] px-4 py-5 text-[12px] font-semibold text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]">
                 {busy ? k.working : k.addImages}
                 <input
                   type="file"
@@ -488,7 +488,7 @@ export default function PostComposer({
                         onClick={() =>
                           setEntries((prev) => prev.filter((x) => x.key !== e.key))
                         }
-                        className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[11px] font-bold text-[var(--ui-ink)]"
+                        className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[11px] font-bold text-[var(--ui-text)]"
                       >
                         ×
                       </button>
@@ -515,7 +515,7 @@ export default function PostComposer({
                   type="button"
                   onClick={addHostedUrl}
                   disabled={busy || !urlDraft.trim()}
-                  className="rounded-[8px] border border-[var(--ui-line)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                  className="rounded-[8px] border border-[var(--ui-line)] px-3 py-2 text-[12px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                 >
                   {k.add}
                 </button>
@@ -567,7 +567,7 @@ export default function PostComposer({
                     type="button"
                     onClick={() => void generateCaption()}
                     disabled={aiBusy}
-                    className="flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] hover:bg-[var(--ui-line)] disabled:opacity-50"
+                    className="flex items-center gap-1.5 rounded-full border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-line)] disabled:opacity-50"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <Image
@@ -620,7 +620,7 @@ export default function PostComposer({
 
               <div>
                 {location ? (
-                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]">
+                  <span className="inline-flex items-center gap-2 rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]">
                     📍 {location.name}
                     <button
                       type="button"
@@ -695,7 +695,7 @@ export default function PostComposer({
                   type="button"
                   onClick={toggle}
                   disabled={busy}
-                  className="rounded-[8px] border border-[var(--ui-line)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-ink)] disabled:opacity-50"
+                  className="rounded-[8px] border border-[var(--ui-line)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-text)] disabled:opacity-50"
                 >
                   {k.close}
                 </button>

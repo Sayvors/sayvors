@@ -17,7 +17,7 @@ const H = 260;
 const PAD = 28;
 const LABEL_W = 160;
 const PLOT_RIGHT = W - LABEL_W;
-const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E", "#116631", "#8A6100", "#0B5CAD"];
+const COLORS = ["#3D1D6E", "#B0338A", "#FF4F6E"];
 const FOCUS = "focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[#3D1D6E]";
 
 function fill(template: string, vars: Record<string, string>): string {
@@ -167,7 +167,7 @@ function TrendPanel({
               </text>
             ))}
           </svg>
-          <div className="mt-1 flex justify-between font-mono text-[9px] text-[#6F6685]">
+          <div className="mt-1 flex justify-between font-sans text-[9px] text-[#5A5270]">
             <span>{dateLabel(domain.start)}</span>
             <span>{dateLabel(domain.end)}</span>
           </div>
@@ -201,7 +201,7 @@ export default function TrendChart({
   const reviews = buildTrendSeries(history, "reviews");
   const domain = sharedTimeDomain(reviews);
   const dateLabel = (at: number) =>
-    new Intl.DateTimeFormat(locale === "ar" ? "ar-SA" : "en-US", {
+    new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
       month: "short",
       day: "numeric",
     }).format(new Date(at));
@@ -223,7 +223,7 @@ export default function TrendChart({
           {title}
         </h2>
         <div role="alert" className="mt-3">
-          <p className="text-[12px] font-semibold text-[#B3123A]">{c.couldNotLoadHistory}</p>
+          <p className="text-[12px] font-semibold text-[#B42318]">{c.couldNotLoadHistory}</p>
           <button
             type="button"
             onClick={onRetry}
@@ -291,7 +291,7 @@ export default function TrendChart({
           <h2 id="trend-title" className="text-[12px] font-bold uppercase tracking-wide text-[#14101F]">
             {title}
           </h2>
-          <p className="mt-1 text-[11px] text-[#6F6685]">
+          <p className="mt-1 text-[11px] text-[#5A5270]">
             {b.trendReviewGrowthLabel}{windowLabel ? ` · ${windowLabel}` : ""}
           </p>
         </div>
@@ -336,13 +336,13 @@ export default function TrendChart({
             />
             <span className="font-semibold">{row.name}</span>
             {row.points.length === 1 && (
-              <span className="text-[#6F6685]">({b.trendCurrentOnly})</span>
+              <span className="text-[#5A5270]">({b.trendCurrentOnly})</span>
             )}
             {row.key === mainKey && <span className="text-[#3D1D6E]">({b.distributionYourBranch})</span>}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[9px] leading-relaxed text-[#6F6685]">{b.trendHistoryNote}</p>
+      <p className="mt-2 text-[9px] leading-relaxed text-[#5A5270]">{b.trendHistoryNote}</p>
     </section>
   );
 }

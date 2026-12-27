@@ -322,7 +322,7 @@ export default function BusinessIntakeStep({
           {fill(c.stepOf, { n: phase + 1 })}
         </p>
         <h2 className="mt-1 text-[20px] font-bold text-ink dark:text-fog">{c.title}</h2>
-        <p className="mt-1 text-[13px] text-ink/50 dark:text-fog/50">{c.subtitle}</p>
+        <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">{c.subtitle}</p>
       </div>
 
       {error && (
@@ -331,7 +331,7 @@ export default function BusinessIntakeStep({
         </p>
       )}
 
-      {loading && <p className="py-6 text-center text-[13px] text-ink/40">…</p>}
+      {loading && <p className="py-6 text-center text-[13px] text-ink/65">…</p>}
 
       {!loading && data && (
         <>
@@ -339,7 +339,7 @@ export default function BusinessIntakeStep({
               questions came from. Either crumb can be changed in one tap. */}
           {(vertical || focus) && (
             <div className="flex flex-wrap items-center gap-2 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 dark:bg-[#241a45]">
-              <span className="text-[11px] font-semibold text-ink/45 dark:text-fog/45">
+              <span className="text-[11px] font-semibold text-ink/65 dark:text-fog/65">
                 {c.yourBusiness}
               </span>
               <button
@@ -352,7 +352,7 @@ export default function BusinessIntakeStep({
               </button>
               {focus && (
                 <>
-                  <span aria-hidden className="text-[11px] text-ink/30">›</span>
+                  <span aria-hidden className="text-[11px] text-ink/65">›</span>
                   <button
                     type="button"
                     onClick={() => { setPhase(1); setQuestionIndex(0); }}
@@ -439,7 +439,7 @@ export default function BusinessIntakeStep({
                       >
                         {s.label}
                         <span
-                          className={`ms-1 tabular-nums ${active ? "text-white/70" : "text-ink/35 dark:text-fog/35"}`}
+                          className={`ms-1 tabular-nums ${active ? "text-white/70" : "text-ink/65 dark:text-fog/65"}`}
                         >
                           {s.answered}/{s.total}
                         </span>
@@ -458,7 +458,7 @@ export default function BusinessIntakeStep({
                     {question.label}
                   </p>
                 </div>
-                <span className="shrink-0 pt-0.5 text-[11px] tabular-nums text-ink/45">
+                <span className="shrink-0 pt-0.5 text-[11px] tabular-nums text-ink/65">
                   {fill(c.questionOf, { n: questionIndex + 1, total: questions.length })}
                 </span>
               </div>
@@ -475,7 +475,7 @@ export default function BusinessIntakeStep({
                   style={{ width: `${questions.length ? (done / questions.length) * 100 : 0}%` }}
                 />
               </div>
-              <p className="text-[11px] tabular-nums text-ink/45">
+              <p className="text-[11px] tabular-nums text-ink/65">
                 {fill(c.answered, { n: done, total: questions.length })}
               </p>
 
@@ -486,7 +486,7 @@ export default function BusinessIntakeStep({
                     <p className="text-[13px] font-bold text-ink dark:text-fog">
                       {fill(c.googleAsk, { value: question.google_value })}
                     </p>
-                    <p className="mt-1 text-[11px] text-ink/50 dark:text-fog/50">{c.googleConfirmHint}</p>
+                    <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">{c.googleConfirmHint}</p>
                     <div className="mt-3 grid gap-2 sm:grid-cols-2">
                       <button
                         type="button"
@@ -556,10 +556,10 @@ export default function BusinessIntakeStep({
                   {c.back}
                 </button>
               )}
-              <button type="button" onClick={onComplete} className={`${FOCUS} text-[12px] text-ink/40 underline underline-offset-2`}>
+              <button type="button" onClick={onComplete} className={`${FOCUS} text-[12px] text-ink/65 underline underline-offset-2`}>
                 {skipLabel ?? c.skip}
               </button>
-              <span aria-live="polite" className="text-[11px] text-ink/40">
+              <span aria-live="polite" className="text-[11px] text-ink/65">
                 {saveState === "saving"
                   ? c.savingDraft
                   : saveState === "saved"

@@ -154,11 +154,11 @@ export default function RecommendationsPanel({
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-5">
+    <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-[16px] font-bold text-ink dark:text-fog">{copy.title}</h2>
-          <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
             {copy.sub}
           </p>
         </div>
@@ -210,27 +210,27 @@ export default function RecommendationsPanel({
                     </span>
                   ))}
                   {item.keywords.map((kw) => (
-                    <span key={kw} className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/50 dark:bg-fog/[0.06] dark:text-fog/50">
+                    <span key={kw} className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
                       {kw}
                     </span>
                   ))}
                 </p>
               )}
               {item.rationale && (
-                <p className="mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+                <p className="mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                   <span className="font-bold uppercase tracking-wide">{copy.why}</span>{" "}
                   {item.rationale}
                 </p>
               )}
               {basisOf(item).length > 0 && (
                 <p className="mt-1.5 flex flex-wrap items-center gap-1">
-                  <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink/35 dark:text-fog/35">
+                  <span className="text-[9px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
                     {copy.basis}
                   </span>
                   {basisOf(item).map((chip) => (
                     <span
                       key={chip}
-                      className="rounded-full bg-ink/[0.05] px-1.5 py-0.5 text-[9.5px] font-semibold text-ink/50 dark:bg-fog/[0.06] dark:text-fog/50"
+                      className="rounded-full bg-ink/[0.05] px-1.5 py-0.5 text-[9.5px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                     >
                       {chip}
                     </span>
@@ -268,7 +268,7 @@ export default function RecommendationsPanel({
                 <button
                   type="button"
                   onClick={() => void dismiss(item.id)}
-                  className="ms-auto text-[11px] font-semibold text-ink/35 underline underline-offset-2 dark:text-fog/35"
+                  className="ms-auto text-[11px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
                 >
                   {copy.dismiss}
                 </button>

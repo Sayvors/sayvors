@@ -1,8 +1,10 @@
 # AI-Reply Throughput Runbook
 
 **Target:** 10k msg/min (~167 msg/s) sustained inbound AI replies  
-**Current:** ~2 msg/s per consumer slot; 4 slots per worker process by default
-**Gap:** ~83× headroom needed — partition ceiling is now 96 (Phase 2), so scale via slots/replicas
+**Planning estimate:** ~2 msg/s per consumer slot; 4 slots per worker process by default  
+**Gap:** ~84 consumer slots needed at the planning estimate (167 ÷ ~2 msg/s); the
+96-partition ceiling gives ~192 msg/s theoretical capacity. **These are estimates,
+not a measured benchmark — the k6 load/chaos test is still pending.**
 
 ## Architecture
 
@@ -73,25 +75,37 @@ partitions across all consumer slots in the group.
 
 ## Throughput math
 
+Planning estimates, not measured results:
+
 | Metric | Value |
 |--------|-------|
-| Current per consumer slot | ~2 msg/s (~120 msg/min) |
-| Slots per worker process | 4 (`META_EVENTS_CONSUMER_CONCURRENCY`) |
-| Per-worker theoretical | ~8 msg/s (before provider/DB limits) |
-| Partitions (Phase 2 plan) | 96 (max active consumers = 96 → ~192 msg/s cap) |
+| Estimated per consumer slot | ~2 msg/s (~120 msg/min) |
+| Slots per worker process | 4 (`META_EVENTS_CONSUMER_CONCURRENCY`, clamped `1..32`) |
+| Per-worker theoretical | ~8 msg/s before provider/DB limits |
+| Partitions (Phase 2 plan) | 96 (max active consumer slots = 96 → ~192 msg/s theoretical cap) |
 | Target | 10k msg/min (~167 msg/s) |
 | Worker processes needed at target | ceil(167 / (4 × 2)) = ~21 (84 slots) |
+| Per-connection cap with conversation keying off (default) | ~2 msg/s (one partition/slot; see below) |
 
-The 2 msg/s per-slot figure is dominated by:
-1. Poll interval + claim latency (outbox -> Kafka relay)
-2. LLM generation time (budgeted: reserve + settle per call)
-3. Meta Cloud API send latency
-4. One message per poll (`max_poll_records=1`) keeps offsets ordered
+The 2 msg/s per-slot estimate assumes processing is dominated by:
+1. LLM generation (typically 2–3 sequential calls per reply, budgeted with
+   reserve/settle; each provider call is bounded by `LLM_REQUEST_TIMEOUT_SECONDS`
+   and reply generation by `AI_REPLY_DEADLINE_SECONDS`)
+2. Meta Cloud API send latency
+3. DB round trips in the reply path
+4. One message per poll (`max_poll_records=1`) preserving per-partition order
+
+The outbox relay adds ingress-to-consumer lag outside the slot; check outbox
+backlog and consumer lag separately (see Monitoring).
 
 Raising slots per process multiplies throughput only until total slots reach
-the `meta-events` partition count (96 after expansion). Conversation keying
-spreads one tenant/number across partitions; enable it after draining legacy
-backlog so old and new keys cannot interleave one conversation.
+the `meta-events` partition count (96 after expansion). With conversation
+keying disabled (default), meta events without a usable conversation key are
+keyed by connection/tenant, so one busy connection/tenant can be pinned to a
+single partition (~1 slot ≈ ~2 msg/s) regardless of total cluster slots.
+Conversation keying spreads one tenant/number across partitions; enable it
+after draining legacy backlog so old and new keys cannot interleave one
+conversation.
 
 ## Ingress commit batching (Phase 3)
 
@@ -223,6 +237,28 @@ worker process for the slot count before raising concurrency.
 | Outbox backlog (meta.*) | ~0 | > 1000 for 5 min |
 | AI reply latency (p95) | < 5s | > 15s |
 | Worker errors/min | ~0 | > 10 |
+
+## Code check (2026-12-27)
+
+Verified against the current code:
+- `config.py`: `META_EVENTS_CONSUMER_CONCURRENCY=4` (clamped `1..32` by the
+  worker), `OUTBOX_META_CONVERSATION_KEYING=False`,
+  `LLM_REQUEST_TIMEOUT_SECONDS=60.0`, `AI_REPLY_DEADLINE_SECONDS=90.0`.
+- `meta_events_worker.py`: independent consumer slots in group
+  `meta-events-replier`, `max_poll_records=1`, manual commit only after the DB
+  outcome, per-slot failure isolation/recreation, unique `client_id` per slot.
+- `kafka/topics.py`: `meta-events` planned at 96 partitions;
+  `provision_topics()` expands existing topics additively and tolerates
+  concurrent expansion; called from worker startup.
+- `outbox/worker.py` and `partition_key.py`: legacy connection/tenant key by
+  default; conversation key (`provider + asset + hashed participant`) only
+  when `OUTBOX_META_CONVERSATION_KEYING=true`.
+- `webhooks/router.py`: one commit per Meta delivery with per-event
+  `SAVEPOINT` duplicate isolation.
+- `llm/providers/base.py` / `consumer.py`: provider timeout and per-reply
+  generation deadline enforcement with hold refund and usage finalization.
+- Tests pinning the contract: `test_meta_events_worker_concurrency.py`,
+  `test_meta_partitioning.py`.
 
 ## Related
 

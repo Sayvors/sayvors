@@ -318,6 +318,7 @@ def _model_tables() -> dict[str, set[str]]:
         from app.database import Base
 
         import app.modules.analytics.models  # noqa: F401
+        import app.modules.audit.models  # noqa: F401
         import app.modules.auth.models  # noqa: F401
         import app.modules.billing.models  # noqa: F401
         import app.modules.benchmark.models  # noqa: F401

@@ -19,6 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_db
+from ..billing.entitlements import require_feature
 from ..team.context import TenantContext, require_perm
 from ..users.models import User
 from .models import ContactProfile, Lead
@@ -31,7 +32,11 @@ from .schemas import (
 )
 from .meta.lead_engine import normalize_lead_settings
 
-router = APIRouter(prefix="/api/v1/leads", tags=["leads"])
+router = APIRouter(
+    prefix="/api/v1/leads",
+    tags=["leads"],
+    dependencies=[Depends(require_feature("leads"))],
+)
 
 _STAGES = ("new", "qualified", "follow_up", "converted", "lost")
 _CATEGORY_PATTERN = "^(wholesale|retail|booking|quote|support|info)$"

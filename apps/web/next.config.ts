@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
+  // Hide the Next.js dev-tools badge (the round "N" in the corner) so dev
+  // captures match the production UI. Dev-only; no effect on a build.
+  devIndicators: false,
   experimental: {
     agentUpgrade: "security",
   },

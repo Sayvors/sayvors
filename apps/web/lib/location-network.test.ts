@@ -93,9 +93,9 @@ describe("location network coordinates", () => {
   it("bands pin colours by rating, shared by map and globe", () => {
     expect(ratingRim(null)).toBe("#9C94AE");
     expect(ratingRim(undefined)).toBe("#9C94AE");
-    expect(ratingRim(4.5)).toBe("#10A96B");
-    expect(ratingRim(3.5)).toBe("#F2B95E");
-    expect(ratingRim(3.4)).toBe("#C0392B");
+    expect(ratingRim(4.5)).toBe("#3D1D6E");
+    expect(ratingRim(3.5)).toBe("#B0338A");
+    expect(ratingRim(3.4)).toBe("#FF4F6E");
   });
 
   it("keeps globe arcs flat locally and rises them with distance", () => {

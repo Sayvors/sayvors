@@ -474,6 +474,54 @@ describe("GuardBrandProtection", () => {
     ).toBeInTheDocument();
   });
 
+  it("records a manual submission on an alert", async () => {
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "CASE-9" },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "google_redressal" },
+    });
+    fireEvent.change(screen.getByLabelText(/Outcome/), {
+      target: { value: "pending" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/alert-1/case",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            case_id: "CASE-9",
+            submission_channel: "google_redressal",
+            outcome: "pending",
+            submitted: true,
+          }),
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("Submission details saved."),
+    ).toBeInTheDocument();
+
+    // Empty/invalid submissions are not sent.
+    const before = api.apiFetch.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Record submission" }));
+    fireEvent.change(screen.getByLabelText(/Case \/ ticket id/), {
+      target: { value: "   " },
+    });
+    fireEvent.change(screen.getByLabelText(/Submitted to/), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save submission" }));
+    await waitFor(() => {
+      expect(api.apiFetch.mock.calls.length).toBe(before);
+    });
+  });
+
   it("renders website impersonation alerts with evidence and safe actions", async () => {
     const websiteAlert = {
       ...ALERTS.items[0],
@@ -631,5 +679,235 @@ describe("GuardBrandProtection", () => {
     expect(
       await screen.findByText("1 website(s) added to approved domains."),
     ).toBeInTheDocument();
+  });
+
+  it("renders readable unauthorized-edit changes with origin and pending flags", () => {
+    const longOld = `Old description ${"a".repeat(180)}`;
+    const longNew = `Unauthorized description ${"b".repeat(180)}`;
+    const tamperAlert = {
+      ...ALERTS.items[0],
+      id: "tamper-1",
+      alert_type: "DATA_TAMPERED",
+      place_id: "ChIJ-official-1",
+      listing_name: "Tamkeen HR Riyadh",
+      address: "King Fahd Rd, Riyadh",
+      source: "mcp",
+      source_keyword: "تمكين",
+      detected_value: {
+        origin: "merchant_edit",
+        changes: [
+          {
+            field: "title",
+            label: "Business name",
+            old: "Tamkeen HR",
+            new: "Tamkeen HR Riyadh",
+          },
+          {
+            field: "description",
+            label: "Description",
+            old: longOld,
+            new: longNew,
+          },
+          {
+            field: "regular_hours",
+            label: "Regular hours",
+            old: '{"Monday":{"open":"09:00","close":"17:00","closed":false,"all_day":false}}',
+            new: '{"Monday":{"open":"00:00","close":"24:00","closed":false,"all_day":true}}',
+          },
+          {
+            field: "attributes",
+            label: "Attributes",
+            old: '{"url_instagram":"https://instagram.com/old"}',
+            new: '{"url_instagram":"https://instagram.com/new"}',
+          },
+          {
+            field: "phone_primary",
+            label: "Phone (unchanged)",
+            old: "+966500000001",
+            new: "+966500000001",
+          },
+          {
+            field: "website",
+            label: "Website (empty row)",
+            old: "",
+            new: "",
+          },
+          {
+            field: "phone_primary",
+            label: "Phone (pending)",
+            old: "+966500000001",
+            new: "+966500000001",
+            origin: "pending_edit",
+          },
+          {
+            field: "website",
+            label: "Website (Maps)",
+            old: "",
+            new: "",
+            origin: "diff_mask",
+          },
+        ],
+      },
+      expected_value: { official_phone: "+966500000001" },
+    };
+    alertsPayload = { ...ALERTS, items: [tamperAlert], total: 1 };
+    mockQueries();
+    const { container } = render(<GuardBrandProtection />);
+
+    expect(screen.getByText("MCP check")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Where it came from: Merchant profile changed between checks",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("4 fields changed")).toBeInTheDocument();
+    expect(screen.getByText("2 Google edit flag(s)")).toBeInTheDocument();
+    expect(screen.getByText("Mon: 09:00–17:00")).toBeInTheDocument();
+    expect(screen.getByText("Mon: Open 24 hours")).toBeInTheDocument();
+    expect(
+      screen.getByText("Instagram: https://instagram.com/old"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Instagram: https://instagram.com/new"),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toContain("[object Object]");
+    expect(container.textContent).not.toContain('{"Monday"');
+    expect(screen.queryByText("Phone (unchanged)")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Website (empty row)"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Phone (pending)")).toBeInTheDocument();
+    expect(screen.getByText("Website (Maps)")).toBeInTheDocument();
+    expect(screen.getByText("Pending edit")).toBeInTheDocument();
+    expect(screen.getByText("Maps difference")).toBeInTheDocument();
+    expect(
+      screen.getByText("Google has not published the new value yet."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Google does not say who made the edit/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("ChIJ-official-1 · تمكين")).toBeInTheDocument();
+
+    const longOldNode = screen.getByText(longOld);
+    expect(longOldNode).toHaveClass("line-clamp-3");
+    fireEvent.click(screen.getByRole("button", { name: "Show full value" }));
+    expect(longOldNode).not.toHaveClass("line-clamp-3");
+    expect(
+      screen.getByRole("button", { name: "Show less" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows suspicious media evidence and ignores the photo", async () => {
+    const mediaAlert = {
+      ...ALERTS.items[0],
+      id: "media-alert-1",
+      alert_type: "SUSPICIOUS_MEDIA",
+      place_id: "media:row-1",
+      channel_id: "ch-1",
+      listing_name: "Tamkeen HR Riyadh",
+      google_maps_uri:
+        "https://www.google.com/maps/place/?q=place_id:ChIJ-official-1",
+      detected_value: {
+        media_source: "gallery",
+        media_kind: "image",
+        branch_place_id: "ChIJ-official-1",
+        branch_name: "Tamkeen HR Riyadh",
+        categories: ["spam_contact", "scam_fraud"],
+        category_labels: ["Spam / contact solicitation", "Scam or fraud"],
+        confidence: 0.92,
+        summary: "The photo promotes a fake loan offer.",
+        reasons: ["Loan offer and contact number"],
+        content_sha256: "a".repeat(64),
+        media_url: "/media-files/u/abcdef.png",
+        google_media_name: "accounts/1/locations/1/media/g1",
+      },
+      expected_value: {
+        official_names: ["Tamkeen HR Riyadh"],
+        official_place_ids: ["ChIJ-official-1"],
+      },
+    };
+    alertsPayload = { ...ALERTS, items: [mediaAlert], total: 1 };
+    mockQueries();
+    api.apiFetch.mockResolvedValue({ ...mediaAlert, status: "IGNORED" });
+    render(<GuardBrandProtection />);
+
+    expect(screen.getAllByText("Suspicious photo").length).toBeGreaterThan(0);
+    expect(screen.getByText("Photo evidence")).toBeInTheDocument();
+    expect(screen.getByText("Spam / contact details")).toBeInTheDocument();
+    expect(
+      screen.getByText("The photo promotes a fake loan offer."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("92%")).toBeInTheDocument();
+    expect(screen.getByText("a".repeat(64))).toBeInTheDocument();
+    expect(screen.getByAltText("Photo evidence")).toHaveAttribute(
+      "src",
+      "/media-files/u/abcdef.png",
+    );
+    expect(
+      screen.getByText(/Branch: ChIJ-official-1 · Google gallery\/profile photo/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Open on Google Maps" }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/place/?q=place_id:ChIJ-official-1",
+    );
+    expect(
+      screen.queryByRole("button", { name: "This is my official branch" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete from Google gallery" }),
+    );
+    expect(
+      screen.getByText(/Delete this photo from your Google Business Profile gallery/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete photo" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/media-alert-1/media/delete",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Photo deleted from your Google gallery and the alert is resolved.",
+      ),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ignore photo" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/alerts/media-alert-1/status",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ status: "IGNORED" }),
+        }),
+      ),
+    );
+  });
+
+  it("summarizes raw scan failures instead of dumping SQL", () => {
+    const rawSql = `(asyncpg.exceptions.InterfaceError) connection is closed
+[SQL: SELECT guard_brand_scan.id FROM guard_brand_scan]
+[parameters: ()]`;
+    overview = {
+      ...OVERVIEW,
+      brand: { ...OVERVIEW.brand, last_scan_error: rawSql },
+      scans: [
+        { ...OVERVIEW.scans[0], status: "failed", error: rawSql, alerts: [] },
+        OVERVIEW.scans[1],
+      ],
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    const messages = screen.getAllByText(
+      /Database connection dropped during the scan/,
+    );
+    expect(messages.length).toBeGreaterThanOrEqual(2);
+    expect(document.body.textContent).not.toContain("[SQL:");
+    expect(document.body.textContent).not.toContain("InterfaceError");
+    expect(messages[0]).toHaveAttribute("title", rawSql);
   });
 });

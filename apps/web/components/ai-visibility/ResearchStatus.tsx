@@ -51,7 +51,7 @@ export default function ResearchStatus({
             </p>
           </div>
         </div>
-        <span className="rounded-full bg-[var(--ai-sunken)] px-3 py-1 font-mono text-[10px] font-bold text-[var(--ai-muted)]">
+        <span className="rounded-full bg-[var(--ai-sunken)] px-3 py-1 font-sans text-[10px] font-bold text-[var(--ai-muted)]">
           {copy.version} {version}
         </span>
       </div>

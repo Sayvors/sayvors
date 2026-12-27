@@ -80,7 +80,7 @@ function TabGlyph({ tab }: { tab: Tab }) {
 }
 
 const HEADER_BTN =
-  "ui-btn bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)]";
+  "ui-btn bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)]";
 
 export default function FacebookHub() {
   const { t } = useI18n();
@@ -156,7 +156,7 @@ export default function FacebookHub() {
   return (
     <div className="team-ui h-full overflow-y-auto">
       <header className="sticky top-0 z-20 border-b border-[var(--ui-line)] bg-[var(--ui-surface)]">
-        <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
+        <div className="w-full px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex flex-wrap items-center gap-3">
             <span
               aria-hidden
@@ -167,11 +167,11 @@ export default function FacebookHub() {
 
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-ink)]">
+                <h1 className="truncate text-[17px] font-bold leading-tight text-[var(--ui-text)]">
                   {page?.name || "Facebook"}
                 </h1>
                 {page && (
-                  <span className="ui-chip gap-1.5 px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-ink)]">
+                  <span className="ui-chip gap-1.5 px-2 py-0.5 text-[11px] font-semibold text-[var(--ui-text)]">
                     <span
                       aria-hidden
                       className="h-1.5 w-1.5 rounded-full bg-emerald-500"
@@ -221,7 +221,7 @@ export default function FacebookHub() {
                   className={`ui-chip shrink-0 px-3 py-1.5 text-[12px] font-semibold transition ${
                     i === selected
                       ? "border-[var(--ui-ink)] bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
-                      : "bg-[var(--ui-surface)] text-[var(--ui-ink)] hover:bg-[var(--ui-sunken)]"
+                      : "bg-[var(--ui-surface)] text-[var(--ui-text)] hover:bg-[var(--ui-sunken)]"
                   }`}
                 >
                   {a.name || a.external_asset_id}
@@ -244,8 +244,8 @@ export default function FacebookHub() {
                       aria-current={tab === tabKey ? "page" : undefined}
                       className={`flex items-center gap-1.5 rounded-[6px] px-3 py-2 text-[13px] font-semibold transition ${
                         tab === tabKey
-                          ? "bg-[var(--ui-surface)] text-[var(--ui-ink)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
-                          : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                          ? "bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[0_1px_2px_rgba(61,29,110,0.16)]"
+                          : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                       }`}
                     >
                       <TabGlyph tab={tabKey} />
@@ -259,7 +259,7 @@ export default function FacebookHub() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 sm:px-6">
+      <main className="w-full px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
         {error && (
           <ErrorPanel message={error} onRetry={retry} retryLabel={h.facebook.retry} />
         )}

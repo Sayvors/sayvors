@@ -83,7 +83,7 @@ const TIMEZONES = [
 ];
 
 const INK = "text-ink dark:text-fog";
-const INK2 = "text-ink/50 dark:text-fog/50";
+const INK2 = "text-ink/65 dark:text-fog/65";
 const LABEL = "text-ink/70 dark:text-fog/70";
 const HAIRLINE = "border-ink/[0.08] dark:border-fog/[0.08]";
 const RULE = "border-ink/[0.06] dark:border-fog/[0.06]";
@@ -109,7 +109,7 @@ function Group({
     <div className={`border-t ${RULE} pt-5 first:border-t-0 first:pt-0`}>
       <div className="mb-3.5 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/35 dark:text-fog/35">
+          <h3 className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
             {title}
           </h3>
           <p className={`mt-1.5 max-w-3xl text-[12px] leading-relaxed ${INK2}`}>{note}</p>
@@ -141,7 +141,7 @@ function Num({
   onChange: (n: number) => void;
 }) {
   const { t, locale } = useI18n();
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   return (
     <label className="block">
       <span className={`block text-[12px] font-medium ${LABEL}`}>{label}</span>
@@ -165,7 +165,7 @@ function Num({
           {suffix}
         </span>
       </span>
-      <span className="mt-1 block text-[11px] text-ink/50 dark:text-fog/50">
+      <span className="mt-1 block text-[11px] text-ink/65 dark:text-fog/65">
         {hint} · {fill(t.reviews.settings.lead.rangeHint, { min: fmt(min), max: fmt(max) })}
       </span>
     </label>
@@ -175,7 +175,7 @@ function Num({
 export default function LeadSettingsSection() {
   const { t, locale } = useI18n();
   const ls = t.reviews.settings.lead;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [settings, setSettings] = useState<LeadSettings | null>(null);
   const [status, setStatus] = useState<Status>("loading");
@@ -321,7 +321,7 @@ export default function LeadSettingsSection() {
   if (!settings || !draft) {
     return (
       <div className={`rounded-[8px] border ${HAIRLINE} bg-white p-5 dark:bg-ink`}>
-        <p className="text-[13px] font-semibold text-coral">{error ?? ls.loadFailed}</p>
+        <p className="text-[13px] font-semibold text-red-600">{error ?? ls.loadFailed}</p>
         <button
           type="button"
           onClick={retry}
@@ -362,7 +362,7 @@ export default function LeadSettingsSection() {
     <section className={`rounded-[8px] border ${HAIRLINE} bg-white dark:bg-ink`}>
       <header className={`flex flex-wrap items-start justify-between gap-3 border-b ${RULE} px-5 py-4`}>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/35 dark:text-fog/35">
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
             {ls.eyebrow}
           </p>
           <h2 className="mt-1 text-[15px] font-bold text-ink dark:text-fog">
@@ -376,7 +376,7 @@ export default function LeadSettingsSection() {
           role="status"
           aria-live="polite"
           className={`shrink-0 pt-0.5 text-[11px] font-semibold ${
-            status === "error" ? "text-coral" : status === "saved" ? "text-emerald-600" : INK2
+            status === "error" ? "text-red-600" : status === "saved" ? "text-emerald-600" : INK2
           }`}
         >
           {status === "saving" && ls.saving}
@@ -528,7 +528,7 @@ export default function LeadSettingsSection() {
                   <option key={tz} value={tz} />
                 ))}
               </datalist>
-              <span className="mt-1 block text-[11px] text-ink/50 dark:text-fog/50">
+              <span className="mt-1 block text-[11px] text-ink/65 dark:text-fog/65">
                 {ls.tzHint}
               </span>
               {/* Offered only when it would change something. Suggesting the
@@ -600,7 +600,7 @@ export default function LeadSettingsSection() {
               {ls.recipients}
             </label>
             {memberLoadError ? (
-              <p className="mt-1 text-[11px] text-ink/50 dark:text-fog/50">
+              <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">
                 {ls.teamFallback}
               </p>
             ) : null}
@@ -681,7 +681,7 @@ export default function LeadSettingsSection() {
                         if (status === "saved") setStatus("idle");
                       }}
                       aria-label={fill(ls.removeRecipient, { email })}
-                      className={`rounded-[8px] px-1 text-[13px] leading-none ${INK2} transition hover:text-coral disabled:opacity-40 ${FOCUS}`}
+                      className={`rounded-[8px] px-1 text-[13px] leading-none ${INK2} transition hover:text-red-600 disabled:opacity-40 ${FOCUS}`}
                     >
                       ×
                     </button>
@@ -690,7 +690,7 @@ export default function LeadSettingsSection() {
               </ul>
             ) : null}
 
-            <span className="mt-1 block text-[11px] text-ink/50 dark:text-fog/50">
+            <span className="mt-1 block text-[11px] text-ink/65 dark:text-fog/65">
               {ls.recipientsHint}
             </span>
           </div>
@@ -792,7 +792,7 @@ export default function LeadSettingsSection() {
                   })}
                 </div>
               </div>
-              <span className="mt-1 block text-[11px] text-ink/50 dark:text-fog/50">
+              <span className="mt-1 block text-[11px] text-ink/65 dark:text-fog/65">
                 {fill(ls.tzLine, { tz: draft.timezone })}
               </span>
             </div>

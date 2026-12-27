@@ -29,7 +29,7 @@ function Stock({ item }: { item: PublicCatalogItem }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/50 dark:bg-fog/[0.08] dark:text-fog/50">
+    <span className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65">
       Out of stock
     </span>
   );
@@ -70,7 +70,7 @@ function Card({ item }: { item: PublicCatalogItem }) {
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <Stock item={item} />
           {!item.in_stock && item.availability_note ? (
-            <span className="text-[11px] text-ink/45 dark:text-fog/45">
+            <span className="text-[11px] text-ink/65 dark:text-fog/65">
               {item.availability_note}
             </span>
           ) : null}
@@ -123,10 +123,10 @@ export default function PublicCatalogPage() {
   }, [token]);
 
   return (
-    <main className="min-h-screen bg-[#f1f2f5] px-4 py-10 dark:bg-[#0f0b18] sm:px-6 sm:py-14">
+    <main className="min-h-screen bg-fog px-4 py-10 dark:bg-ink sm:px-6 sm:py-14">
       <div className="mx-auto w-full max-w-5xl">
         {state === "loading" ? (
-          <div className="py-24 text-center text-[13px] text-ink/40 dark:text-fog/40">
+          <div className="py-24 text-center text-[13px] text-ink/65 dark:text-fog/65">
             Loading catalog…
           </div>
         ) : state === "missing" ? (
@@ -134,7 +134,7 @@ export default function PublicCatalogPage() {
             <h1 className="text-[18px] font-semibold text-ink dark:text-fog">
               This catalog link is not available
             </h1>
-            <p className="mt-2 text-[13px] text-ink/50 dark:text-fog/50">
+            <p className="mt-2 text-[13px] text-ink/65 dark:text-fog/65">
               It may have been replaced or turned off. Ask the business for a
               fresh link.
             </p>
@@ -142,14 +142,14 @@ export default function PublicCatalogPage() {
         ) : (
           <>
             <header className="mb-8">
-              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-deep-violet dark:text-fog/50">
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-deep-violet dark:text-fog/65">
                 Catalog
               </p>
               <h1 className="mt-1 text-[26px] font-semibold tracking-tight text-ink dark:text-fog">
                 {data?.business_name}
               </h1>
               {data?.items.length ? (
-                <p className="mt-1 text-[13px] text-ink/50 dark:text-fog/50">
+                <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">
                   {data.items.length} item{data.items.length === 1 ? "" : "s"}
                 </p>
               ) : null}
@@ -162,12 +162,12 @@ export default function PublicCatalogPage() {
                 ))}
               </div>
             ) : (
-              <div className="rounded-[8px] bg-white p-10 text-center text-[13px] text-ink/50 shadow-[0_1px_2px_rgba(20,16,31,0.04),0_18px_40px_-24px_rgba(20,16,31,0.3)] dark:bg-ink dark:text-fog/50">
+              <div className="rounded-[8px] bg-white p-10 text-center text-[13px] text-ink/65 shadow-[0_1px_2px_rgba(20,16,31,0.04),0_18px_40px_-24px_rgba(20,16,31,0.3)] dark:bg-ink dark:text-fog/65">
                 No items are listed yet.
               </div>
             )}
 
-            <p className="mt-10 text-center text-[11px] text-ink/35 dark:text-fog/35">
+            <p className="mt-10 text-center text-[11px] text-ink/65 dark:text-fog/65">
               Prices are set by the business and may change.
             </p>
           </>

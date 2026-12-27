@@ -276,8 +276,8 @@ export default function Sidebar() {
             : `relative my-2 ms-2 h-[calc(100vh-1rem)] rounded-[8px] shadow-[0_18px_44px_-34px_rgba(26,18,48,0.45)] dark:shadow-none ${collapsed ? "w-[64px]" : "w-[236px]"}`
         }`}
       >
-        {/* Brand. The rail is always dark, so the light-on-dark wordmark is
-            used in both themes. */}
+        {/* Brand: wordmark alone in the open sidebar, single-arc icon in the
+            collapsed rail. */}
         <div className={`flex h-14 shrink-0 items-center ${rail ? "justify-center" : "gap-2.5 px-4"}`}>
           {rail ? (
             <Link
@@ -285,32 +285,35 @@ export default function Sidebar() {
               aria-label="Sayvors"
               className="rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
             >
-              <Image src="/Sayvors_Icon.png" alt="" width={28} height={20} className="h-6 w-auto" />
+              {/* Rail mark keeps only the first signal arc; the second arc is
+                  reserved for the full lockup. */}
+              <Image src="/Sayvors_Icon_Rail.png" alt="" width={29} height={24} className="h-[24px] w-auto" />
             </Link>
           ) : (
             <>
-              {/* The lockup keeps its icon-then-wordmark order in RTL too —
-                  brand marks do not mirror with the reading direction. */}
               <Link
                 href="/dashboard"
                 aria-label="Sayvors"
                 dir="ltr"
-                className="flex items-center gap-2.5 rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
+                className="flex items-center rounded-[8px] outline-none focus-visible:ring-2 focus-visible:ring-violet-soft/70"
               >
-                <Image src="/Sayvors_Icon.png" alt="" width={28} height={20} className="h-6 w-auto" />
+                {/* The wordmark already contains the pulse O, so the open
+                    sidebar shows the wordmark alone. Fixed pixel width keeps it
+                    identical in Arabic (whose root font size is larger) and
+                    above the 120 px minimum. */}
                 <Image
                   src="/Sayvors_Wordmark_Light.png"
                   alt=""
-                  width={110}
-                  height={18}
-                  className="h-4 w-auto dark:hidden"
+                  width={132}
+                  height={23}
+                  className="h-auto w-[132px] dark:hidden"
                 />
                 <Image
                   src="/Sayvors_Wordmark_Dark.png"
                   alt=""
-                  width={110}
-                  height={18}
-                  className="hidden h-4 w-auto dark:block"
+                  width={132}
+                  height={23}
+                  className="hidden h-auto w-[132px] dark:block"
                 />
               </Link>
               <button
@@ -376,7 +379,7 @@ export default function Sidebar() {
                       className={`shrink-0 transition-colors ${
                         active || open
                           ? "text-ink dark:text-fog"
-                          : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+                          : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
                       }`}
                     >
                       {group.icon}
@@ -492,7 +495,7 @@ function NavRow({
       <span
         aria-hidden
         className={`shrink-0 transition-colors ${
-          active ? "text-ink" : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+          active ? "text-ink" : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
         }`}
       >
         {item.icon}
@@ -505,7 +508,7 @@ function NavRow({
           className={rail ? "absolute end-0.5 top-0.5" : "shrink-0"}
           title={rail ? undefined : roleHint}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-ink/45 dark:text-fog/45" aria-hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5 text-ink/65 dark:text-fog/65" aria-hidden>
             <rect x="5" y="10" width="14" height="10" rx="2" />
             <path d="M8 10V7a4 4 0 0 1 8 0v3" strokeLinecap="round" />
           </svg>
@@ -536,7 +539,7 @@ function ChannelLogo({ channel }: { channel: string }) {
   const src = CHANNEL_LOGOS[channel];
   if (!src) {
     return (
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink/40 dark:text-fog/40">
+      <span className="flex h-4 w-4 shrink-0 items-center justify-center text-ink/65 dark:text-fog/65">
         <UserIcon />
       </span>
     );
@@ -616,7 +619,7 @@ function ChannelsNav({
           <span
             aria-hidden
             className={`shrink-0 transition-colors ${
-              activeParent ? "text-ink" : "text-ink/50 group-hover:text-ink/80 dark:text-fog/45 dark:group-hover:text-fog/80"
+              activeParent ? "text-ink" : "text-ink/65 group-hover:text-ink/80 dark:text-fog/65 dark:group-hover:text-fog/80"
             }`}
           >
             <ChannelsIcon />
@@ -641,7 +644,7 @@ function ChannelsNav({
           {/* Publish lives on /dashboard/posts-media (one hub: compose,
               published posts, Google library) — it is a top-level page, not
               a channel, so it is not repeated under Channels. */}
-          {(!rows || rows.length === 0) && <p className="px-2.5 py-1.5 text-[11px] text-ink/55 dark:text-fog/50">{loadingLabel}</p>}
+          {(!rows || rows.length === 0) && <p className="px-2.5 py-1.5 text-[11px] text-ink/65 dark:text-fog/65">{loadingLabel}</p>}
           {rows?.map((r) =>
             r.key === "overview" ? (
               <Link
@@ -681,7 +684,7 @@ function ChannelsNav({
             )
           )}
           {rows && rows.some((r) => r.key !== "connect" && r.key !== "inbox" && r.key !== "overview") && (
-            <p className="px-2.5 pt-1.5 text-[10px] font-medium text-ink/55 dark:text-fog/50">{labels.manage ?? "Manage"}</p>
+            <p className="px-2.5 pt-1.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{labels.manage ?? "Manage"}</p>
           )}
         </div>
       )}

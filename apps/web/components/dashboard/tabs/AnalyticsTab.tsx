@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-rag";
 import { fetchMessagingOverview, type MessagingOverview } from "@/lib/api-analytics";
 import { ChannelLogo } from "../ChannelLogos";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -37,10 +39,10 @@ interface ChannelRow {
 export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabProps) {
   const { t, locale } = useI18n();
   const tb = t.channelHub.workspace.tab;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<unknown>(null);
   const [data, setData] = useState<MessagingOverview | null>(null);
   const [channelId, setChannelId] = useState<string | null>(null);
 
@@ -71,14 +73,14 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
     }
     let cancelled = false;
     setLoading(true);
-    setError(false);
+    setError(null);
     fetchMessagingOverview(30, channelId)
       .then((d) => {
         if (cancelled) return;
         setData(d);
       })
-      .catch(() => {
-        if (!cancelled) setError(true);
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -117,27 +119,34 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
         </div>
       )}
 
-      {!loading && error && (
-        <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
-          <p className="text-[13px] text-ink/60">{tb.loadError}</p>
-        </div>
+      {!loading && error != null && (
+        isEntitlementError(error) ? (
+          <PlanRequiredCard
+            feature={error.feature ?? "analytics"}
+            compact
+          />
+        ) : (
+          <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
+            <p className="text-[13px] text-ink/60">{tb.loadError}</p>
+          </div>
+        )
       )}
 
-      {!loading && !error && !data && (
+      {!loading && error == null && !data && (
         <div className="rounded-[8px] border border-ink/[0.06] bg-white/80 p-6 text-center">
           <p className="text-[13px] text-ink/60">{tb.noData}</p>
         </div>
       )}
 
-      {!loading && !error && data && (
+      {!loading && error == null && data && (
         <>
           {/* KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {stats.map((s) => (
               <div key={s.label} className="rounded-[8px] border-2 border-white bg-white/80 p-4">
-                <p className="text-[11px] font-semibold text-ink/50">{s.label}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{s.label}</p>
                 <div className="mt-1 flex items-baseline gap-2">
-                  <span className="text-[22px] font-bold text-ink">{s.value}</span>
+                  <span className="font-display text-[22px] font-bold text-ink">{s.value}</span>
                 </div>
               </div>
             ))}
@@ -148,19 +157,19 @@ export default function AnalyticsTab({ channelSlug, channelName }: AnalyticsTabP
             <h3 className="mb-3 text-[13px] font-bold text-ink">{tb.respHealth}</h3>
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.medianReply}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.medianReply}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{fmtDuration(totals!.median_first_response_seconds, tb, fmt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.p90Reply}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.p90Reply}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{fmtDuration(totals!.p90_first_response_seconds, tb, fmt)}</p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-ink/50">{tb.unanswered}</p>
+                <p className="text-[11px] font-semibold text-ink/65">{tb.unanswered}</p>
                 <p className="mt-1 text-[18px] font-bold text-ink">{totals!.unanswered_now === null || totals!.unanswered_now === undefined ? "—" : fmt(totals!.unanswered_now)}</p>
               </div>
             </div>
-            <p className="mt-3 text-[10px] text-ink/40">
+            <p className="mt-3 text-[10px] text-ink/65">
               {tb.metaGate}
             </p>
           </div>

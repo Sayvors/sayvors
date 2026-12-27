@@ -162,12 +162,12 @@ export default function ReviewTicketsCard() {
                 {t.dashboard.reviewTickets.title}
               </span>
               {collapsed && (
-                <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/50 dark:bg-fog/[0.08] dark:text-fog/50">
+                <span className="rounded-[8px] bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold tabular-nums text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65">
                   {t.dashboard.reviewTickets.unresolvedWaiting(stats.unresolved, stats.waiting)}
                 </span>
               )}
             </span>
-            <span className="mt-0.5 block max-w-2xl text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+            <span className="mt-0.5 block max-w-2xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
                {t.dashboard.reviewTickets.description}
             </span>
           </span>
@@ -177,7 +177,7 @@ export default function ReviewTicketsCard() {
             stroke="currentColor"
             strokeWidth="1.5"
             aria-hidden
-            className={`mt-1 h-4 w-4 shrink-0 text-ink/30 transition-transform dark:text-fog/30 ${collapsed ? "" : "rotate-180"}`}
+            className={`mt-1 h-4 w-4 shrink-0 text-ink/65 transition-transform dark:text-fog/65 ${collapsed ? "" : "rotate-180"}`}
           >
             <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -191,22 +191,22 @@ export default function ReviewTicketsCard() {
       </div>
 
       <div id="review-tickets-body" hidden={collapsed}>
-        {loading && <p className="mt-3 text-[12px] text-ink/55 dark:text-fog/55">{t.dashboard.reviewTickets.loading}</p>}
+        {loading && <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">{t.dashboard.reviewTickets.loading}</p>}
 
         {!loading && errorMessage && (
-          <p className="mt-3 text-[12px] font-medium text-coral">
+          <p className="mt-3 text-[12px] font-medium text-red-600">
             {t.dashboard.reviewTickets.unavailable + ": " + errorMessage}
           </p>
         )}
 
         {!loading && !errorMessage && stats.total > 0 && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-ink dark:text-fog">
+            <span className="font-display text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-ink dark:text-fog">
               {t.dashboard.reviewTickets.tickets(stats.total)}
             </span>
             {stats.oldestTicket && (
-              <span className="text-[11.5px] text-ink/50 dark:text-fog/50">
-                {t.dashboard.reviewTickets.oldest}: <strong className="font-mono text-[11px] text-deep-violet dark:text-violet-soft">{stats.oldestTicket}</strong>
+              <span className="text-[11.5px] text-ink/65 dark:text-fog/65">
+                {t.dashboard.reviewTickets.oldest}: <strong className="font-sans text-[11px] text-deep-violet dark:text-violet-soft">{stats.oldestTicket}</strong>
                 {stats.oldestDays !== null && (stats.oldestDays === 0 ?  " · " + t.dashboard.reviewTickets.today : ` · ${t.dashboard.reviewTickets.daysOld(stats.oldestDays)}`)}
               </span>
             )}

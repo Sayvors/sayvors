@@ -152,8 +152,8 @@ export default function GoogleCoverSection({
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         changed || errored
-                          ? "bg-[#FF4F6E]/12 text-[#B32442]"
-                          : "bg-[#10b981]/12 text-[#0B6E52]"
+                          ? "bg-[#FF4F6E]/12 text-[#B42318]"
+                          : "bg-[#0F7A52]/10 text-[#0B6B47]"
                       }`}
                     >
                       {changed ? t.changedTitle : errored ? t.errorTitle : t.ok}
@@ -167,10 +167,10 @@ export default function GoogleCoverSection({
                     )}
                   </div>
                   {changed ? (
-                    <p className="mt-1 text-[12px] font-semibold text-[#B32442]">{t.changedBody}</p>
+                    <p className="mt-1 text-[12px] font-semibold text-[#B42318]">{t.changedBody}</p>
                   ) : null}
                   {errored && row.message ? (
-                    <p className="mt-1 text-[12px] text-[#B32442]">{row.message}</p>
+                    <p className="mt-1 text-[12px] text-[#B42318]">{row.message}</p>
                   ) : null}
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button

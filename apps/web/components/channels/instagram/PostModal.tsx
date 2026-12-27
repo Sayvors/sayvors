@@ -40,7 +40,7 @@ function CommentRow({ comment }: { comment: InstagramComment }) {
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.postModal;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const who = comment.username || m.unknown;
   return (
     <li className="flex items-start gap-3 px-5 py-3">
@@ -138,7 +138,7 @@ export default function PostModal({
   const { t, locale } = useI18n();
   const m = t.channelHub.instagram.postModal;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const nameFallback = accountUsername || m.igFallback;
 
   const slides = slidesFor(post);
@@ -341,7 +341,7 @@ export default function PostModal({
                 type="button"
                 onClick={dismiss}
                 aria-label={m.close}
-                className="hidden h-11 w-11 items-center justify-center rounded-full text-[16px] font-bold text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] md:flex"
+                className="hidden h-11 w-11 items-center justify-center rounded-full text-[16px] font-bold text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] md:flex"
               >
                 ✕
               </button>

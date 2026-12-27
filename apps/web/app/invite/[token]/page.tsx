@@ -102,7 +102,7 @@ export default function InvitePage() {
     <div className="mx-auto max-w-md p-6 space-y-6">
       <h1 className="text-[20px] font-bold text-ink dark:text-fog">Team invite</h1>
 
-      {mode === "loading" && <p className="text-[13px] text-ink/40 dark:text-fog/40">Loading invite…</p>}
+      {mode === "loading" && <p className="text-[13px] text-ink/65 dark:text-fog/65">Loading invite…</p>}
 
       {mode === "invalid" && (
         <div className="rounded-[8px] border border-red-200 bg-red-50/50 p-5 dark:border-red-500/20 dark:bg-red-500/[0.06]">
@@ -121,12 +121,12 @@ export default function InvitePage() {
             <span className="rounded-full bg-deep-violet/10 px-2.5 py-0.5 text-[11px] font-semibold text-deep-violet">
               {preview?.role_name || "member"}
             </span>
-            {expiresLabel && <span className="text-[11px] text-ink/40 dark:text-fog/40">Expires {expiresLabel}</span>}
+            {expiresLabel && <span className="text-[11px] text-ink/65 dark:text-fog/65">Expires {expiresLabel}</span>}
           </div>
-          <p className="mt-3 text-[12px] text-ink/50 dark:text-fog/50">For: {preview?.email}</p>
+          <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">For: {preview?.email}</p>
 
           {authLoading ? (
-            <p className="mt-4 text-[12px] text-ink/40 dark:text-fog/40">Checking your session…</p>
+            <p className="mt-4 text-[12px] text-ink/65 dark:text-fog/65">Checking your session…</p>
           ) : preview?.account_exists ? (
             emailMatches ? (
               <button
@@ -163,7 +163,7 @@ export default function InvitePage() {
             <input
               value={preview?.email || ""}
               readOnly
-              className="w-full rounded-lg border border-ink/10 bg-ink/[0.04] px-3 py-2 text-[13px] text-ink/50 dark:border-fog/10 dark:bg-fog/[0.04] dark:text-fog/50"
+              className="w-full rounded-lg border border-ink/10 bg-ink/[0.04] px-3 py-2 text-[13px] text-ink/65 dark:border-fog/10 dark:bg-fog/[0.04] dark:text-fog/65"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

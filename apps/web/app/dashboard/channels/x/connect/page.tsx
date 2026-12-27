@@ -32,7 +32,7 @@ export default function XConnectPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg p-4 sm:p-6">
+    <div className="w-full max-w-lg px-4 py-4 sm:px-6 sm:py-6">
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] border border-ink/[0.06] bg-white dark:border-fog/[0.08] dark:bg-ink">
@@ -42,7 +42,7 @@ export default function XConnectPage() {
             <h1 className="text-[18px] font-bold text-ink dark:text-fog">
               Connect X
             </h1>
-            <p className="text-[12px] text-ink/45 dark:text-fog/45">
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">
               Sign in to the X account this business uses.
             </p>
           </div>
@@ -73,7 +73,7 @@ export default function XConnectPage() {
 
         <Link
           href="/dashboard/channels"
-          className="mt-3 block text-center text-[12px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45"
+          className="mt-3 block text-center text-[12px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
         >
           Back to channels
         </Link>

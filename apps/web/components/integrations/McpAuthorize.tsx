@@ -206,7 +206,7 @@ export default function McpAuthorize() {
               priority
             />
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/45 dark:text-fog/45">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
                 Sayvors
               </p>
               <p className="text-[13px] font-semibold text-ink dark:text-fog">
@@ -218,14 +218,14 @@ export default function McpAuthorize() {
           {redirecting || authLoading ? (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
               <LogoLoader size={24} />
-              <p className="text-[12px] text-ink/50 dark:text-fog/50">
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">
                 {redirecting ? copy.redirecting : copy.loading}
               </p>
             </div>
           ) : !user ? null : loading ? (
             <div className="flex flex-col items-center gap-3 py-10 text-center">
               <LogoLoader size={24} />
-              <p className="text-[12px] text-ink/50 dark:text-fog/50">
+              <p className="text-[12px] text-ink/65 dark:text-fog/65">
                 {copy.loading}
               </p>
             </div>
@@ -252,15 +252,15 @@ export default function McpAuthorize() {
               <h1 className="mt-5 text-[18px] font-bold leading-snug tracking-tight">
                 {fillText(copy.title, { client: info.client_name })}
               </h1>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+              <p className="mt-1 text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {copy.subtitle}
               </p>
-              <p className="mt-2 text-[11px] font-medium text-ink/45 dark:text-fog/45">
+              <p className="mt-2 text-[11px] font-medium text-ink/65 dark:text-fog/65">
                 {fillText(copy.signedIn, { workspace: info.workspace_name })}
               </p>
 
               <div className="mt-4 rounded-[8px] border border-ink/[0.07] bg-[var(--ui-sunken)] p-3.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]">
-                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+                <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                   {copy.scopeIntro}
                 </p>
                 <ul className="mt-2 space-y-1.5">
@@ -276,7 +276,7 @@ export default function McpAuthorize() {
                     </li>
                   ))}
                 </ul>
-                <p className="mt-3 border-t border-ink/[0.07] pt-2.5 text-[11.5px] leading-relaxed text-ink/50 dark:border-fog/[0.1] dark:text-fog/50">
+                <p className="mt-3 border-t border-ink/[0.07] pt-2.5 text-[11.5px] leading-relaxed text-ink/65 dark:border-fog/[0.1] dark:text-fog/65">
                   {scopeCopy.note}
                 </p>
               </div>
@@ -284,10 +284,10 @@ export default function McpAuthorize() {
               {(info.channels?.length ?? 0) > 0 && (
                 <div className="mt-4 rounded-[8px] border border-ink/[0.07] bg-[var(--ui-sunken)] p-3.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/55 dark:text-fog/55">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/65 dark:text-fog/65">
                       {copy.locationsTitle}
                     </p>
-                    <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/55 dark:bg-fog/[0.08] dark:text-fog/60">
+                    <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
                       {selectedChannels.length
                         ? fillText(copy.locationsSelected, {
                             n: String(selectedChannels.length),
@@ -295,7 +295,7 @@ export default function McpAuthorize() {
                         : copy.locationsAll}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-ink/50 dark:text-fog/50">
+                  <p className="mt-1 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                     {copy.locationsHint}
                   </p>
                   <div className="mt-2 grid max-h-40 gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2">
@@ -320,7 +320,7 @@ export default function McpAuthorize() {
                           <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
                             {channel.name}
                           </span>
-                          <span className="block text-[9.5px] uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                          <span className="block text-[9.5px] uppercase tracking-wide text-ink/65 dark:text-fog/65">
                             {channel.platform.replace("_", " ")} · {channel.status}
                           </span>
                         </span>
@@ -358,7 +358,7 @@ export default function McpAuthorize() {
                 </button>
               </div>
 
-              <p className="mt-4 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+              <p className="mt-4 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {copy.note}
               </p>
             </>

@@ -23,11 +23,11 @@ export default function BusinessIntakeView({
   const c = t.dashboard.businessIntake;
 
   return (
-    <div className="team-ui h-full overflow-y-auto bg-[#F5F5F5] p-4 sm:p-6">
-      <div className="mx-auto max-w-lg">
+    <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
+      <div className="w-full max-w-lg">
         <Link
           href="/dashboard/databank"
-          className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet"
+          className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--ui-ink-2)] hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet"
         >
           <span aria-hidden>←</span>
           {c.backToDatabank}

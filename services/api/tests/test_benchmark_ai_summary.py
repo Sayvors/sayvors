@@ -107,6 +107,57 @@ async def test_llm_failure_fails_open_to_template(client, channel_id, monkeypatc
 
 
 @pytest.mark.asyncio
+async def test_arabic_request_prompts_llm_in_arabic(
+    client, db, channel_id, user_id, monkeypatch
+):
+    """The selected UI language reaches both the prompt and the contract."""
+    _bypass_cache(monkeypatch)
+    db.add(ReviewInsight(
+        id="ri-ai-ar", user_id=user_id, channel_id=channel_id,
+        review_id="r-ai-ar", rating=4, review_text=SECRET,
+        review_updated_at=datetime.now(timezone.utc) - timedelta(days=2),
+    ))
+    await db.commit()
+
+    calls: list[dict] = []
+    arabic_text = "موقعك في المرتبة الأولى، وأكبر فرصة هي تحسين التقييم."
+    monkeypatch.setattr(benchmark_ai, "resolve_tenant_model", _resolve_ok)
+    monkeypatch.setattr(benchmark_ai, "complete", _fake_llm(calls=calls, text=arabic_text))
+
+    res = client.post(
+        AI_URL,
+        json={"subjects": [f"own:{channel_id}"], "lang": "ar"},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json() == {"summary": arabic_text, "source": "ai"}
+    assert len(calls) == 1
+    sent = calls[0]
+    assert "Write your entire reply in Arabic." in sent["system_prompt"]
+    message = sent["messages"][0]
+    content = getattr(message, "content", "")
+    if not content and isinstance(message, dict):
+        content = message.get("content", "")
+    assert "الرد بالعربية" in content
+    assert SECRET not in json.dumps(sent, default=str)
+    assert "avg_rating" in content
+
+
+@pytest.mark.asyncio
+async def test_unknown_subject_arabic_returns_arabic_template(client, monkeypatch):
+    """With no numeric data the endpoint still answers in the requested locale."""
+    _bypass_cache(monkeypatch)
+    res = client.post(
+        AI_URL,
+        json={"subjects": ["unknown:zzz"], "lang": "ar"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["source"] == "template"
+    assert "لا توجد بيانات" in body["summary"]
+    assert "not enough" not in body["summary"].lower()
+
+
+@pytest.mark.asyncio
 async def test_llm_timeout_fails_open_to_template(client, channel_id, monkeypatch):
     async def _slow(**kwargs):
         raise asyncio.TimeoutError()
@@ -161,12 +212,17 @@ async def test_subject_bounds_enforced(client):
     at_limit = "own:" + "x" * 251  # exactly 255
     at_limit_res = client.post(AI_URL, json={"subjects": [at_limit]})
     assert at_limit_res.status_code == 200, at_limit_res.text
+    long_lang = client.post(
+        AI_URL, json={"subjects": [at_limit], "lang": "x" * 9}
+    )
+    assert long_lang.status_code == 422
 
 
 @pytest.mark.asyncio
 async def test_cache_hit_skips_second_llm_call(client, db, channel_id, user_id,
                                                monkeypatch):
-    """Cache is keyed on sha1(sorted subjects): a reordered repeat is a hit."""
+    """Cache is keyed on sha1(sorted subjects + language): a reordered repeat
+    in the same language is a hit, and switching language misses."""
     from app.modules.benchmark import places as places_module
     from app.modules.benchmark import service as bench_service
 
@@ -204,6 +260,27 @@ async def test_cache_hit_skips_second_llm_call(client, db, channel_id, user_id,
     assert second.json() == first.json()
     assert len(calls) == 1, "the reordered repeat must be served from cache"
     assert first.json()["source"] == "ai"
+
+    arabic = client.post(
+        AI_URL,
+        json={
+            "subjects": [f"own:{channel_id}", "saved:ai-1"],
+            "lang": "ar",
+        },
+    )
+    assert arabic.status_code == 200, arabic.text
+    assert len(calls) == 2, "language must be part of the cache key"
+    arabic_repeat = client.post(
+        AI_URL,
+        json={
+            "subjects": ["saved:ai-1", f"own:{channel_id}"],
+            "lang": "ar",
+        },
+    )
+    assert arabic_repeat.status_code == 200, arabic_repeat.text
+    assert arabic_repeat.json() == arabic.json()
+    assert len(calls) == 2, "the Arabic repeat must be served from its own cache entry"
+    assert len(store) == 2
 
 
 # ── Template fallback: useful sentences from the numbers alone ─────────────
@@ -247,6 +324,31 @@ def test_template_summary_uses_rank_leader_and_gap():
     assert "Mine" in text and "Rival" in text
     assert "2 of 4" in text
     assert "rating" in text
+    assert len(text) <= 300
+
+
+def test_template_summary_arabic_uses_arabic_rank_and_gap():
+    payload = {
+        "north_star": {
+            "rank": 2,
+            "of": 4,
+            "own": {"key": "own:1", "name": "Mine"},
+            "leader": {"key": "saved:2", "name": "Rival"},
+            "gaps": {
+                "avg_rating": 0.6,
+                "reviews_per_month": None,
+                "total_reviews": None,
+                "positive_pct": None,
+            },
+        },
+        "distribution": {},
+        "subjects": [],
+    }
+    text = benchmark_ai.template_summary(payload, "ar")
+    assert "Mine" in text and "Rival" in text
+    assert "2" in text and "4" in text
+    assert "التقييم" in text
+    assert "rating" not in text
     assert len(text) <= 300
 
 

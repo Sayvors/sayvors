@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useUpdateChannelConfig } from "@/lib/mutation-hooks";
 import {
   fetchXPostAnalytics,
@@ -41,7 +42,7 @@ function ToggleRow({
     <div className="flex items-center justify-between gap-4 border-t border-ink/[0.06] py-3 first:border-0 first:pt-0 last:pb-0 dark:border-fog/[0.08]">
       <div className="min-w-0">
         <p className="text-[12px] font-bold text-ink dark:text-fog">{label}</p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">{hint}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">{hint}</p>
       </div>
       <button
         role="switch"
@@ -72,6 +73,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 function FollowerTrend({ history }: { history: { date: string; followers: number }[] }) {
+  const { locale } = useI18n();
   if (history.length < 2) return null;
   const values = history.map((p) => p.followers);
   const min = Math.min(...values);
@@ -91,8 +93,8 @@ function FollowerTrend({ history }: { history: { date: string; followers: number
   return (
     <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
-          Followers · last 30 days
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
+          {locale === "ar" ? "المتابعون · آخر 30 يوم" : "Followers · last 30 days"}
         </p>
         <p
           className={`text-[11px] font-semibold tabular-nums ${
@@ -107,7 +109,7 @@ function FollowerTrend({ history }: { history: { date: string; followers: number
         viewBox={`0 0 ${W} ${H}`}
         className="mt-1 h-11 w-full"
         role="img"
-        aria-label={`Follower trend: ${values[0].toLocaleString()} to ${values[values.length - 1].toLocaleString()} followers over ${history.length} days`}
+        aria-label={locale === "ar" ? `اتجاه المتابعين: من ${values[0].toLocaleString()} إلى ${values[values.length - 1].toLocaleString()} متابع خلال ${history.length} يوم` : `Follower trend: ${values[0].toLocaleString()} to ${values[values.length - 1].toLocaleString()} followers over ${history.length} days`}
       >
         <polyline points={points} fill="none" stroke="#3D1D6E" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       </svg>
@@ -127,9 +129,9 @@ function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeo
           <p className="truncate text-[16px] font-bold text-ink dark:text-fog">
             {account.display_name || handle}
           </p>
-          <p className="truncate text-[12px] text-ink/45 dark:text-fog/45">{handle}</p>
+          <p className="truncate text-[12px] text-ink/65 dark:text-fog/65">{handle}</p>
           {typeof account.followers === "number" && (
-            <p className="text-[11px] text-ink/40 dark:text-fog/40">
+            <p className="text-[11px] text-ink/65 dark:text-fog/65">
               {account.followers.toLocaleString()} followers
             </p>
           )}
@@ -157,7 +159,7 @@ function ProfileTab({ account }: { account: NonNullable<Awaited<ReturnType<typeo
 
       <FollowerTrend history={account.follower_history ?? []} />
 
-      <p className="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/35 dark:border-fog/[0.08] dark:text-fog/35">
+      <p className="mt-4 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/65 dark:border-fog/[0.08] dark:text-fog/65">
         Editing your X profile isn&apos;t available through X&apos;s API. Change it
         on x.com and this card updates automatically — profile changes arrive
         by webhook, with the hourly sync as backstop.
@@ -192,9 +194,9 @@ function AnalyticsCard() {
         </Link>
       </div>
       {query.isPending ? (
-        <p className="mt-2 text-[12px] text-ink/40">Loading post metrics…</p>
+        <p className="mt-2 text-[12px] text-ink/65">Loading post metrics…</p>
       ) : !totals || totals.posts === 0 ? (
-        <p className="mt-1 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+        <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
           No Posts published through Sayvors yet. Metrics here refresh hourly —
           repeat reads on the same day cost nothing extra.
         </p>
@@ -210,7 +212,7 @@ function AnalyticsCard() {
               { label: "Bookmarks", value: totals.bookmarks },
             ].map((s) => (
               <div key={s.label} className="rounded-[8px] bg-ink/[0.03] px-2 py-2 text-center dark:bg-fog/[0.05]">
-                <dt className="text-[10px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+                <dt className="text-[10px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                   {s.label}
                 </dt>
                 <dd className="mt-0.5 text-[15px] font-bold tabular-nums text-ink dark:text-fog">
@@ -230,7 +232,7 @@ function AnalyticsCard() {
                 >
                   <span className="line-clamp-2">{post.text || "(no caption)"}</span>
                 </a>
-                <p className="mt-1 text-[11px] tabular-nums text-ink/40 dark:text-fog/40">
+                <p className="mt-1 text-[11px] tabular-nums text-ink/65 dark:text-fog/65">
                   {post.published_at
                     ? `${new Date(post.published_at).toLocaleDateString()} · `
                     : ""}
@@ -264,7 +266,7 @@ function CostTrend({ daily }: { daily: XUsageSummary["daily"] }) {
     .join(" ");
   return (
     <div className="mt-3 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
         Est. X cost per day · 30 days
       </p>
       <svg viewBox={`0 0 ${W} ${H}`} className="mt-1 h-9 w-full" role="img" aria-label="Daily estimated X cost trend">
@@ -281,11 +283,11 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
     <Card>
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-[13px] font-bold text-ink dark:text-fog">X usage this month</p>
-        <p className="text-[11px] tabular-nums text-ink/45 dark:text-fog/45">
+        <p className="text-[11px] tabular-nums text-ink/65 dark:text-fog/65">
           Est. X cost ${usage.total_cost_usd.toFixed(2)}
         </p>
       </div>
-      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+      <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
         X charges Sayvors for every action below, so each one has a monthly
         limit on your plan. Limits reset on the 1st.
       </p>
@@ -305,10 +307,10 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
                 <span className="font-semibold text-ink/70 dark:text-fog/70">
                   {action.label}
                   {action.bonus > 0 && (
-                    <span className="ml-1 text-ink/40 dark:text-fog/40">(+{action.bonus} bonus)</span>
+                    <span className="ml-1 text-ink/65 dark:text-fog/65">(+{action.bonus} bonus)</span>
                   )}
                 </span>
-                <span className={`tabular-nums ${exhausted ? "font-bold text-red-600" : "text-ink/50 dark:text-fog/50"}`}>
+                <span className={`tabular-nums ${exhausted ? "font-bold text-red-600" : "text-ink/65 dark:text-fog/65"}`}>
                   {action.used.toLocaleString()} /{" "}
                   {action.limit === null ? "unlimited" : action.limit.toLocaleString()}
                 </span>
@@ -327,7 +329,7 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
                   />
                 </div>
               )}
-              <p className={`mt-0.5 text-[11px] ${runningLow ? "font-semibold text-amber-600" : "text-ink/40 dark:text-fog/40"}`}>
+              <p className={`mt-0.5 text-[11px] ${runningLow ? "font-semibold text-amber-600" : "text-ink/65 dark:text-fog/65"}`}>
                 {exhausted
                   ? "Limit reached — this pauses until next month."
                   : runningLow
@@ -341,7 +343,7 @@ function UsageCard({ usage }: { usage: XUsageSummary }) {
         })}
       </div>
       {received.length > 0 && (
-        <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/40 dark:border-fog/[0.08] dark:text-fog/40">
+        <p className="mt-3 border-t border-ink/[0.06] pt-3 text-[11px] leading-relaxed text-ink/65 dark:border-fog/[0.08] dark:text-fog/65">
           Received this month:{" "}
           {received.map((a) => `${a.used.toLocaleString()} ${a.label.toLowerCase()}`).join(" · ")}.
           Incoming X events are billed by X on delivery, so they are counted
@@ -453,7 +455,7 @@ function SettingsTab({ account }: { account: XAccount }) {
             <p className="text-[13px] font-bold text-ink dark:text-fog">
               Let the AI answer DMs
             </p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
               When off, incoming X DMs are still stored in the inbox but never
               answered automatically. Public mentions are never answered
               automatically.
@@ -495,13 +497,13 @@ function SettingsTab({ account }: { account: XAccount }) {
             className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
               automation?.enabled
                 ? "bg-emerald-500/10 text-emerald-600"
-                : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
             }`}
           >
             {automation?.enabled ? "On" : "Off"}
           </span>
         </div>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
           When on, the AI triages each new mention: it decides whether to like
           it, reply to it, or send it to you for a human answer. It never likes
           a complaint, never argues, and never quotes or reposts. DM replies
@@ -552,7 +554,7 @@ function SettingsTab({ account }: { account: XAccount }) {
             <p className="text-[13px] font-bold text-ink dark:text-fog">
               Refresh metrics
             </p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
               Re-reads your follower count and the public metrics of your
               published Posts, with fresh numbers every time — repeat reads
               on the same day cost nothing extra. Runs hourly on its own too.
@@ -567,7 +569,7 @@ function SettingsTab({ account }: { account: XAccount }) {
           </button>
         </div>
         {metrics && (
-          <p role="status" className="mt-3 text-[11px] font-semibold text-ink/50 dark:text-fog/50">
+          <p role="status" className="mt-3 text-[11px] font-semibold text-ink/65 dark:text-fog/65">
             {metrics}
           </p>
         )}
@@ -575,7 +577,7 @@ function SettingsTab({ account }: { account: XAccount }) {
 
       <Card>
         <p className="text-[13px] font-bold text-ink dark:text-fog">Connection</p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
           {account.created_at
             ? `Connected since ${new Date(account.created_at).toLocaleDateString()}. `
             : ""}
@@ -600,7 +602,7 @@ function SettingsTab({ account }: { account: XAccount }) {
               </button>
               <button
                 onClick={() => setConfirmingDisconnect(false)}
-                className="text-[11px] font-semibold text-ink/45 underline underline-offset-2"
+                className="text-[11px] font-semibold text-ink/65 underline underline-offset-2"
               >
                 Cancel
               </button>
@@ -614,7 +616,7 @@ function SettingsTab({ account }: { account: XAccount }) {
             </button>
           )}
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink/40 dark:text-fog/40">
+        <p className="mt-2 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
           Disconnecting removes this account&apos;s X subscriptions and revokes
           its token, so X stops sending (and billing) events for it.
         </p>
@@ -653,7 +655,7 @@ export default function XHub() {
   if (query.isPending) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-[13px] text-ink/40">Loading X…</p>
+        <p className="text-[13px] text-ink/65">Loading X…</p>
       </div>
     );
   }
@@ -665,7 +667,7 @@ export default function XHub() {
     accounts[0];
   if (!account) {
     return (
-      <div className="mx-auto mt-10 max-w-md space-y-3">
+      <div className="w-full max-w-md space-y-3 px-4 py-4 sm:px-6 sm:py-6">
         {oauthError && (
           <p
             role="alert"
@@ -679,7 +681,7 @@ export default function XHub() {
           <PlatformMark platform="x" size={26} />
         </div>
         <p className="mt-3 text-[16px] font-bold text-ink dark:text-fog">Connect X</p>
-        <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50">
+        <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65">
           Link the X account this business uses to read and answer its DMs and
           mentions.
         </p>
@@ -706,7 +708,7 @@ export default function XHub() {
           <p className="truncate text-[14px] font-bold text-ink dark:text-fog">
             {account.display_name || handle}
           </p>
-          <p className="truncate text-[11px] text-ink/40 dark:text-fog/40">
+          <p className="truncate text-[11px] text-ink/65 dark:text-fog/65">
             {handle} ·{" "}
             <span
               className={
@@ -744,7 +746,7 @@ export default function XHub() {
         </Link>
       </header>
 
-      <nav className="flex gap-1 border-b border-ink/[0.06] bg-white px-2 dark:border-fog/[0.06] dark:bg-ink sm:px-4">
+      <nav className="flex gap-1 border-b border-ink/[0.06] bg-white px-4 dark:border-fog/[0.06] dark:bg-ink sm:px-6">
         {TABS.map((item) => (
           <button
             key={item}
@@ -752,7 +754,7 @@ export default function XHub() {
             className={`border-b-2 px-3 py-2.5 text-[12px] font-semibold transition ${
               tab === item
                 ? "border-deep-violet text-deep-violet"
-                : "border-transparent text-ink/45 hover:text-ink/70 dark:text-fog/45"
+                : "border-transparent text-ink/65 hover:text-ink/70 dark:text-fog/65"
             }`}
           >
             {item}
@@ -763,7 +765,7 @@ export default function XHub() {
       <div className="flex-1 overflow-hidden bg-[#f7f5fb] dark:bg-[#0f0c16]">
         {tab === "Overview" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto max-w-2xl space-y-3">
+            <div className="w-full space-y-3">
               {oauthError && (
                 <p
                   role="alert"
@@ -799,7 +801,7 @@ export default function XHub() {
                 <p className="text-[13px] font-bold text-ink dark:text-fog">
                   Where X lives in Sayvors
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-ink/45 dark:text-fog/45">
+                <p className="mt-1 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
                   This page manages the X account. Customer DMs are answered in
                   the shared inbox, and Posts are composed from the publish
                   screen like every other channel.
@@ -827,7 +829,7 @@ export default function XHub() {
 
         {tab === "Settings" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto max-w-2xl">
+            <div className="w-full max-w-2xl">
               <SettingsTab account={account} />
             </div>
           </div>

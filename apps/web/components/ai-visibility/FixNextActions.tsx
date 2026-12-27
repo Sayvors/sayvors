@@ -16,12 +16,12 @@ export default function FixNextActions({
           key={`${action.title}-${index}`}
           className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 py-4"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-[var(--ai-radius-control)] border border-[var(--ai-line-strong)] bg-[var(--ai-sunken)] font-mono text-[12px] font-bold text-[var(--ai-accent)]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-[var(--ai-radius-control)] border border-[var(--ai-line-strong)] bg-[var(--ai-sunken)] font-sans text-[12px] font-bold text-[var(--ai-accent)]">
             {String(index + 1).padStart(2, "0")}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[9px] font-bold tracking-wide text-[var(--ai-signal)]">
+              <span className="font-sans text-[9px] font-bold tracking-wide text-[var(--ai-signal)]">
                 {action.priority}
               </span>
               <span className="text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--ai-muted)]">

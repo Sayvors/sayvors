@@ -12,11 +12,13 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 
 from ...config import settings
 from ...database import async_session
+from ..channels.models import Channel
 from . import brand_protection
+from . import media_protection
 from .models import GuardBrand
 
 logger = logging.getLogger(__name__)
@@ -63,9 +65,21 @@ async def _release_lock(brand_id: str) -> None:
 
 async def _scan_one(factory, brand_id: str, now: datetime) -> dict:
     async with factory() as db:
+        from ..billing.entitlements import get_entitlements
+
         brand = await db.get(GuardBrand, brand_id)
         if brand is None or not brand.scan_enabled:
             return {"brand_id": brand_id, "skipped": True}
+        ent = await get_entitlements(brand.tenant_id, db)
+        if not ent.has_feature("brand_protection"):
+            if not ent.has_feature("guard") or not media_protection.media_scan_enabled():
+                # Park an unentitled downgraded/legacy brand for one interval
+                # instead of re-selecting it on every sweep.
+                interval_hours = max(1, min(168, int(brand.scan_interval_hours or 12)))
+                brand.next_scan_at = now + timedelta(hours=interval_hours)
+                db.add(brand)
+                await db.commit()
+                return {"brand_id": brand_id, "skipped": True, "reason": "plan"}
         next_at = brand.next_scan_at
         if next_at is not None:
             if next_at.tzinfo is None:
@@ -73,6 +87,10 @@ async def _scan_one(factory, brand_id: str, now: datetime) -> dict:
             if next_at > now:
                 return {"brand_id": brand_id, "skipped": True}
         await brand_protection.sync_whitelist_from_channels(db, brand, commit=True)
+        if not ent.has_feature("brand_protection"):
+            return await brand_protection.scan_guard_media_only(
+                db, brand, source="scheduled", now=now
+            )
         return await brand_protection.scan_brand(
             db, brand, source="scheduled", now=now
         )
@@ -128,9 +146,26 @@ async def run_brand_scan_sweep(
             ),
         )
         if not places_available:
-            # Website-only deployments must not repeatedly select brands whose
-            # website protection is turned off: they cannot run any scan.
-            due_query = due_query.where(GuardBrand.website_scan_enabled.is_(True))
+            # Website/media-only deployments must not repeatedly select brands
+            # that cannot run any scan: website protection enabled, or a
+            # connected Google channel with credentials for media protection.
+            runnable = [GuardBrand.website_scan_enabled.is_(True)]
+            if media_protection.media_scan_enabled():
+                channel_exists = exists(
+                    select(Channel.id).where(
+                        Channel.user_id == GuardBrand.tenant_id,
+                        Channel.platform == "google_reviews",
+                        Channel.status.in_(("active", "expired")),
+                        or_(
+                            Channel.access_token.isnot(None),
+                            Channel.refresh_token.isnot(None),
+                        ),
+                        Channel.platform_user_id.isnot(None),
+                        Channel.platform_user_id != "",
+                    )
+                )
+                runnable.append(channel_exists)
+            due_query = due_query.where(or_(*runnable))
         brand_ids = list(
             (
                 await db.execute(

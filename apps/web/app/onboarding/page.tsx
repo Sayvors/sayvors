@@ -29,7 +29,7 @@ const channels = [
     : []),
 ];
 
-const CONFETTI_COLORS = ["#7C3AED", "#D946EF", "#F97316", "#10B981", "#3B82F6", "#EAB308"];
+const CONFETTI_COLORS = ["#7C3AED", "#D946EF", "#F97316", "#0F7A52", "#3B82F6", "#EAB308"];
 
 function Confetti() {
   // Random values must be generated client-side AFTER mount — Math.random()
@@ -207,11 +207,11 @@ export default function OnboardingPage() {
             </div>
             <div>
               <h1 className="text-[24px] font-bold text-ink dark:text-fog">Welcome to Sayvors</h1>
-              <p className="mt-2 text-[14px] text-ink/50 dark:text-fog/50">
+              <p className="mt-2 text-[14px] text-ink/65 dark:text-fog/65">
                 Your AI-powered assistant that handles messages, reviews, and customer conversations — so you don&apos;t have to.
               </p>
             </div>
-            <p className="text-[13px] text-ink/40 dark:text-fog/40">Let&apos;s get you set up in 3 quick steps.</p>
+            <p className="text-[13px] text-ink/65 dark:text-fog/65">Let&apos;s get you set up in 3 quick steps.</p>
           </div>
         )}
 
@@ -220,7 +220,7 @@ export default function OnboardingPage() {
           <div className="space-y-4">
             <div className="mb-6 text-center">
               <h2 className="text-[20px] font-bold text-ink dark:text-fog">Connect your channels</h2>
-              <p className="mt-1 text-[13px] text-ink/50 dark:text-fog/50">
+              <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">
                 Connect Google Reviews so your AI can answer your customers.
               </p>
             </div>
@@ -248,7 +248,7 @@ export default function OnboardingPage() {
           <div className="space-y-4">
             <div className="mb-6 text-center">
               <h2 className="text-[20px] font-bold text-ink dark:text-fog">Feed your AI brain</h2>
-              <p className="mt-1 text-[13px] text-ink/50 dark:text-fog/50">Upload docs so your AI answers from real knowledge.</p>
+              <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">Upload docs so your AI answers from real knowledge.</p>
             </div>
             <DatabankStep onComplete={goNext} />
           </div>
@@ -259,7 +259,7 @@ export default function OnboardingPage() {
           <div className="space-y-4">
             <div className="mb-6 text-center">
               <h2 className="text-[20px] font-bold text-ink dark:text-fog">Turn on Auto-Reply</h2>
-              <p className="mt-1 text-[13px] text-ink/50 dark:text-fog/50">Your AI will respond automatically on chosen channels.</p>
+              <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">Your AI will respond automatically on chosen channels.</p>
             </div>
             <AutoReplyToggle onComplete={goNext} />
           </div>
@@ -277,7 +277,7 @@ export default function OnboardingPage() {
               Back
             </button>
           )}
-          <button onClick={skip} className="text-[12px] text-ink/30 hover:text-ink/50 dark:text-fog/30 dark:hover:text-fog/50">
+          <button onClick={skip} className="text-[12px] text-ink/65 hover:text-ink/65 dark:text-fog/65 dark:hover:text-fog/65">
             Skip for now
           </button>
           {step !== 4 && (
@@ -298,7 +298,7 @@ export default function OnboardingPage() {
           >
             Back
           </button>
-          <button onClick={skip} className="text-[12px] text-ink/30 hover:text-ink/50 dark:text-fog/30 dark:hover:text-fog/50">
+          <button onClick={skip} className="text-[12px] text-ink/65 hover:text-ink/65 dark:text-fog/65 dark:hover:text-fog/65">
             Skip for now
           </button>
         </div>

@@ -594,8 +594,11 @@ export interface AiSummaryResponse {
 /** The endpoint accepts at most 6 subjects — the picker's cap; slice anyway. */
 const AI_SUMMARY_MAX_SUBJECTS = 6;
 
-export function fetchAiSummary(subjects: string[]): Promise<AiSummaryResponse> {
-  const body = JSON.stringify({ subjects: subjects.slice(0, AI_SUMMARY_MAX_SUBJECTS) });
+export function fetchAiSummary(subjects: string[], lang?: string): Promise<AiSummaryResponse> {
+  const body = JSON.stringify({
+    subjects: subjects.slice(0, AI_SUMMARY_MAX_SUBJECTS),
+    ...(lang ? { lang } : {}),
+  });
   return apiFetch("/api/v1/benchmark/ai-summary", {
     method: "POST",
     body,

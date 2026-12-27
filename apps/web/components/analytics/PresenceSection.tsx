@@ -53,7 +53,7 @@ export default function PresenceSection({
   // pretending a search result is the tenant's listing.
   const mapsHref = listingMapsUrl({ mapsUrl: p.mapsUrl, placeId: p.placeId });
   const verifyHref = mapsHref ?? GBP_DASHBOARD_URL;
-  const synced = timeAgo(p.syncedAt);
+  const synced = timeAgo(p.syncedAt, locale);
   const branchNote =
     p.branchCount && p.branchCount > 1 ? t.analytics.branchesCount(p.branchCount) : null;
   const fmtNum = (value: number) => new Intl.NumberFormat(locale).format(value);
@@ -116,7 +116,7 @@ export default function PresenceSection({
       <div className="ui-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="text-[13px] font-bold text-[var(--ui-ink)]">
+            <h3 className="text-[13px] font-bold text-[var(--ui-text)]">
               {copy.title}
               {p.listingName ? ` — ${p.listingName}` : ""}
             </h3>
@@ -126,7 +126,7 @@ export default function PresenceSection({
           </div>
           <div className="shrink-0 text-right">
             <p className="text-[9px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{copy.reviewsAllTime}</p>
-            <p className="text-[16px] font-black tabular-nums text-[var(--ui-ink)]">
+            <p className="text-[16px] font-black tabular-nums text-[var(--ui-text)]">
               {fmtNum(p.totalReviews)}
               {p.averageRating > 0 && (
                 <span className="ml-1.5 text-[12px] font-semibold text-[var(--ui-ink-2)]">

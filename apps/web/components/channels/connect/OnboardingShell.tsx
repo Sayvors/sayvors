@@ -69,7 +69,7 @@ export default function OnboardingShell({
 
   return (
     <div className="h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="w-full max-w-5xl">
         <Breadcrumbs
           items={[
             { label: t.nav.channels, href: "/dashboard/channels" },
@@ -84,7 +84,7 @@ export default function OnboardingShell({
           </span>
           <div className="min-w-0">
             <h1 className="text-[20px] font-bold leading-tight text-ink dark:text-fog">{title}</h1>
-            <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-ink/45 dark:text-fog/45">
+            <p className="mt-0.5 max-w-2xl text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
               {subtitle}
             </p>
           </div>
@@ -103,7 +103,7 @@ export default function OnboardingShell({
                       ? "bg-emerald-600 text-white"
                       : active
                         ? "bg-deep-violet text-white"
-                        : "bg-ink/[0.06] text-ink/40 dark:bg-fog/[0.08] dark:text-fog/40"
+                        : "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.08] dark:text-fog/65"
                   }`}
                 >
                   {done ? (
@@ -120,7 +120,7 @@ export default function OnboardingShell({
                       ? "text-ink dark:text-fog"
                       : done
                         ? "text-ink/60 dark:text-fog/60"
-                        : "text-ink/35 dark:text-fog/35"
+                        : "text-ink/65 dark:text-fog/65"
                   }`}
                 >
                   {step.label}
@@ -174,7 +174,7 @@ export function BenefitList({
 }) {
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
         {title}
       </p>
       <ul className="mt-2.5 space-y-3">
@@ -183,7 +183,7 @@ export function BenefitList({
             <span aria-hidden className="text-[15px] leading-5">{item.icon}</span>
             <div className="min-w-0">
               <p className="text-[12.5px] font-semibold text-ink dark:text-fog">{item.label}</p>
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                 {item.body}
               </p>
             </div>
@@ -199,7 +199,7 @@ export function RequirementList({ items }: { items: string[] }) {
   const { t } = useI18n();
   return (
     <div className="rounded-[8px] border border-ink/[0.06] bg-ink/[0.02] p-4 dark:border-fog/[0.06] dark:bg-fog/[0.03]">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/40 dark:text-fog/40">
+      <p className="text-[11px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
         {t.dashboard.connect.whatNeed}
       </p>
       <ul className="mt-2 space-y-1.5">
@@ -230,7 +230,7 @@ export function CheckRow({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 h-4 w-4 shrink-0 accent-[#5b2d8e]"
+        className="mt-0.5 h-4 w-4 shrink-0 accent-[#3d1d6e]"
       />
       <span className="text-[12.5px] leading-relaxed text-ink/75 dark:text-fog/75">{children}</span>
     </label>
@@ -271,7 +271,7 @@ export function StepActions({
     <div className="mt-5 flex flex-col gap-2 border-t border-ink/[0.05] pt-4 dark:border-fog/[0.06] sm:flex-row sm:items-center">
       {children}
       {hint && (
-        <span className="text-[11px] leading-relaxed text-ink/40 dark:text-fog/40 sm:ml-auto sm:text-right">
+        <span className="text-[11px] leading-relaxed text-ink/65 dark:text-fog/65 sm:ml-auto sm:text-right">
           {hint}
         </span>
       )}
@@ -353,7 +353,7 @@ export function StepHeading({
       )}
       <h2 className="mt-1 text-[16px] font-bold text-ink dark:text-fog">{title}</h2>
       {body && (
-        <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink/50 dark:text-fog/50">{body}</p>
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">{body}</p>
       )}
     </div>
   );

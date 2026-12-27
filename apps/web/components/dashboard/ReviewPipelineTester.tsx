@@ -92,14 +92,14 @@ export default function ReviewPipelineTester() {
   return (
     <section className="rounded-[8px] border border-ink/[0.08] dark:border-fog/[0.08] bg-white dark:bg-[#1d1636] p-4 shadow-sm">
       <h2 className="text-[14px] font-bold text-ink dark:text-fog">Review pipeline test</h2>
-      <p className="mt-0.5 max-w-3xl text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+      <p className="mt-0.5 max-w-3xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
         Run classification, ticketing, handoff, and the public reply preview. This does not fetch
         from Google, publish anything, or message the customer. The preview shows exactly what
         the reviewer would receive, including the WhatsApp handoff link.
       </p>
 
       {channels.length === 0 ? (
-        <p className="mt-3 text-[12px] text-ink/55 dark:text-fog/55">
+        <p className="mt-3 text-[12px] text-ink/65 dark:text-fog/65">
           Connect a Google reviews channel before testing the pipeline.
         </p>
       ) : (
@@ -168,7 +168,7 @@ export default function ReviewPipelineTester() {
       )}
 
       {error && (
-        <p className="mt-3 rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] font-medium text-coral">
+        <p className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-medium text-red-600">
           {error}
         </p>
       )}
@@ -178,50 +178,50 @@ export default function ReviewPipelineTester() {
           <h3 className="text-[12px] font-bold text-ink dark:text-fog">Pipeline result</h3>
           <dl className="grid gap-2 text-[12px] sm:grid-cols-2">
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Issue created</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Issue created</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.issue_created ? "Yes" : "No"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Status</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Status</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.status ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Ticket</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Ticket</dt>
               <dd className="font-semibold text-deep-violet dark:text-violet-soft">{result.ticket_number ?? "No ticket"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Handoff code</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Handoff code</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.handoff_code ?? "None"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Category</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Category</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.primary_category ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Subcategory</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Subcategory</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.subcategory ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Intent</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Intent</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.intent ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Sentiment</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Sentiment</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.sentiment ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Priority</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Priority</dt>
               <dd className="font-semibold text-ink dark:text-fog">{result.priority ?? "—"}</dd>
             </div>
             <div>
-              <dt className="text-ink/45 dark:text-fog/45">Needs attention</dt>
+              <dt className="text-ink/65 dark:text-fog/65">Needs attention</dt>
               <dd className="font-semibold text-ink dark:text-fog">{String(result.needs_attention ?? false)}</dd>
             </div>
           </dl>
 
           <div className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-ink/[0.02] dark:bg-fog/[0.02] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/45 dark:text-fog/45">
+              <h4 className="text-[11px] font-bold uppercase tracking-[0.1em] text-ink/65 dark:text-fog/65">
                 Public review reply preview
               </h4>
               <span className="rounded-[8px] bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
@@ -233,7 +233,7 @@ export default function ReviewPipelineTester() {
                 {result.reply_preview}
               </p>
             ) : (
-              <p className="mt-2 text-[12px] text-ink/50 dark:text-fog/50">No reply preview was generated.</p>
+              <p className="mt-2 text-[12px] text-ink/65 dark:text-fog/65">No reply preview was generated.</p>
             )}
             {result.handoff_link ? (
               <a
@@ -257,7 +257,7 @@ export default function ReviewPipelineTester() {
           </div>
 
           {result.reply_error && (
-            <p className="text-[12px] font-medium text-coral">
+            <p className="text-[12px] font-medium text-red-600">
               Reply generation error: {result.reply_error}
             </p>
           )}
@@ -272,7 +272,7 @@ export default function ReviewPipelineTester() {
             </p>
           )}
           {result.classification_error && (
-            <p className="text-[12px] font-medium text-coral">
+            <p className="text-[12px] font-medium text-red-600">
               Classification error: {result.classification_error}
             </p>
           )}

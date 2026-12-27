@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  * this account's DMs (server-side platform filter, no channel chips).
  */
 
-const INK = "text-[var(--ui-ink)]";
+const INK = "text-[var(--ui-text)]";
 const INK2 = "text-[var(--ui-ink-2)]";
 const PANEL = "ui-panel bg-[var(--ui-surface)] p-6";
 

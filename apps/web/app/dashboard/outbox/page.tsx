@@ -43,7 +43,7 @@ function timeAgo(iso: string, locale?: string): string {
     if (h < 24) return arRtf.format(-h, "hour");
     const d = Math.floor(h / 24);
     if (d < 30) return arRtf.format(-d, "day");
-    return new Date(iso).toLocaleDateString("ar-SA", { month: "short", day: "numeric" });
+    return new Date(iso).toLocaleDateString("ar-SA-u-nu-latn", { month: "short", day: "numeric" });
   }
   const m = Math.floor(ms / 60000);
   if (m < 1) return "just now";
@@ -95,7 +95,7 @@ function Pager({ page, totalPages, onPage }: {
 }) {
   const { t, locale } = useI18n();
   const ob = t.outbox;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (totalPages <= 1) return null;
   return (
     <div className="flex items-center justify-center gap-3 pt-1">
@@ -106,7 +106,7 @@ function Pager({ page, totalPages, onPage }: {
       >
         {ob.pagerPrev}
       </button>
-      <span className="text-[11px] font-medium tabular-nums text-ink/45 dark:text-fog/45">
+      <span className="text-[11px] font-medium tabular-nums text-ink/65 dark:text-fog/65">
         {fill(ob.pagerLine, { p: fmt(page), t: fmt(totalPages) })}
       </span>
       <button
@@ -142,7 +142,7 @@ function PostedCard({ r, branchName, showBranch }: {
   const [open, setOpen] = useState(false);
   const { t, locale } = useI18n();
   const ob = t.outbox;
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   const reviewUrl = (r as ReviewReplyDTO & { review_url?: string }).review_url;
   return (
     <article className="overflow-hidden rounded-[8px] border border-ink/[0.06] bg-white shadow-sm dark:border-fog/[0.06] dark:bg-ink">
@@ -164,7 +164,7 @@ function PostedCard({ r, branchName, showBranch }: {
               {"★".repeat(Math.max(0, Math.min(5, r.rating)))}
             </span>
           </span>
-          <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ink/40 dark:text-fog/40">
+          <span className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-ink/65 dark:text-fog/65">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3 w-3 shrink-0 text-emerald-600" aria-hidden>
               <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-4h6v4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -175,7 +175,7 @@ function PostedCard({ r, branchName, showBranch }: {
           <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           {ob.live}
         </span>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className={`h-3.5 w-3.5 shrink-0 text-ink/30 transition-transform dark:text-fog/30 ${open ? "rotate-180" : ""}`} aria-hidden>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" className={`h-3.5 w-3.5 shrink-0 text-ink/65 transition-transform dark:text-fog/65 ${open ? "rotate-180" : ""}`} aria-hidden>
           <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
@@ -234,7 +234,7 @@ export default function OutboxPage() {
   const replyAction = useOutboxReplyAction();
   const { t, locale } = useI18n();
   const ob: OutboxDict = t.outbox;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const PAGE_SIZE = 10;
 
@@ -475,12 +475,12 @@ export default function OutboxPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
+    <div className="h-full overflow-y-auto space-y-5 px-4 py-4 sm:px-6 sm:py-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <Breadcrumbs items={[{ label: ob.crumbs }]} />
           <h1 className="mt-2 text-[20px] font-bold text-ink dark:text-fog">{ob.title}</h1>
-          <p className="mt-0.5 text-[13px] text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
             {ob.sub}
           </p>
         </div>
@@ -510,7 +510,7 @@ export default function OutboxPage() {
                 </option>
               ))}
             </select>
-            <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40 dark:text-fog/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65 dark:text-fog/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6 9l6 6 6-6" />
             </svg>
           </div>
@@ -553,7 +553,7 @@ export default function OutboxPage() {
             className={`flex-1 rounded-[8px] px-2 py-1.5 text-[11px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
               tab === t.key
                 ? "bg-white text-deep-violet shadow-sm dark:bg-ink"
-                : "text-ink/45 hover:text-ink/70 dark:text-fog/45"
+                : "text-ink/65 hover:text-ink/70 dark:text-fog/65"
             }`}
           >
             {t.label}
@@ -565,7 +565,7 @@ export default function OutboxPage() {
           cannot re-check is better served by no strip than a dead promise. */}
       {tab === "posted" && counts.posted > 0 && canVerify && (
         <div className="flex items-center justify-between gap-3 rounded-[8px] border border-ink/[0.06] bg-white px-4 py-3 dark:border-fog/[0.06] dark:bg-ink">
-          <p className="text-[12px] text-ink/55 dark:text-fog/55">
+          <p className="text-[12px] text-ink/65 dark:text-fog/65">
             {ob.postedHint}
           </p>
           <button
@@ -585,7 +585,7 @@ export default function OutboxPage() {
       ) : channels.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-[8px] border border-ink/[0.06] bg-white py-14 text-center dark:border-fog/[0.06] dark:bg-ink">
           <p className="text-[14px] font-semibold text-ink/70 dark:text-fog/70">{ob.noLocations}</p>
-          <p className="max-w-sm text-[12px] text-ink/45 dark:text-fog/45">
+          <p className="max-w-sm text-[12px] text-ink/65 dark:text-fog/65">
             {ob.noLocBody}
           </p>
           <Link
@@ -597,7 +597,7 @@ export default function OutboxPage() {
         </div>
       ) : tab === "flagged" ? (
         flagged.length === 0 ? (
-          <div className="rounded-[8px] border border-ink/[0.06] bg-white py-12 text-center text-[13px] text-ink/40 dark:border-fog/[0.06] dark:bg-ink dark:text-fog/40">
+          <div className="rounded-[8px] border border-ink/[0.06] bg-white py-12 text-center text-[13px] text-ink/65 dark:border-fog/[0.06] dark:bg-ink dark:text-fog/65">
             {ob.flaggedEmpty}
           </div>
         ) : (
@@ -608,14 +608,14 @@ export default function OutboxPage() {
                 key={r.id}
                 className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink"
               >
-                <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+                <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                   <span aria-label={fill(ob.starAria, { value: fmt(r.rating) })} className="font-bold text-amber-600">
                     {"★".repeat(Math.max(0, Math.min(5, r.rating)))}
                   </span>
                   <span className="truncate font-semibold text-ink dark:text-fog">
                     {r.reviewer_name ?? ob.anon}
                   </span>
-                  <span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-600 dark:bg-fog/[0.06] dark:text-fog/50">
+                  <span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-600 dark:bg-fog/[0.06] dark:text-fog/65">
                     {ob.unavailable}
                   </span>
                 </div>
@@ -624,7 +624,7 @@ export default function OutboxPage() {
                     “{r.review_text}”
                   </p>
                 )}
-                <p className="mt-1.5 text-[11px] text-ink/45">
+                <p className="mt-1.5 text-[11px] text-ink/65">
                 {ob.deletedNote}
                 </p>
               </div>
@@ -634,7 +634,7 @@ export default function OutboxPage() {
           </>
         )
       ) : visible.length === 0 ? (
-        <div className="rounded-[8px] border border-ink/[0.06] bg-white py-12 text-center text-[13px] text-ink/40 dark:border-fog/[0.06] dark:bg-ink dark:text-fog/40">
+        <div className="rounded-[8px] border border-ink/[0.06] bg-white py-12 text-center text-[13px] text-ink/65 dark:border-fog/[0.06] dark:bg-ink dark:text-fog/65">
           {tab === "pending" && ob.pendingEmpty}
           {tab === "posted" && ob.postedEmpty}
           {tab === "failed" && ob.failedEmpty}
@@ -662,7 +662,7 @@ export default function OutboxPage() {
               key={r.id}
               className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink"
             >
-              <div className="flex items-center gap-1.5 text-[11px] text-ink/50 dark:text-fog/50">
+              <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                 <span aria-label={fill(ob.starAria, { value: fmt(r.rating) })} className="font-bold text-amber-600">
                   {"★".repeat(Math.max(0, Math.min(5, r.rating)))}
                 </span>
@@ -692,13 +692,13 @@ export default function OutboxPage() {
                 </p>
               )}
               <div className="mt-2 rounded-lg bg-ink/[0.03] p-2.5 dark:bg-fog/[0.04]">
-                <p className="text-[9px] font-bold uppercase tracking-wide text-ink/40">{ob.draftLabel}</p>
+                <p className="text-[9px] font-bold uppercase tracking-wide text-ink/65">{ob.draftLabel}</p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-ink/70 dark:text-fog/70">
                   {r.reply_text || "—"}
                 </p>
               </div>
               {r.error && (
-                <p className="mt-1.5 rounded-lg bg-coral/10 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-coral">
+                <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-red-600">
                   {r.error}
                 </p>
               )}
@@ -708,7 +708,7 @@ export default function OutboxPage() {
                     <button
                       onClick={() => void onDiscard(r)}
                       disabled={busy !== null}
-                      className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] dark:text-fog/50 disabled:opacity-50"
+                      className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65 disabled:opacity-50"
                     >
                       {ob.discard}
                     </button>
@@ -726,7 +726,7 @@ export default function OutboxPage() {
                     <button
                       onClick={() => void onDiscard(r)}
                       disabled={busy !== null}
-                      className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] dark:text-fog/50 disabled:opacity-50"
+                      className="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] dark:text-fog/65 disabled:opacity-50"
                     >
                       {ob.discard}
                     </button>

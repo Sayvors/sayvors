@@ -42,7 +42,7 @@ export default function MonthlySummaryTable({
 
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">Could not load monthly history.</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">Could not load monthly history.</p>
           <button type="button" onClick={onRetry} className={`inline-flex min-h-11 items-center rounded-[8px] border border-[#3D1D6E]/25 bg-white px-3 text-[10px] font-bold text-[#3D1D6E] ${FOCUS}`}>
             {t.common.retry}
           </button>
@@ -50,14 +50,14 @@ export default function MonthlySummaryTable({
       ) : null}
 
       {loading ? (
-        <p className="mt-3 text-[11px] text-[#6F6685]">Loading monthly history…</p>
+        <p className="mt-3 text-[11px] text-[#5A5270]">Loading monthly history…</p>
       ) : months.length === 0 ? (
-        <p className="mt-3 text-[11px] text-[#6F6685]">No monthly summary yet. It fills after reviews are fetched/refreshed.</p>
+        <p className="mt-3 text-[11px] text-[#5A5270]">No monthly summary yet. It fills after reviews are fetched/refreshed.</p>
       ) : (
         <div className="mt-3 overflow-x-auto">
           <table className="min-w-full border-collapse text-left text-[11px]">
             <thead>
-              <tr className="border-b border-[var(--ui-line)] text-[#6F6685]">
+              <tr className="border-b border-[var(--ui-line)] text-[#5A5270]">
                 <th className="py-2 pr-3 font-semibold">Month</th>
                 {subjects.map((s) => (
                   <th key={s.key} className="py-2 pr-3 font-semibold">
@@ -78,7 +78,7 @@ export default function MonthlySummaryTable({
                           <div className="space-y-0.5">
                             <div><span className="font-semibold text-[#14101F]">{m.review_count}</span> reviews</div>
                             <div>{m.avg_rating == null ? "—" : `${m.avg_rating.toFixed(2)} ★`}</div>
-                            <div className="text-[10px] text-[#6F6685]">
+                            <div className="text-[10px] text-[#5A5270]">
                               {m.positive_count}+ / {m.neutral_count}= / {m.negative_count}-
                               {m.coverage_capped ? " · capped" : ""}
                             </div>

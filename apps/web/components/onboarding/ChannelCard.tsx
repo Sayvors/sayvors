@@ -16,7 +16,7 @@ export default function ChannelCard({ name, icon, color, soon = false, connected
       </div>
       <div className="flex-1">
         <p className="text-[14px] font-semibold text-ink dark:text-fog">{name}</p>
-        <p className="text-[12px] text-ink/40 dark:text-fog/40">
+        <p className="text-[12px] text-ink/65 dark:text-fog/65">
           {connected ? "Connected" : soon ? "Coming soon" : "Not connected yet"}
         </p>
       </div>
@@ -25,7 +25,7 @@ export default function ChannelCard({ name, icon, color, soon = false, connected
           Connected
         </span>
       ) : soon ? (
-        <span className="rounded-full bg-ink/[0.04] px-3 py-1 text-[11px] font-semibold text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40">
+        <span className="rounded-full bg-ink/[0.04] px-3 py-1 text-[11px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
           Soon
         </span>
       ) : (

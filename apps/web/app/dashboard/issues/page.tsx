@@ -47,7 +47,7 @@ const STATUS_ORDER: LocationIssue["status"][] = [
 ];
 
 const STATUS_STYLE: Record<LocationIssue["status"], string> = {
-  open: "bg-coral/10 text-coral ring-1 ring-coral/25",
+  open: "bg-red-50 text-red-600 ring-1 ring-red-200",
   in_progress: "bg-amber-50 text-amber-700 ring-1 ring-amber-200",
   done: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
   dismissed: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]",
@@ -110,7 +110,7 @@ function IssueRow({
   const [savingNote, setSavingNote] = useState(false);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const saveNote = async () => {
@@ -142,12 +142,12 @@ function IssueRow({
           >
             <div className="flex flex-wrap items-center gap-2">
               {showLocation && issue.channel_name && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[9.5px] font-semibold text-[var(--ui-ink)]">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[9.5px] font-semibold text-[var(--ui-text)]">
                   <GoogleBusinessLogo size={11} />
                   <span className="truncate">{issue.channel_name}</span>
                 </span>
               )}
-              <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[14px] font-bold text-[var(--ui-text)]">
                 {issue.subject_label}
               </h3>
               <StatusPill status={issue.status} />
@@ -155,14 +155,14 @@ function IssueRow({
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
               <Stars rating={issue.avg_rating} />
-              <span className="font-semibold text-[var(--ui-ink)]">
+              <span className="font-semibold text-[var(--ui-text)]">
                 {issue.review_count === 1 ? iu.negOne : fill(iu.negN, { neg: fmt(issue.negative_count), total: fmt(issue.review_count) })}
               </span>
               <span>{fill(iu.avgLine, { avg: fmt(Math.round(issue.avg_rating * 10) / 10) })}</span>
             </div>
 
             {issue.title && (
-              <p className="mt-2 text-[12.5px] leading-5 text-[var(--ui-ink)]">
+              <p className="mt-2 text-[12.5px] leading-5 text-[var(--ui-text)]">
                 <span className="font-semibold">{iu.fixLabel}</span> {issue.title}
               </p>
             )}
@@ -185,7 +185,7 @@ function IssueRow({
                 type="button"
                 onClick={() => onUpdate({ status: "in_progress" })}
                 disabled={updating}
-                className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
+                className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
               >
                 {iu.start}
               </button>
@@ -242,7 +242,7 @@ function IssueRow({
               <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">
                 {iu.whatToDo}
               </p>
-              <p className="mt-1 text-[12px] leading-5 text-[var(--ui-ink)]">
+              <p className="mt-1 text-[12px] leading-5 text-[var(--ui-text)]">
                 {issue.detail}
               </p>
             </div>
@@ -281,7 +281,7 @@ function IssueRow({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="text-[11.5px] font-semibold text-[var(--ui-ink)]">
+                          <span className="text-[11.5px] font-semibold text-[var(--ui-text)]">
                             {e.reviewer || iu.reviewerFallback}
                           </span>
                           <Stars rating={e.rating} size={11} />
@@ -292,7 +292,7 @@ function IssueRow({
                           )}
                         </div>
                         <p
-                          className="mt-1 text-[12px] leading-5 text-[var(--ui-ink)]"
+                          className="mt-1 text-[12px] leading-5 text-[var(--ui-text)]"
                           dir="auto"
                         >
                           “{e.quote}”
@@ -326,7 +326,7 @@ function IssueRow({
               rows={2}
               maxLength={2000}
               placeholder={iu.notePh}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
             />
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -365,7 +365,7 @@ function ProblemRow({
   const [savingNote, setSavingNote] = useState(false);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const saveNote = async () => {
@@ -396,18 +396,18 @@ function ProblemRow({
             className="min-w-0 flex-1 rounded-[8px] text-left outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[9.5px] font-semibold text-[var(--ui-ink)]">
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-[var(--ui-sunken)] px-2 py-0.5 text-[9.5px] font-semibold text-[var(--ui-text)]">
                 <GoogleBusinessLogo size={11} />
                 <span className="truncate">{issue.channel_name ?? iu.allLocations}</span>
               </span>
-              <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[14px] font-bold text-[var(--ui-text)]">
                 {issue.problem}
               </h3>
               <StatusPill status={issue.status} />
             </div>
 
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
-              <span className="font-semibold text-[var(--ui-ink)]">
+              <span className="font-semibold text-[var(--ui-text)]">
                 {fill(iu.problemMentions, { n: fmt(issue.mentions_last) })} · {fill(iu.problemImpact, { n: fmt(issue.impact_last) })}
               </span>
               <Stars rating={issue.avg_rating} />
@@ -415,7 +415,7 @@ function ProblemRow({
             </div>
 
             {issue.title && (
-              <p className="mt-2 text-[12.5px] leading-5 text-[var(--ui-ink)]">
+              <p className="mt-2 text-[12.5px] leading-5 text-[var(--ui-text)]">
                 <span className="font-semibold">{iu.fixLabel}</span> {issue.title}
               </p>
             )}
@@ -429,7 +429,7 @@ function ProblemRow({
           <div className="flex shrink-0 flex-wrap items-center gap-1.5">
             {issue.status === "open" && (
               <button type="button" onClick={() => onUpdate({ status: "in_progress" })} disabled={updating}
-                className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40">
+                className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40">
                 {iu.start}
               </button>
             )}
@@ -467,7 +467,7 @@ function ProblemRow({
           {issue.detail && (
             <div className="rounded-[8px] border-l-2 border-deep-violet/50 bg-[var(--ui-sunken)] px-3 py-2.5">
               <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{iu.whatToDo}</p>
-              <p className="mt-1 text-[12px] leading-5 text-[var(--ui-ink)]">{issue.detail}</p>
+              <p className="mt-1 text-[12px] leading-5 text-[var(--ui-text)]">{issue.detail}</p>
             </div>
           )}
 
@@ -488,10 +488,10 @@ function ProblemRow({
                     <CustomerAvatar name={e.reviewer ?? null} url={e.reviewer_photo_url ?? null} size="sm" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-[11.5px] font-semibold text-[var(--ui-ink)]">{e.reviewer || iu.reviewerFallback}</span>
+                        <span className="text-[11.5px] font-semibold text-[var(--ui-text)]">{e.reviewer || iu.reviewerFallback}</span>
                         <Stars rating={e.rating} size={11} />
                       </div>
-                      <p className="mt-1 text-[12px] leading-5 text-[var(--ui-ink)]" dir="auto">“{e.quote}”</p>
+                      <p className="mt-1 text-[12px] leading-5 text-[var(--ui-text)]" dir="auto">“{e.quote}”</p>
                     </div>
                   </div>
                 </li>
@@ -507,7 +507,7 @@ function ProblemRow({
               rows={2}
               maxLength={2000}
               placeholder={iu.notePh}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
             />
           </label>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -538,7 +538,7 @@ function IssuesContent() {
   const [actionError, setActionError] = useState<string | null>(null);
   const { t, locale } = useI18n();
   const iu = t.issues;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const refreshMutation = useRefreshIssues();
   const updateMutation = useUpdateIssue();
@@ -649,7 +649,7 @@ function IssuesContent() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[var(--ui-ink-2)]">
@@ -658,7 +658,7 @@ function IssuesContent() {
                 {iu.eyebrow}
               </span>
             </div>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {iu.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -670,7 +670,7 @@ function IssuesContent() {
               value={channel}
               onChange={(event) => setChannel(event.target.value)}
               aria-label={iu.locationAria}
-              className="h-9 min-w-0 flex-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11px] font-semibold text-[var(--ui-ink)] outline-none sm:flex-none"
+              className="h-9 min-w-0 flex-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11px] font-semibold text-[var(--ui-text)] outline-none sm:flex-none"
             >
               <option value="">{iu.allLocations}</option>
               {channels.map((c) => (
@@ -692,16 +692,16 @@ function IssuesContent() {
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: iu.status.open, value: fmt(summary.open), tone: "text-coral" },
+            { label: iu.status.open, value: fmt(summary.open), tone: "text-red-600" },
             { label: iu.status.in_progress, value: fmt(summary.inProgress), tone: "text-amber-700" },
             { label: iu.status.done, value: fmt(summary.fixed), tone: "text-emerald-700" },
-            { label: iu.issueAvg, value: summary.avgRating ? `${fmt(Math.round(summary.avgRating * 10) / 10)}★` : "—", tone: "text-[var(--ui-ink)]" },
+            { label: iu.issueAvg, value: summary.avgRating ? `${fmt(Math.round(summary.avgRating * 10) / 10)}★` : "—", tone: "text-[var(--ui-text)]" },
           ].map((stat) => (
             <div key={stat.label} className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
                 {stat.label}
               </p>
-              <p className={`mt-1 text-[18px] font-bold tabular-nums ${stat.tone}`}>
+              <p className={`mt-1 font-display text-[18px] font-bold tabular-nums ${stat.tone}`}>
                 {stat.value}
               </p>
             </div>
@@ -714,7 +714,7 @@ function IssuesContent() {
           </p>
         )}
         {error && (
-          <p className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+          <p className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] text-red-600 ring-1 ring-red-200">
             {error}
           </p>
         )}
@@ -746,7 +746,7 @@ function IssuesContent() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ui-sunken)]">
               <GoogleBusinessLogo size={28} />
             </div>
-            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-ink)]">
+            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-text)]">
               {iu.emptyTitle}
             </p>
             <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-[var(--ui-ink-2)]">

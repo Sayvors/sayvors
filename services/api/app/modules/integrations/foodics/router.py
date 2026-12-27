@@ -24,6 +24,14 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/integrations/foodics", tags=["foodics"])
 
+
+async def _require_foodics_feature(tenant_id: str) -> None:
+    """Advanced POS integrations are Enterprise-only (`integrations_api`)."""
+    from ....modules.billing.entitlements import check_feature
+
+    await check_feature(tenant_id, "integrations_api")
+
+
 # Echo only known codes back to the browser: a crafted callback URL must not
 # be able to put arbitrary text in the redirect query.
 _ERROR_CODES = {
@@ -77,6 +85,7 @@ async def connect(
     db: AsyncSession = Depends(get_db),
 ):
     """Create the OAuth transaction and return the URL the browser opens."""
+    await _require_foodics_feature(tenant_id_of(user))
     from ...channels.oauth_binding import set_binding_cookie
 
     try:
@@ -203,6 +212,7 @@ async def list_connections(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_foodics_feature(tenant_id_of(user))
     rows = await _service.list_connections(db, tenant_id_of(user))
     return [_out(r) for r in rows]
 
@@ -215,6 +225,7 @@ async def disconnect(
     db: AsyncSession = Depends(get_db),
 ):
     """Revoke at Foodics (best effort) and purge the tenant's connection."""
+    await _require_foodics_feature(tenant_id_of(user))
     if not await _service.disconnect(db, tenant_id_of(user), connection_id):
         raise HTTPException(404, "Foodics connection not found")
 
@@ -253,6 +264,7 @@ async def foodics_analytics(
     """
     from .analytics import analytics
 
+    await _require_foodics_feature(tenant_id_of(user))
     return await analytics(db, tenant_id_of(user), days=days)
 
 
@@ -264,6 +276,7 @@ async def list_products(
     db: AsyncSession = Depends(get_db),
 ):
     """Synced Foodics products (our catalog mirror - no live Foodics call)."""
+    await _require_foodics_feature(tenant_id_of(user))
     items = await _service.list_products(db, tenant_id_of(user), search=search)
     return {"items": items}
 
@@ -275,6 +288,7 @@ async def menu(
     db: AsyncSession = Depends(get_db),
 ):
     """The synced menu grouped by Foodics category."""
+    await _require_foodics_feature(tenant_id_of(user))
     groups = await _service.menu_groups(db, tenant_id_of(user))
     return {"groups": groups}
 
@@ -286,6 +300,7 @@ async def list_branches(
     db: AsyncSession = Depends(get_db),
 ):
     """Foodics branches (live) with the tenant's Sayvors mapping attached."""
+    await _require_foodics_feature(tenant_id_of(user))
     try:
         connection, rows = await _service.list_branches(db, tenant_id_of(user))
     except _service.FoodicsConnectError as e:
@@ -306,6 +321,7 @@ async def map_branch(
     db: AsyncSession = Depends(get_db),
 ):
     """Map one Foodics branch to an owned location (or unmap with null)."""
+    await _require_foodics_feature(tenant_id_of(user))
     try:
         link = await _service.save_branch_mapping(
             db,

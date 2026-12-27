@@ -23,6 +23,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.deps import get_db
+from ..billing.entitlements import require_feature
 from ..profile.service import AVATAR_MAX_BYTES, _image_extension, _looks_like_image
 from ..team.context import TenantContext, require_perm
 from .models import ReviewInsight, ReviewStaffMention, StaffMember
@@ -34,7 +35,11 @@ from .staff_mentions import (
 )
 from .staff_profile import serialize_employee, staff_profile
 
-router = APIRouter(prefix="/api/v1/staff", tags=["staff"])
+router = APIRouter(
+    prefix="/api/v1/staff",
+    tags=["staff"],
+    dependencies=[Depends(require_feature("employee_mentions"))],
+)
 
 logger = logging.getLogger(__name__)
 

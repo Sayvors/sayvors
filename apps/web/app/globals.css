@@ -3,13 +3,15 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8f6ff;
-  --foreground: #1a1230;
+  --background: #f4f2f7;
+  --foreground: #14101f;
   --sidebar-bg: #1e1547;
   --sidebar-text: #c4b8e8;
   --card-bg: #ffffff;
   --card-border: #e8e0f5;
   --accent-soft: #f0eaff;
+  --ui-page: #f4f2f7;
+  --ui-text: #14101f;
 }
 
 .dark {
@@ -20,19 +22,114 @@
   --card-bg: #1e1a2e;
   --card-border: #2a2440;
   --accent-soft: #2a1f45;
+  --color-deep-violet: #6b3fb5;
+  --ui-page: #14101f;
+  --ui-text: #f4f2f7;
 }
 
 @theme {
-  --color-deep-violet: #5b2d8e;
+  --color-deep-violet: #3d1d6e;
   --color-violet-light: #8b5cf6;
   --color-violet-soft: #c4b5fd;
-  --color-magenta: #d946a8;
+  --color-magenta: #b0338a;
   --color-coral: #ff4f6e;
-  --color-amber: #f59e0b;
-  --color-emerald: #10b981;
   --color-sky: #0ea5e9;
-  --color-ink: #1a1230;
-  --color-fog: #f8f6ff;
+  --color-ink: #14101f;
+  --color-fog: #f4f2f7;
+
+  /* Status palette: one green, one amber and one red for status only.
+   * Every emerald/green, amber/yellow/orange and red/rose utility resolves
+   * through these ramps, so badges, notices and errors share one colour. */
+  --color-status-green: #0f7a52;
+  --color-status-amber: #946300;
+  --color-status-red: #b42318;
+
+  --color-emerald: #0f7a52;
+  --color-emerald-50: #e8f4ee;
+  --color-emerald-100: #d1e9de;
+  --color-emerald-200: #a3d3bc;
+  --color-emerald-300: #6fb99a;
+  --color-emerald-400: #3b9e78;
+  --color-emerald-500: #0f7a52;
+  --color-emerald-600: #0b6b47;
+  --color-emerald-700: #08583a;
+  --color-emerald-800: #06462f;
+  --color-emerald-900: #043525;
+  --color-emerald-950: #021f15;
+  --color-green: #0f7a52;
+  --color-green-50: #e8f4ee;
+  --color-green-100: #d1e9de;
+  --color-green-200: #a3d3bc;
+  --color-green-300: #6fb99a;
+  --color-green-400: #3b9e78;
+  --color-green-500: #0f7a52;
+  --color-green-600: #0b6b47;
+  --color-green-700: #08583a;
+  --color-green-800: #06462f;
+  --color-green-900: #043525;
+  --color-green-950: #021f15;
+
+  --color-amber: #946300;
+  --color-amber-50: #fcf5e8;
+  --color-amber-100: #f8eacf;
+  --color-amber-200: #f0d5a1;
+  --color-amber-300: #e4b96a;
+  --color-amber-400: #c99a3c;
+  --color-amber-500: #946300;
+  --color-amber-600: #855800;
+  --color-amber-700: #6e4900;
+  --color-amber-800: #573a00;
+  --color-amber-900: #412b00;
+  --color-amber-950: #2a1c00;
+  --color-yellow: #946300;
+  --color-yellow-50: #fcf5e8;
+  --color-yellow-100: #f8eacf;
+  --color-yellow-200: #f0d5a1;
+  --color-yellow-300: #e4b96a;
+  --color-yellow-400: #c99a3c;
+  --color-yellow-500: #946300;
+  --color-yellow-600: #855800;
+  --color-yellow-700: #6e4900;
+  --color-yellow-800: #573a00;
+  --color-yellow-900: #412b00;
+  --color-yellow-950: #2a1c00;
+  --color-orange: #946300;
+  --color-orange-50: #fcf5e8;
+  --color-orange-100: #f8eacf;
+  --color-orange-200: #f0d5a1;
+  --color-orange-300: #e4b96a;
+  --color-orange-400: #c99a3c;
+  --color-orange-500: #946300;
+  --color-orange-600: #855800;
+  --color-orange-700: #6e4900;
+  --color-orange-800: #573a00;
+  --color-orange-900: #412b00;
+  --color-orange-950: #2a1c00;
+
+  --color-red: #b42318;
+  --color-red-50: #fdedeb;
+  --color-red-100: #fad9d5;
+  --color-red-200: #f3b3ac;
+  --color-red-300: #e7857a;
+  --color-red-400: #d65246;
+  --color-red-500: #b42318;
+  --color-red-600: #9e1d14;
+  --color-red-700: #841810;
+  --color-red-800: #6b130d;
+  --color-red-900: #520e0a;
+  --color-red-950: #350806;
+  --color-rose: #b42318;
+  --color-rose-50: #fdedeb;
+  --color-rose-100: #fad9d5;
+  --color-rose-200: #f3b3ac;
+  --color-rose-300: #e7857a;
+  --color-rose-400: #d65246;
+  --color-rose-500: #b42318;
+  --color-rose-600: #9e1d14;
+  --color-rose-700: #841810;
+  --color-rose-800: #6b130d;
+  --color-rose-900: #520e0a;
+  --color-rose-950: #350806;
 }
 
 @theme inline {
@@ -43,16 +140,30 @@
   --color-card: var(--card-bg);
   --color-card-border: var(--card-border);
   --color-accent-soft: var(--accent-soft);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Inter is Latin-only; include Plex Arabic in the `font-sans` token so
+     every element that opts into the Tailwind utility (including the
+     dashboard shell) still gets the Arabic face instead of a system
+     fallback. */
+  --font-sans: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* Sora is only for page titles and key figures (it sets wider than Inter). */
+  --font-display: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* No monospace figures in the product UI: legacy font-mono utilities
+     resolve to Inter so figures, labels and tables stay on the body face. */
+  --font-mono: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  /* Geist is Latin-only, so the Arabic face must sit behind it in the stack:
-     Latin glyphs are served by Geist, Arabic by Plex Arabic. */
-  font-family: var(--font-geist-sans), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+  /* Inter has no Arabic glyphs, so Plex Arabic sits directly behind it:
+     Latin glyphs use Inter, Arabic uses IBM Plex Sans Arabic. */
+  font-family: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Every page title uses Sora in Ink; Arabic glyphs fall through to Plex Arabic. */
+h1 {
+  color: var(--foreground);
+  font-family: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
 }
 
 /*
@@ -216,18 +327,18 @@ html[lang="ar"] {
   background: white;
   padding: 0.5rem 0.75rem;
   font-size: 13px;
-  color: #1a1230;
+  color: #14101f;
   outline: none;
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .input-field:focus {
-  border-color: rgba(91, 45, 142, 0.3);
-  box-shadow: 0 0 0 3px rgba(91, 45, 142, 0.08);
+  border-color: rgba(61, 29, 110, 0.3);
+  box-shadow: 0 0 0 3px rgba(61, 29, 110, 0.08);
 }
 .dark .input-field {
   border-color: rgba(248, 246, 255, 0.1);
   background: #1e1a2e;
-  color: #f8f6ff;
+  color: #f4f2f7;
 }
 .dark .input-field:focus {
   border-color: rgba(139, 92, 246, 0.3);
@@ -239,7 +350,7 @@ html[lang="ar"] {
   align-items: center;
   gap: 0.375rem;
   border-radius: 8px;
-  background: #5b2d8e;
+  background: #3d1d6e;
   padding: 0.5rem 1rem;
   font-size: 13px;
   font-weight: 600;
@@ -260,7 +371,7 @@ html[lang="ar"] {
   padding: 0.5rem 1rem;
   font-size: 13px;
   font-weight: 600;
-  color: #1a1230;
+  color: #14101f;
   transition: background 0.15s;
 }
 .btn-secondary:hover {
@@ -269,7 +380,7 @@ html[lang="ar"] {
 .dark .btn-secondary {
   border-color: rgba(248, 246, 255, 0.1);
   background: transparent;
-  color: #f8f6ff;
+  color: #f4f2f7;
 }
 .dark .btn-secondary:hover {
   background: rgba(248, 246, 255, 0.04);
@@ -288,35 +399,33 @@ html[lang="ar"] {
  * and no tinted shadow stacks - an earlier clay pass was rejected.
  */
 .team-ui {
-  /* --ui-ink: #383838; */
-  /* --ui-ink: #ac334d; */
-    /* --ui-ink: #181818; */
-  /* Values follow the /dashboard design: Deep Violet ink on the lavender
-   * page. Names unchanged — every consumer keeps working. */
-  --ui-ink: #3d1d6e; /* brand Deep Violet — /dashboard's accent */
+  /* Text uses Ink; `--ui-ink` stays the Deep Violet action/accent fill. */
+  --ui-ink: #3d1d6e; /* brand Deep Violet — action fill and active accents */
   --ui-on-ink: #ffffff; /* text on an ink-filled surface */
-  --ui-ink-2: rgba(61, 29, 110, 0.62); /* secondary text on white/#f3f0ff */
+  --ui-text: #14101f; /* primary text on the Fog page */
+  --ui-ink-2: rgba(20, 16, 31, 0.65); /* secondary text: >=4.5:1 on Fog/white */
   --ui-line: rgba(61, 29, 110, 0.14);
   --ui-line-strong: rgba(61, 29, 110, 0.28);
   --ui-surface: #ffffff;
   --ui-sunken: #e7e1f6; /* deep-violet wash over the page */
-  --ui-page: #f3f0ff; /* the /dashboard page */
+  --ui-page: #f4f2f7; /* Fog — the dashboard page */
 
   background: var(--ui-page);
-  color: var(--ui-ink);
+  color: var(--ui-text);
 }
 
-/* Dark mode is the same three colours inverted: white ink on a black page,
- * white surfaces at low alpha so the hue never shifts. */
+/* Dark mode is the same three colours inverted: light ink on Ink, white
+ * surfaces at low alpha so the hue never shifts. */
 .dark .team-ui {
   --ui-ink: #ffffff;
   --ui-on-ink: #000000;
-  --ui-ink-2: rgba(255, 255, 255, 0.66);
+  --ui-text: #f4f2f7;
+  --ui-ink-2: rgba(244, 242, 247, 0.68);
   --ui-line: rgba(255, 255, 255, 0.14);
   --ui-line-strong: rgba(255, 255, 255, 0.26);
   --ui-surface: rgba(255, 255, 255, 0.06);
   --ui-sunken: rgba(255, 255, 255, 0.03);
-  --ui-page: #000000;
+  --ui-page: #14101f;
 
   background: var(--ui-page);
 }
@@ -415,20 +524,20 @@ html[lang="ar"] {
  * active research; semantic green/amber/red appear only as small status marks.
  * No gradients, blur, or translucent panels. */
 .ai-visibility-ui {
-  --ai-page: #f1f2f5;
+  --ai-page: #f4f2f7;
   --ai-surface: #ffffff;
   --ai-ink: #14101f;
   --ai-ink-2: #3b2d5e;
-  --ai-muted: #6f6684;
+  --ai-muted: #5a5270;
   --ai-line: #e5e0ec;
   --ai-line-strong: #cfc6de;
   --ai-accent: #3d1d6e;
   --ai-signal: #b0338a;
   --ai-signal-soft: #f8eaf4;
   --ai-sunken: #f4f2f7;
-  --ai-ok: #087f5b;
-  --ai-warn: #9a6700;
-  --ai-danger: #c2354f;
+  --ai-ok: #0f7a52;
+  --ai-warn: #946300;
+  --ai-danger: #b42318;
   --ai-space-1: 0.25rem;
   --ai-space-2: 0.5rem;
   --ai-space-3: 0.75rem;
@@ -460,9 +569,9 @@ html[lang="ar"] {
   --ai-signal: #e78ac5;
   --ai-signal-soft: #35203b;
   --ai-sunken: #262033;
-  --ai-ok: #6ee7b7;
-  --ai-warn: #fcd34d;
-  --ai-danger: #ff8fa3;
+  --ai-ok: #6fb99a;
+  --ai-warn: #e4b96a;
+  --ai-danger: #e7857a;
   --ai-shadow-panel: 0 18px 44px -34px rgba(0, 0, 0, 0.75);
   --ai-shadow-control: 0 8px 18px -12px rgba(0, 0, 0, 0.85);
 }
@@ -559,7 +668,7 @@ html[lang="ar"] {
 
 .ai-metric-value {
   margin-top: var(--ai-space-2);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-sora), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   font-size: clamp(1.75rem, 3vw, 2.5rem);
   font-weight: 700;
   line-height: 1;
@@ -569,7 +678,7 @@ html[lang="ar"] {
 
 .ai-eyebrow {
   color: var(--ai-muted);
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: var(--font-inter), var(--font-arabic), ui-sans-serif, system-ui, sans-serif;
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -743,7 +852,7 @@ html[lang="ar"] {
   border-radius: 8px;
   border: 1px solid rgba(20, 16, 31, 0.1);
   background: var(--ui-surface);
-  color: var(--ui-ink);
+  color: var(--ui-text);
   transition: background-color 150ms ease;
 }
 .dark .clay-btn-secondary {

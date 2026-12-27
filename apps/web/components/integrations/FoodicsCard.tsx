@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -105,6 +107,7 @@ export default function FoodicsCard() {
   const [rows, setRows] = useState<FoodicsConnection[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const [notice, setNotice] = useState(() => initialNotice(copy));
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -114,7 +117,12 @@ export default function FoodicsCard() {
       setRows(data as FoodicsConnection[]);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : copy.loadFail);
+      if (isEntitlementError(e)) {
+        setLockedFeature(e.feature ?? "integrations_api");
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : copy.loadFail);
+      }
       setRows([]);
     }
   }, [copy.loadFail]);
@@ -180,12 +188,12 @@ export default function FoodicsCard() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
-          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
             {copy.sub}
           </p>
         </div>
         {rows && rows.length === 0 && (
-          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
             {copy.notConnected}
           </span>
         )}
@@ -203,7 +211,9 @@ export default function FoodicsCard() {
           {notice.text}
         </p>
       )}
-      {error && (
+      {lockedFeature ? (
+        <PlanRequiredCard feature={lockedFeature} compact className="mt-3" />
+      ) : error && (
         <p role="alert" className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
           {error}
         </p>
@@ -222,7 +232,7 @@ export default function FoodicsCard() {
             {busy ? copy.connecting : copy.connect}
           </button>
           {!enabled && (
-            <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.paused}</p>
+            <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.paused}</p>
           )}
         </div>
       ) : (
@@ -242,7 +252,7 @@ export default function FoodicsCard() {
                 <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
                   {row.business_name || "Foodics"}
                 </span>
-                <span className="block text-[11px] text-ink/45 dark:text-fog/45">
+                <span className="block text-[11px] text-ink/65 dark:text-fog/65">
                   {statusLabel(row.status)}
                   {row.last_error ? ` · ${row.last_error.slice(0, 80)}` : ""}
                 </span>
@@ -259,7 +269,7 @@ export default function FoodicsCard() {
                 <button
                   type="button"
                   onClick={() => setConfirmId(null)}
-                  className={`text-[11.5px] font-semibold text-ink/45 underline underline-offset-2 dark:text-fog/45 ${FOCUS}`}
+                  className={`text-[11.5px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65 ${FOCUS}`}
                 >
                   {copy.cancel}
                 </button>
@@ -269,7 +279,7 @@ export default function FoodicsCard() {
         </ul>
       )}
 
-      <p className="mt-3 border-t border-ink/[0.06] pt-2 text-[10.5px] text-ink/35 dark:border-fog/[0.08] dark:text-fog/35">
+      <p className="mt-3 border-t border-ink/[0.06] pt-2 text-[10.5px] text-ink/65 dark:border-fog/[0.08] dark:text-fog/65">
         {copy.sandbox}
       </p>
     </section>

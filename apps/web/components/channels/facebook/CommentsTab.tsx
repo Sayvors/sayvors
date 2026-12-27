@@ -36,7 +36,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
  */
 
 const ACTION =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40";
 const ACTION_DANGER =
   "rounded-[8px] border border-red-300 bg-[var(--ui-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-40 dark:border-red-500/40 dark:hover:bg-red-500/10";
 
@@ -109,7 +109,7 @@ function ReplyBox({
           maxLength={5000}
           aria-label={g.replyAria}
           placeholder={g.replyPh}
-          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] leading-relaxed text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+          className="min-h-[38px] flex-1 resize-y rounded-[8px] border border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] leading-relaxed text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
         />
         <button
           type="button"
@@ -261,7 +261,7 @@ export default function CommentsTab({
   const { t, locale } = useI18n();
   const m = t.channelHub.facebook.comments;
   const fmt = (n: number) =>
-    new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
 
   // Event handlers (retry, realtime socket) own the synchronous reset; the
   // effect's promise callbacks own everything after the await.
@@ -319,7 +319,7 @@ export default function CommentsTab({
       description={m.body}
       action={
         !loading && !error && rows.length > 0 ? (
-          <span className="ui-chip gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+          <span className="ui-chip gap-1.5 px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-text)]">
             <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
             {fill(m.stored, { count: fmt(rows.length) })}
           </span>

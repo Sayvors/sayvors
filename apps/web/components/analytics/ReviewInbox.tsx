@@ -14,14 +14,14 @@ type StatusFilter = "all" | "replied" | "unanswered";
  * negative/high = urgent → ink-inverted; positive/medium = sunken + ink;
  * neutral/low = muted ink-2 on sunken. */
 const SENTIMENT_STYLES: Record<string, string> = {
-  positive: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
+  positive: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   neutral: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
-  negative: "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]",
+  negative: "bg-[#3D1D6E] text-[var(--ui-on-ink)]",
 };
 
 const SEVERITY_STYLES: Record<string, string> = {
-  high: "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]",
-  medium: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]",
+  high: "bg-[#3D1D6E] text-[var(--ui-on-ink)]",
+  medium: "bg-[var(--ui-sunken)] text-[var(--ui-text)]",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]",
 };
 
@@ -33,7 +33,7 @@ function Stars({ rating }: { rating: number }) {
           key={s}
           viewBox="0 0 24 24"
           fill="currentColor"
-          className={`h-3.5 w-3.5 ${s <= Math.round(rating) ? "text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)]"}`}
+          className={`h-3.5 w-3.5 ${s <= Math.round(rating) ? "text-[var(--ui-text)]" : "text-[var(--ui-ink-2)]"}`}
           aria-hidden
         >
           <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z" />
@@ -57,13 +57,13 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
   return (
     <article
       className="ui-card min-w-0 text-left"
-      style={{ fontFamily: "Roboto, Arial, sans-serif" }}
+      style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
     >
       {/* Header — avatar + name + time */}
       <div className="flex items-start gap-3 px-4 pt-4">
         <ReviewAvatar name={review.reviewer_name ?? "Anonymous"} photoUrl={review.reviewer_photo_url} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium leading-5 text-[var(--ui-ink)]">
+          <p className="truncate text-[14px] font-medium leading-5 text-[var(--ui-text)]">
             {review.reviewer_name ?? "Anonymous"}
           </p>
           <p className="mt-0.5 text-[12px] leading-4 text-[var(--ui-ink-2)]">
@@ -84,7 +84,7 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
 
       {/* Comment */}
       {review.review_text && (
-        <p className="whitespace-pre-wrap break-words px-4 pt-2 text-[13px] leading-[20px] text-[var(--ui-ink)]">
+        <p className="whitespace-pre-wrap break-words px-4 pt-2 text-[13px] leading-[20px] text-[var(--ui-text)]">
           {review.review_text}
         </p>
       )}
@@ -103,7 +103,7 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
             </span>
           ))}
           {(review.products ?? []).map((p, i) => (
-            <span key={`p-${p.name}-${i}`} className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ui-ink)]">
+            <span key={`p-${p.name}-${i}`} className="rounded-[8px] bg-[var(--ui-sunken)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ui-text)]">
               {p.name}
             </span>
           ))}
@@ -114,12 +114,12 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--ui-line)] px-4 py-3">
         {review.replied ? (
           <span className="inline-flex items-center gap-1.5 text-[12px] font-medium leading-4 text-[var(--ui-ink-2)]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--ui-ink-2)]" />
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
             Replied
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold leading-4 text-[var(--ui-ink)]">
-            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--ui-ink)]" />
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold leading-4 text-[var(--ui-text)]">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[#3D1D6E]" />
             Needs reply
           </span>
         )}
@@ -205,14 +205,14 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
   const filterBtn = (active: boolean) =>
     `rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
       active
-        ? "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"
+        ? "bg-[#3D1D6E] text-[var(--ui-on-ink)]"
         : "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] hover:bg-[var(--ui-line)]"
     }`;
 
   return (
     <section aria-label="AI Review Inbox" className="ui-card p-5">
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">
+        <h3 className="text-[14px] font-bold text-[var(--ui-text)]">
           AI Review Inbox
           <span className="ml-2 text-[11px] font-medium text-[var(--ui-ink-2)]">{total} reviews</span>
         </h3>
@@ -227,7 +227,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search reviews..."
             aria-label="Search reviews"
-            className="ui-input h-8 w-full bg-[var(--ui-surface)] pl-8 pr-3 text-[12px] text-[var(--ui-ink)] placeholder:text-[var(--ui-ink-2)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-44"
+            className="ui-input h-8 w-full bg-[var(--ui-surface)] pl-8 pr-3 text-[12px] text-[var(--ui-text)] placeholder:text-[var(--ui-ink-2)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] sm:w-44"
           />
         </div>
       </div>
@@ -271,7 +271,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
       ) : error ? (
         <div className="flex flex-col items-center gap-2 py-8 text-center">
           <p className="text-[12px] text-[var(--ui-ink-2)]">Couldn&apos;t load reviews.</p>
-          <button onClick={() => { setError(false); setLoading(true); setRetryCount((c) => c + 1); }} className="ui-btn bg-[var(--ui-ink)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-on-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]">
+          <button onClick={() => { setError(false); setLoading(true); setRetryCount((c) => c + 1); }} className="ui-btn bg-[#3D1D6E] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-on-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]">
             Try again
           </button>
         </div>
@@ -294,7 +294,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
           <button
             onClick={() => { setPage(Math.max(0, page - 1)); setLoading(true); }}
             disabled={page === 0}
-            className="ui-btn px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="ui-btn px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           >
             Previous
           </button>
@@ -302,7 +302,7 @@ export function ReviewInbox({ channelId, refreshToken }: { channelId: string | n
           <button
             onClick={() => { setPage(Math.min(pages - 1, page + 1)); setLoading(true); }}
             disabled={page >= pages - 1}
-            className="ui-btn px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
+            className="ui-btn px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
           >
             Next
           </button>

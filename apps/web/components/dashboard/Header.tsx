@@ -234,7 +234,7 @@ export default function Header() {
               strokeWidth="1.6"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className="hidden h-3 w-3 shrink-0 text-ink/25 sm:block rtl:-scale-x-100 dark:text-fog/25"
+              className="hidden h-3 w-3 shrink-0 text-ink/65 sm:block rtl:-scale-x-100 dark:text-fog/65"
               aria-hidden
             >
               <path d="M6 3l5 5-5 5" />
@@ -311,7 +311,7 @@ export default function Header() {
           </svg>
           <span className="hidden sm:inline">{t.header.approvals}</span>
           {pendingApprovals > 0 && (
-            <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-coral px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
+            <span className="absolute -end-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold tabular-nums text-white ring-2 ring-white dark:ring-ink">
               {pendingApprovals > 99 ? "99+" : pendingApprovals}
             </span>
           )}
@@ -384,7 +384,7 @@ export default function Header() {
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeLinejoin="round"
-              className={`h-3 w-3 text-ink/35 transition-transform dark:text-fog/35 ${profileOpen ? "rotate-180" : ""}`}
+              className={`h-3 w-3 text-ink/65 transition-transform dark:text-fog/65 ${profileOpen ? "rotate-180" : ""}`}
               aria-hidden
             >
               <path d="M4 6l4 4 4-4" />
@@ -408,7 +408,7 @@ export default function Header() {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{displayName}</span>
-                  <span className="block truncate text-[11px] text-ink/45 dark:text-fog/45">{user?.email ?? ""}</span>
+                  <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{user?.email ?? ""}</span>
                 </span>
                 <svg
                   viewBox="0 0 16 16"
@@ -417,7 +417,7 @@ export default function Header() {
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="h-3.5 w-3.5 shrink-0 text-ink/25 rtl:-scale-x-100 dark:text-fog/25"
+                  className="h-3.5 w-3.5 shrink-0 text-ink/65 rtl:-scale-x-100 dark:text-fog/65"
                   aria-hidden
                 >
                   <path d="M6 3l5 5-5 5" />
@@ -447,7 +447,7 @@ export default function Header() {
                       pilot === "on"
                         ? "bg-emerald/10 text-emerald-600"
                         : pilot === "none"
-                          ? "bg-ink/[0.05] text-ink/35 dark:bg-fog/[0.06] dark:text-fog/35"
+                          ? "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                           : "bg-amber/10 text-amber-600"
                     }`}
                   >
@@ -458,7 +458,7 @@ export default function Header() {
 
               {/* Workspace */}
               <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
-                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/35 dark:text-fog/35">
+                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
                   {t.account.workspace}
                 </p>
                 {teamPermitted && (
@@ -479,7 +479,7 @@ export default function Header() {
 
               {/* Preferences */}
               <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
-                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/35 dark:text-fog/35">
+                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
                   {t.account.preferences}
                 </p>
                 <button
@@ -487,7 +487,7 @@ export default function Header() {
                   aria-label={theme === "light" ? t.header.switchToDark : t.header.switchToLight}
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.04] focus-visible:bg-deep-violet/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05]"
                 >
-                  <span className="text-ink/35 dark:text-fog/35">
+                  <span className="text-ink/65 dark:text-fog/65">
                     {theme === "light" ? <MoonIcon /> : <SunIcon />}
                   </span>
                   <span className="flex-1 truncate">
@@ -496,7 +496,7 @@ export default function Header() {
                 </button>
 
                 <div className="px-3 pb-1.5 pt-1">
-                  <p className="mb-1 text-[10.5px] font-medium text-ink/35 dark:text-fog/35">
+                  <p className="mb-1 text-[10.5px] font-medium text-ink/65 dark:text-fog/65">
                     {t.account.language}
                   </p>
                   <div className="grid grid-cols-2 gap-0.5 rounded-[8px] bg-deep-violet/[0.05] p-0.5 dark:bg-fog/[0.06]">
@@ -510,7 +510,7 @@ export default function Header() {
                           className={`rounded-[8px] px-2 py-1 text-[11.5px] font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
                             active
                               ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-violet-soft"
-                              : "text-ink/50 hover:text-ink dark:text-fog/50 dark:hover:text-fog"
+                              : "text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog"
                           }`}
                         >
                           {l.label}
@@ -524,7 +524,7 @@ export default function Header() {
               {/* Help — one tour entry, not a "?" button plus a compass
                   button plus a menu row. */}
               <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
-                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/35 dark:text-fog/35">
+                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
                   {t.account.help}
                 </p>
                 <MenuItem
@@ -540,7 +540,7 @@ export default function Header() {
                   }}
                   className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.04] focus-visible:bg-deep-violet/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05]"
                 >
-                  <span className="text-ink/35 dark:text-fog/35">
+                  <span className="text-ink/65 dark:text-fog/65">
                     <CompassIcon />
                   </span>
                   <span className="flex-1 truncate">{t.account.takeTour}</span>
@@ -553,7 +553,7 @@ export default function Header() {
                     setProfileOpen(false);
                     logout();
                   }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-coral outline-none transition hover:bg-coral/[0.06] focus-visible:bg-coral/[0.06] dark:hover:bg-coral/[0.1]"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-red-600 outline-none transition hover:bg-red-500/[0.06] focus-visible:bg-red-500/[0.06] dark:hover:bg-red-500/10"
                 >
                   <SignOutIcon />
                   {t.account.signOut}
@@ -599,7 +599,7 @@ function MenuItem({
       onClick={onNavigate}
       className="group flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.04] hover:text-ink focus-visible:bg-deep-violet/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05] dark:hover:text-fog"
     >
-      <span className="text-ink/35 transition group-hover:text-deep-violet dark:text-fog/35 dark:group-hover:text-violet-soft">
+      <span className="text-ink/65 transition group-hover:text-deep-violet dark:text-fog/65 dark:group-hover:text-violet-soft">
         {icon}
       </span>
       <span className="flex-1 truncate">{label}</span>

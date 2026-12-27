@@ -30,7 +30,7 @@ const TONE = {
   amber: "bg-amber-100 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
   sky: "bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-400",
   red: "bg-red-100 text-red-700 dark:bg-red-500/10 dark:text-red-400",
-  gray: "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.07] dark:text-fog/45",
+  gray: "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.07] dark:text-fog/65",
 } as const;
 
 export type Tone = keyof typeof TONE;
@@ -114,7 +114,7 @@ export function PostCard({ post, onOpen }: { post: PostItem; onOpen: () => void 
         <CardThumb
           src={post.images[0]}
           fallback={
-            <span className="grid h-full w-full place-items-center text-[30px] font-black text-deep-violet/25">
+            <span className="grid h-full w-full place-items-center text-[30px] font-black text-deep-violet/75">
               {post.title.trim().charAt(0).toUpperCase() || "P"}
             </span>
           }
@@ -134,7 +134,7 @@ export function PostCard({ post, onOpen }: { post: PostItem; onOpen: () => void 
       </span>
       <span className="flex flex-1 flex-col p-3.5">
         <span className="truncate text-[13px] font-bold text-ink dark:text-fog">{post.title}</span>
-        <span className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+        <span className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
           {post.description || "No description yet."}
         </span>
         <span className="mt-auto flex items-center gap-1.5 pt-3">
@@ -166,7 +166,7 @@ export function PostCard({ post, onOpen }: { post: PostItem; onOpen: () => void 
               {formatMetricCount(post.clicks)}
             </span>
           )}
-          <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">{formatDay(post.createdAt)}</span>
+          <span className="ml-auto shrink-0 text-[10px] text-ink/65 dark:text-fog/65">{formatDay(post.createdAt)}</span>
         </span>
       </span>
     </button>
@@ -194,7 +194,7 @@ export function MediaCard({ media, onOpen }: { media: MediaItem; onOpen: () => v
                 </span>
               </span>
             ) : (
-              <span className="grid h-full w-full place-items-center text-ink/20 dark:text-fog/20">
+              <span className="grid h-full w-full place-items-center text-ink/65 dark:text-fog/65">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-8 w-8">
                   <rect x="3" y="3" width="18" height="18" rx="2" />
                   <circle cx="8.5" cy="8.5" r="1.5" />
@@ -218,7 +218,7 @@ export function MediaCard({ media, onOpen }: { media: MediaItem; onOpen: () => v
       </span>
       <span className="flex flex-1 flex-col p-3.5">
         <span className="truncate text-[13px] font-bold text-ink dark:text-fog">{prettyCategory(media.category)}</span>
-        <span className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/55 dark:text-fog/55">
+        <span className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
           {isVideo ? "Video saved to your library." : "Photo saved to your library."}
         </span>
         <span className="mt-auto flex items-center gap-1.5 pt-3">
@@ -227,7 +227,7 @@ export function MediaCard({ media, onOpen }: { media: MediaItem; onOpen: () => v
               Publishes {formatDay(media.scheduledAt)}
             </span>
           )}
-          <span className="ml-auto shrink-0 text-[10px] text-ink/35 dark:text-fog/35">{formatDay(media.createdAt)}</span>
+          <span className="ml-auto shrink-0 text-[10px] text-ink/65 dark:text-fog/65">{formatDay(media.createdAt)}</span>
         </span>
       </span>
     </button>
@@ -308,7 +308,7 @@ function CreateMenu({ onCreatePost, onCreateMedia }: { onCreatePost: () => void;
             </span>
             <span className="min-w-0">
               <span className="block text-[13px] font-semibold text-ink dark:text-fog">Create post</span>
-              <span className="block text-[11px] text-ink/45 dark:text-fog/45">Offer, event or update — publish or schedule to Google.</span>
+              <span className="block text-[11px] text-ink/65 dark:text-fog/65">Offer, event or update — publish or schedule to Google.</span>
             </span>
           </button>
           <button
@@ -326,7 +326,7 @@ function CreateMenu({ onCreatePost, onCreateMedia }: { onCreatePost: () => void;
             </span>
             <span className="min-w-0">
               <span className="block text-[13px] font-semibold text-ink dark:text-fog">Create media</span>
-              <span className="block text-[11px] text-ink/45 dark:text-fog/45">Upload a photo or video to the location library.</span>
+              <span className="block text-[11px] text-ink/65 dark:text-fog/65">Upload a photo or video to the location library.</span>
             </span>
           </button>
         </div>
@@ -348,11 +348,11 @@ export function FeedHeader({ title, subtitle, stats, locations, selectedId, onSe
   return (
     // relative+z: backdrop-blur here creates a stacking context; without a
     // z-index the feed cards' positioned badges paint over the create menu.
-    <div className="relative z-30 shrink-0 border-b border-ink/[0.06] bg-white/80 px-6 py-4 backdrop-blur dark:border-fog/[0.06] dark:bg-ink/80">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-3">
+    <div className="relative z-30 shrink-0 border-b border-ink/[0.06] bg-white/80 px-4 py-4 backdrop-blur sm:px-6 dark:border-fog/[0.06] dark:bg-ink/80">
+      <div className="flex w-full flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[19px] font-bold text-ink dark:text-fog">{title}</h1>
-          <p className="mt-0.5 max-w-xl text-[12px] text-ink/45 dark:text-fog/45">{subtitle}</p>
+          <p className="mt-0.5 max-w-xl text-[12px] text-ink/65 dark:text-fog/65">{subtitle}</p>
           {stats.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               {stats.map((s) => (
@@ -372,7 +372,7 @@ export function FeedHeader({ title, subtitle, stats, locations, selectedId, onSe
               >
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </div>
@@ -400,7 +400,7 @@ export function FeedEmpty({ hasLocations, onCreatePost, onCreateMedia }: {
       <p className="mt-4 text-[15px] font-bold text-ink dark:text-fog">
         {hasLocations ? "Nothing published yet" : "Connect a Google location first"}
       </p>
-      <p className="mt-1 max-w-sm text-center text-[12px] leading-relaxed text-ink/40 dark:text-fog/40">
+      <p className="mt-1 max-w-sm text-center text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
         {hasLocations
           ? "Create your first post or upload photos so customers see fresh updates on your Google listing."
           : "Posts and media publish to a Google Business location — connect one from Channels and come back."}

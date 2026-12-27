@@ -140,7 +140,7 @@ export default function SettingHelp({
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-6 w-6 items-center justify-center rounded-full border border-ink/10 bg-white text-[13px] font-bold text-ink/50 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet active:translate-y-[2px] active:scale-[0.98] dark:border-fog/10 dark:bg-ink dark:text-fog/50 dark:hover:bg-fog/[0.08] dark:hover:text-fog dark:focus-visible:outline-fog"
+        className="flex h-6 w-6 items-center justify-center rounded-full border border-ink/10 bg-white text-[13px] font-bold text-ink/65 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet active:translate-y-[2px] active:scale-[0.98] dark:border-fog/10 dark:bg-ink dark:text-fog/65 dark:hover:bg-fog/[0.08] dark:hover:text-fog dark:focus-visible:outline-fog"
       >
         <span aria-hidden>?</span>
       </button>

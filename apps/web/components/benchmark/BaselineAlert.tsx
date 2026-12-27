@@ -19,7 +19,7 @@ export default function BaselineAlert({ points }: { points: HistoryPoint[] }) {
   return (
     <div
       role="status"
-      className="mt-4 flex items-start gap-2 rounded-[8px] border border-[#8A6100]/30 bg-[#FFF3D6] px-3 py-2"
+      className="mt-4 flex items-start gap-2 rounded-[8px] border border-[#855800]/30 bg-[#FCF5E8] px-3 py-2"
     >
       <svg
         width="14"
@@ -30,9 +30,9 @@ export default function BaselineAlert({ points }: { points: HistoryPoint[] }) {
         className="mt-0.5 shrink-0"
         style={{ transform: deviation.direction === "down" ? "rotate(180deg)" : undefined }}
       >
-        <path d="M12 4 3 18h18L12 4z" fill="#8A6100" />
+        <path d="M12 4 3 18h18L12 4z" fill="#855800" />
       </svg>
-      <p className="text-[11px] leading-relaxed text-[#8A6100]">
+      <p className="text-[11px] leading-relaxed text-[#855800]">
         {(deviation.direction === "up" ? b.baselineUp : b.baselineDown)
           .replace("{delta}", delta)
           .replace("{streak}", String(deviation.streak))}

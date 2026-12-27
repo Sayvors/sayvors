@@ -19,7 +19,7 @@ export default function OnboardingProgress({ currentStep, totalSteps, stepLabels
                 ? "bg-deep-violet text-white"
                 : i === currentStep
                 ? "bg-deep-violet/20 text-deep-violet ring-2 ring-deep-violet"
-                : "bg-ink/[0.06] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                : "bg-ink/[0.06] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
             }`}
           >
             {i < currentStep ? (
@@ -35,7 +35,7 @@ export default function OnboardingProgress({ currentStep, totalSteps, stepLabels
           )}
         </div>
       ))}
-      <span className="ml-2 text-[12px] text-ink/40 dark:text-fog/40">
+      <span className="ml-2 text-[12px] text-ink/65 dark:text-fog/65">
         {stepLabels[currentStep]}
       </span>
     </div>

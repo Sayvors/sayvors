@@ -26,7 +26,7 @@ function LeadsPageContent() {
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
       <div className="mb-1 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-bold text-[var(--ui-ink)] sm:text-[22px]">{b.pageTitle}</h1>
+          <h1 className="text-[20px] font-bold text-[var(--ui-text)] sm:text-[22px]">{b.pageTitle}</h1>
           <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)] sm:text-[13px]">
             {b.pageBefore}
             <Link href="/dashboard/channels/inbox" className="underline underline-offset-2">
@@ -37,7 +37,7 @@ function LeadsPageContent() {
         </div>
         <Link
           href="/dashboard/settings"
-          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)]"
+          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)]"
         >
           {b.settingsLink}
         </Link>

@@ -84,7 +84,7 @@ export default function LogoLoader({
     return (
       <span className={`inline-flex flex-col items-center gap-2 ${className}`}>
         {mark}
-        <span className="animate-pulse text-[12px] font-medium text-ink/45">{label}</span>
+        <span className="animate-pulse text-[12px] font-medium text-ink/65">{label}</span>
       </span>
     );
   }
@@ -96,7 +96,7 @@ export default function LogoLoader({
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm"
     >
       {mark}
-      <p className="animate-pulse text-[13px] font-medium text-ink/55">{label}</p>
+      <p className="animate-pulse text-[13px] font-medium text-ink/65">{label}</p>
     </div>
   );
 }

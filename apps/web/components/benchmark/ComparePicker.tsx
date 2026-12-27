@@ -180,11 +180,11 @@ function SidePicker({
     <div ref={root} className="relative min-w-0 rounded-[8px] border border-[var(--ui-line)] bg-[#FCFCFD] p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-bold text-[#14101F]">{label}</span>
-        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#6F6685] ring-1 ring-[var(--ui-line)]">
+        <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#5A5270] ring-1 ring-[var(--ui-line)]">
           {selected.length}/{limit}
         </span>
       </div>
-      <p className="mt-0.5 text-[10px] text-[#7C7392]">{hint}</p>
+      <p className="mt-0.5 text-[10px] text-[#5A5270]">{hint}</p>
 
       <button
         type="button"
@@ -194,7 +194,7 @@ function SidePicker({
         className={`mt-2 flex h-11 w-full items-center justify-between gap-2 rounded-[8px] border bg-white px-3 text-left text-[12px] font-semibold ${FOCUS} ${
           selected.length
             ? "border-[#3D1D6E]/25 text-[#14101F] shadow-[0_1px_2px_rgba(20,16,31,0.04)]"
-            : "border-dashed border-[var(--ui-line)] text-[#8A8496]"
+            : "border-dashed border-[var(--ui-line)] text-[#5A5270]"
         }`}
       >
         <span className="truncate">{trigger}</span>
@@ -215,7 +215,7 @@ function SidePicker({
                 type="button"
                 aria-label={`${c.remove} ${labelOf(options, key)}`}
                 onClick={() => onToggle(key)}
-                className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[#6F6685] hover:bg-[#F4F2F7] hover:text-[#14101F] ${FOCUS}`}
+                className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[#5A5270] hover:bg-[#F4F2F7] hover:text-[#14101F] ${FOCUS}`}
               >
                 ×
               </button>
@@ -278,7 +278,7 @@ function OptionGroup({
     <div>
       <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-[#B0338A]">{title}</p>
       {options.length === 0 ? (
-        <p className="px-2 py-1 text-[10px] text-[#8A8496]">{c.noneYet}</p>
+        <p className="px-2 py-1 text-[10px] text-[#5A5270]">{c.noneYet}</p>
       ) : (
         options.map((option) => {
           const checked = selected.includes(option.key);

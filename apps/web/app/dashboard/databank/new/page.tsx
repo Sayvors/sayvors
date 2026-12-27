@@ -12,6 +12,7 @@ import {
   uploadFile,
 } from "@/lib/api-rag";
 import { getEntitlements } from "@/lib/api-billing";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type SourceType = "files" | "crawler" | "empty";
@@ -209,11 +210,11 @@ export default function CreateDatabankPage() {
   const progressPct = ((step - 1) / (STEPS.length - 1)) * 100;
 
   return (
-    <div className="min-h-full bg-[#f8f6ff]">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="min-h-full bg-fog dark:bg-ink">
+      <div className="w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <nav className="mb-3 flex items-center gap-2 text-[12px] font-medium text-ink/50">
+            <nav className="mb-3 flex items-center gap-2 text-[12px] font-medium text-ink/65">
               <Link href="/dashboard/databank" className="transition hover:text-deep-violet">
                 {u.breadcrumbDatabank}
               </Link>
@@ -223,7 +224,7 @@ export default function CreateDatabankPage() {
             <h1 className="text-[28px] font-black tracking-tight text-ink sm:text-[32px]">
               {u.title}
             </h1>
-            <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink/55">
+            <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-ink/65">
               {u.subtitle ?? "Set up a knowledge source your assistant can search and cite."}
             </p>
           </div>
@@ -265,7 +266,7 @@ export default function CreateDatabankPage() {
                               ? "border-deep-violet bg-deep-violet text-white shadow-[0_8px_18px_-10px_rgba(61,29,110,0.9)]"
                               : isDone
                                 ? "border-deep-violet/20 bg-deep-violet/[0.08] text-deep-violet hover:bg-deep-violet/[0.12]"
-                                : "border-ink/[0.08] bg-white text-ink/35",
+                                : "border-ink/[0.08] bg-white text-ink/65",
                             isDone ? "cursor-pointer" : "cursor-default",
                           ].join(" ")}
                           aria-current={isActive ? "step" : undefined}
@@ -285,7 +286,7 @@ export default function CreateDatabankPage() {
                         <span
                           className={[
                             "mt-2 text-[11px] font-semibold leading-tight sm:text-[12px]",
-                            isActive ? "text-ink" : isDone ? "text-deep-violet" : "text-ink/40",
+                            isActive ? "text-ink" : isDone ? "text-deep-violet" : "text-ink/65",
                           ].join(" ")}
                         >
                           {item.label}
@@ -309,13 +310,13 @@ export default function CreateDatabankPage() {
                   <div className="space-y-4">
                     <div>
                       <label className="mb-1.5 block text-[12px] font-semibold text-ink/70">
-                        {u.name} <span className="text-coral">*</span>
+                        {u.name} <span className="text-red-600">*</span>
                       </label>
                       <input
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder={u.namePh}
-                        className="w-full rounded-[8px] border border-ink/10 bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/30 outline-none transition focus:border-deep-violet/40 focus:bg-white focus:ring-4 focus:ring-deep-violet/[0.08]"
+                        className="w-full rounded-[8px] border border-ink/10 bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/65 outline-none transition focus:border-deep-violet/40 focus:bg-white focus:ring-4 focus:ring-deep-violet/[0.08]"
                       />
                     </div>
                     <div>
@@ -327,7 +328,7 @@ export default function CreateDatabankPage() {
                         onChange={(e) => setDescription(e.target.value)}
                         rows={5}
                         placeholder={u.descriptionPh}
-                        className="w-full resize-y rounded-[8px] border border-ink/10 bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/30 outline-none transition focus:border-deep-violet/40 focus:bg-white focus:ring-4 focus:ring-deep-violet/[0.08]"
+                        className="w-full resize-y rounded-[8px] border border-ink/10 bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/65 outline-none transition focus:border-deep-violet/40 focus:bg-white focus:ring-4 focus:ring-deep-violet/[0.08]"
                       />
                     </div>
                   </div>
@@ -406,7 +407,7 @@ export default function CreateDatabankPage() {
                               "mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] border transition",
                               selected
                                 ? "border-deep-violet/20 bg-deep-violet text-white"
-                                : "border-ink/[0.08] bg-ink/[0.03] text-ink/50 group-hover:text-deep-violet",
+                                : "border-ink/[0.08] bg-ink/[0.03] text-ink/65 group-hover:text-deep-violet",
                             ].join(" ")}
                           >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} className="h-5 w-5">
@@ -426,7 +427,7 @@ export default function CreateDatabankPage() {
                                 {selected && <span className="h-2 w-2 rounded-full bg-white" />}
                               </span>
                             </span>
-                            <span className="mt-1 block text-[13px] leading-relaxed text-ink/55">
+                            <span className="mt-1 block text-[13px] leading-relaxed text-ink/65">
                               {option.desc}
                             </span>
                           </span>
@@ -434,6 +435,9 @@ export default function CreateDatabankPage() {
                       );
                     })}
                   </div>
+                  {entitlementsQuery.data && !crawlerAllowed && (
+                    <PlanRequiredCard feature="crawler" compact />
+                  )}
                 </section>
               )}
 
@@ -456,7 +460,7 @@ export default function CreateDatabankPage() {
                           </svg>
                         </div>
                         <div className="text-[14px] font-semibold text-ink/75">{u.dropHint}</div>
-                        <div className="mt-1 text-[12px] text-ink/45">
+                        <div className="mt-1 text-[12px] text-ink/65">
                           {files.length ? fill(u.selected, { count: files.length }) : u.formats}
                         </div>
                         <input
@@ -488,7 +492,7 @@ export default function CreateDatabankPage() {
                     <div className="space-y-4">
                       <div>
                         <label className="mb-1.5 block text-[12px] font-semibold text-ink/70">
-                          {u.websiteUrl ?? "Website URL"} <span className="text-coral">*</span>
+                          {u.websiteUrl ?? "Website URL"} <span className="text-red-600">*</span>
                         </label>
                         <div className="flex flex-col gap-2 sm:flex-row">
                           <div className="min-w-0 flex-1">
@@ -514,9 +518,9 @@ export default function CreateDatabankPage() {
                               autoCorrect="off"
                               spellCheck={false}
                               className={[
-                                "w-full rounded-[8px] border bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/30 outline-none transition focus:bg-white focus:ring-4",
+                                "w-full rounded-[8px] border bg-[#fbfaff] px-4 py-3 text-[14px] text-ink placeholder:text-ink/65 outline-none transition focus:bg-white focus:ring-4",
                                 urlErrorMessage
-                                  ? "border-coral/50 focus:border-coral/60 focus:ring-coral/[0.12]"
+                                  ? "border-red-500 focus:border-red-500/60 focus:ring-red-200/[0.12]"
                                   : "border-ink/10 focus:border-deep-violet/40 focus:ring-deep-violet/[0.08]",
                               ].join(" ")}
                               aria-invalid={urlErrorMessage ? true : undefined}
@@ -532,24 +536,24 @@ export default function CreateDatabankPage() {
                             {previewLoading ? u.previewing : u.previewBtn}
                           </button>
                         </div>
-                        <p className="mt-2 text-[12px] text-ink/45">
+                        <p className="mt-2 text-[12px] text-ink/65">
                           {u.urlHint ?? "Use a full https:// link. We’ll discover pages on the same site so you can choose what to crawl."}
                         </p>
                         {urlErrorMessage && (
-                          <p id="crawler-url-error" className="mt-2 text-[12px] font-semibold text-coral">
+                          <p id="crawler-url-error" className="mt-2 text-[12px] font-semibold text-red-600">
                             {urlErrorMessage}
                           </p>
                         )}
                       </div>
 
                       {previewError && (
-                        <div className="rounded-[8px] border border-coral/20 bg-[#fff5f6] px-4 py-3 text-[13px] text-[#b42318]">
+                        <div className="rounded-[8px] border border-red-200 bg-[#fff5f6] px-4 py-3 text-[13px] text-[#b42318]">
                           {previewError}
                         </div>
                       )}
 
                       {!previewLoading && candidates.length === 0 && !previewError && crawlerUrl.trim() && !urlErrorMessage && (
-                        <p className="rounded-[8px] border border-ink/[0.06] bg-white px-4 py-3 text-[13px] text-ink/55">
+                        <p className="rounded-[8px] border border-ink/[0.06] bg-white px-4 py-3 text-[13px] text-ink/65">
                           {u.noPages}
                         </p>
                       )}
@@ -561,7 +565,7 @@ export default function CreateDatabankPage() {
                               <p className="text-[13px] font-bold text-ink">
                                 {fill(u.pagesFound, { n: candidates.length })}
                               </p>
-                              <p className="text-[12px] text-ink/50">
+                              <p className="text-[12px] text-ink/65">
                                 {fill(u.selectedCount, { n: selectedUrls.size })}
                               </p>
                             </div>
@@ -603,7 +607,7 @@ export default function CreateDatabankPage() {
                                     <span className="block truncate text-[13px] font-semibold text-ink">
                                       {c.title || c.url}
                                     </span>
-                                    <span className="block truncate text-[12px] text-ink/45">{c.url}</span>
+                                    <span className="block truncate text-[12px] text-ink/65">{c.url}</span>
                                   </span>
                                 </label>
                               );
@@ -613,7 +617,7 @@ export default function CreateDatabankPage() {
                       )}
 
                       {candidates.length > 0 && selectedUrls.size === 0 && (
-                        <p className="text-[13px] font-semibold text-coral">{u.noneSelected}</p>
+                        <p className="text-[13px] font-semibold text-red-600">{u.noneSelected}</p>
                       )}
                     </div>
                   )}
@@ -637,7 +641,7 @@ export default function CreateDatabankPage() {
 
                   <div className="space-y-3">
                     <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40">{u.name}</p>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">{u.name}</p>
                       <p className="mt-1.5 text-[16px] font-semibold text-ink">{name || u.untitled}</p>
                       {description ? (
                         <p className="mt-2 text-[13px] leading-relaxed text-ink/60">{description}</p>
@@ -645,21 +649,21 @@ export default function CreateDatabankPage() {
                     </div>
 
                     <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
-                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40">{u.steps.source}</p>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65">{u.steps.source}</p>
                       <p className="mt-1.5 text-[15px] font-semibold text-ink">{currentSourceLabel}</p>
                       {sourceType === "files" && (
-                        <p className="mt-1 text-[13px] text-ink/55">{fill(u.filesCount, { count: files.length })}</p>
+                        <p className="mt-1 text-[13px] text-ink/65">{fill(u.filesCount, { count: files.length })}</p>
                       )}
                       {sourceType === "crawler" && (
                         <div className="mt-2 space-y-1">
                           <p className="text-[13px] text-ink/60">
                             {fill(u.crawlerDetail, { url: urlValidation.normalized || crawlerUrl.trim(), count: selectedUrls.size })}
                           </p>
-                          <p className="break-all text-[12px] text-ink/45">{urlValidation.normalized || crawlerUrl.trim()}</p>
+                          <p className="break-all text-[12px] text-ink/65">{urlValidation.normalized || crawlerUrl.trim()}</p>
                         </div>
                       )}
                       {sourceType === "empty" && (
-                        <p className="mt-1 text-[13px] text-ink/55">{u.emptyNote}</p>
+                        <p className="mt-1 text-[13px] text-ink/65">{u.emptyNote}</p>
                       )}
                     </div>
                   </div>
@@ -700,13 +704,13 @@ export default function CreateDatabankPage() {
 
           <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
             <div className="rounded-[8px] border border-ink/[0.06] bg-white p-5 shadow-[0_18px_44px_-30px_rgba(61,29,110,0.2)]">
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink/45">{u.whyTitle}</p>
+              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink/65">{u.whyTitle}</p>
               <div className="space-y-3">
-                <div className="rounded-[8px] bg-[#f8f6ff] p-4">
+                <div className="rounded-[8px] bg-fog p-4 dark:bg-fog/[0.05]">
                   <div className="mb-1 text-[13px] font-bold text-ink">{u.why.files}</div>
                   <p className="text-[13px] leading-relaxed text-ink/60">{u.why.filesDesc}</p>
                 </div>
-                <div className="rounded-[8px] bg-[#f8f6ff] p-4">
+                <div className="rounded-[8px] bg-fog p-4 dark:bg-fog/[0.05]">
                   <div className="mb-1 text-[13px] font-bold text-ink">{u.why.crawler}</div>
                   <p className="text-[13px] leading-relaxed text-ink/60">{u.why.crawlerDesc}</p>
                 </div>
@@ -714,7 +718,7 @@ export default function CreateDatabankPage() {
             </div>
 
             <div className="rounded-[8px] border border-ink/[0.06] bg-white p-5 shadow-[0_18px_44px_-30px_rgba(61,29,110,0.2)]">
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink/45">{u.bestTitle}</p>
+              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink/65">{u.bestTitle}</p>
               <ul className="space-y-2.5 text-[13px] leading-relaxed text-ink/60">
                 <li className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-deep-violet/40" /><span>{u.best.one}</span></li>
                 <li className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-deep-violet/40" /><span>{u.best.two}</span></li>

@@ -11,12 +11,12 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { fetchAiSummary } from "@/lib/api-benchmark";
 
 export default function AiSummaryCard({ subjects }: { subjects: string[] }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const b = t.benchmark;
   const queryKey = subjects.join("|");
   const summaryQuery = useQuery({
-    queryKey: ["benchmark", "ai-summary", queryKey],
-    queryFn: () => fetchAiSummary(subjects),
+    queryKey: ["benchmark", "ai-summary", queryKey, locale],
+    queryFn: () => fetchAiSummary(subjects, locale),
     enabled: subjects.length > 0,
     // Match the server cache: remounting Compare within the hour reuses the
     // same summary instead of asking (and possibly paying) again.

@@ -76,12 +76,12 @@ export default function ProfilePreferences({
           <h2 id="preferences-title" className="text-[17px] font-black tracking-tight text-ink dark:text-fog">
             {pf.prefTitle}
           </h2>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {pf.prefSub}
           </p>
         </div>
         {saving && (
-          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-ink/45 dark:text-fog/45">
+          <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
             <span
               aria-hidden
               className="h-3 w-3 animate-spin rounded-full border-2 border-deep-violet/25 border-t-deep-violet"
@@ -92,7 +92,7 @@ export default function ProfilePreferences({
       </div>
 
       <fieldset className="mt-5">
-        <legend className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40">
+        <legend className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65">
           {pf.themeLabel}
         </legend>
         <div className="mt-2.5 grid grid-cols-3 gap-2.5" role="group" aria-label={pf.themeLabel}>
@@ -113,7 +113,7 @@ export default function ProfilePreferences({
               >
                 <ThemePreview theme={option.id} />
                 <span className="text-[11.5px] font-bold text-ink dark:text-fog">{option.label}</span>
-                <span className="text-[9.5px] leading-none text-ink/40 dark:text-fog/40">{option.hint}</span>
+                <span className="text-[9.5px] leading-none text-ink/65 dark:text-fog/65">{option.hint}</span>
               </button>
             );
           })}
@@ -123,7 +123,7 @@ export default function ProfilePreferences({
       <div className="mt-5">
         <label
           htmlFor="profile-lang"
-          className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/40 dark:text-fog/40"
+          className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/65 dark:text-fog/65"
         >
           {pf.langLabel}
         </label>
@@ -140,13 +140,13 @@ export default function ProfilePreferences({
             </option>
           ))}
         </select>
-        <p className="mt-1.5 text-[10.5px] text-ink/40 dark:text-fog/40">
+        <p className="mt-1.5 text-[10.5px] text-ink/65 dark:text-fog/65">
           {pf.langHint}
         </p>
       </div>
 
       {error && (
-        <p role="alert" className="mt-3 text-[11.5px] font-semibold text-coral">
+        <p role="alert" className="mt-3 text-[11.5px] font-semibold text-red-600">
           {error}
         </p>
       )}

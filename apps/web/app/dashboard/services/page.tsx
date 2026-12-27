@@ -300,7 +300,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
   };
 
   return (
-    <div className={embedded ? "space-y-4" : "h-full overflow-y-auto bg-[#f4f1ff] p-4 sm:p-6 dark:bg-[#14101f]"}>
+    <div className={embedded ? "space-y-4" : "h-full overflow-y-auto bg-fog p-4 sm:p-6 dark:bg-ink"}>
       {embedded ? (
         <>
           {loading ? (
@@ -310,7 +310,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               <StatsRow services={services} copy={copy} />
               {googleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   {googleCurrent.length === 0 ? (
@@ -326,14 +326,14 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               ) : null}
               {bulkGoogleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
                     {bulkGoogleCurrent.map((row) => (
                       <li key={row.id}>
                         <span className="font-semibold text-ink dark:text-fog">{row.name}</span>
-                        <span className="text-ink/55 dark:text-fog/55">
+                        <span className="text-ink/65 dark:text-fog/65">
                           {": "}
                           {row.services.length === 0
                             ? copy.googleHasNoServices
@@ -378,7 +378,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
           {message && <div className="rounded-[8px] border border-deep-violet/15 bg-white px-4 py-3 text-[12px] text-ink/70 dark:border-violet-soft/20 dark:bg-[#1d1636] dark:text-fog/70">{message}</div>}
         </>
       ) : (
-        <div className="mx-auto max-w-4xl space-y-5">
+        <div className="w-full space-y-5">
           <PageHeader connected={channels.length > 0} copy={copy} embedded={embedded} />
           {loading ? (
             <div className="flex justify-center rounded-[8px] border border-white bg-white py-24 dark:border-fog/[0.06] dark:bg-[#1d1636]"><LogoLoader size={34} /></div>
@@ -395,7 +395,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               <StatsRow services={services} copy={copy} />
               {googleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   {googleCurrent.length === 0 ? (
@@ -411,14 +411,14 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
               ) : null}
               {bulkGoogleCurrent ? (
                 <div className="rounded-[10px] border border-ink/[0.06] border-s-[3px] border-s-sky-400/70 bg-ink/[0.015] p-3 dark:border-fog/[0.06] dark:border-s-sky-400/50 dark:bg-fog/[0.03]">
-                  <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
+                  <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-sky-700 dark:text-sky-300">
                     {copy.currentOnGoogle}
                   </p>
                   <ul className="mt-1.5 space-y-1 text-[12px] text-ink/70 dark:text-fog/70">
                     {bulkGoogleCurrent.map((row) => (
                       <li key={row.id}>
                         <span className="font-semibold text-ink dark:text-fog">{row.name}</span>
-                        <span className="text-ink/55 dark:text-fog/55">
+                        <span className="text-ink/65 dark:text-fog/65">
                           {": "}
                           {row.services.length === 0
                             ? copy.googleHasNoServices
@@ -476,7 +476,7 @@ function PageHeader({ connected, copy, embedded = false }: { connected: boolean;
         ) : (
           <h1 className="text-[22px] font-bold text-ink dark:text-fog">{copy.title}</h1>
         )}
-        <p className="mt-1 text-[13px] text-ink/55 dark:text-fog/55">{copy.subtitle}</p>
+        <p className="mt-1 text-[13px] text-ink/65 dark:text-fog/65">{copy.subtitle}</p>
       </div>
       <span className={`rounded-[8px] px-3 py-1.5 text-[11px] font-bold ${connected ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300" : "bg-amber-100 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300"}`}>
         {connected ? copy.googleConnected : copy.googleNotConnected}
@@ -495,7 +495,7 @@ function LocationPicker({ selectedId, channels, onChange, copy, groups, listingM
 }) {
   return (
     <div className="rounded-[12px] border border-ink/[0.07] bg-white p-5 dark:border-fog/[0.07] dark:bg-[#1d1636]">
-      <label className="block text-[11px] font-bold text-ink/55 dark:text-fog/55">
+      <label className="block text-[11px] font-bold text-ink/65 dark:text-fog/65">
         {copy.locationLabel}
         <select value={selectedId} onChange={(event) => onChange(event.target.value)} className="input-field mt-2">
           <option value="">{copy.noLocationData}</option>
@@ -545,12 +545,12 @@ function AddServiceForm({ name, category, description, onName, onCategory, onDes
   return (
     <div className="rounded-[12px] border border-ink/[0.07] bg-white p-5 dark:border-fog/[0.07] dark:bg-[#1d1636]">
       <h2 className="text-[15px] font-bold text-ink dark:text-fog">{copy.addService}</h2>
-      <p className="mt-1 text-[11px] text-ink/45 dark:text-fog/45">
+      <p className="mt-1 text-[11px] text-ink/65 dark:text-fog/65">
         {isAll ? copy.addServiceAllHint : copy.addServiceSingleHint}
       </p>
       {isAll && channels.length > 0 && (
         <div className="mt-3">
-          <p className="text-[11px] font-bold text-ink/55 dark:text-fog/55">{copy.addToBranches}</p>
+          <p className="text-[11px] font-bold text-ink/65 dark:text-fog/65">{copy.addToBranches}</p>
           <span className="mt-2 block">
             <LocationMultiSelect
               locations={channels.map((c) => ({ id: c.id, name: c.display_name || copy.unnamedLocation }))}
@@ -570,7 +570,7 @@ function AddServiceForm({ name, category, description, onName, onCategory, onDes
         <input value={category} onChange={(event) => onCategory(event.target.value)} placeholder={copy.categoryPlaceholder} className="input-field" />
         <input value={description} onChange={(event) => onDescription(event.target.value)} placeholder={copy.descriptionPlaceholder} className="input-field" />
       </div>
-      <p className="mt-2 text-[11px] text-ink/40 dark:text-fog/40">{copy.aiHint}</p>
+      <p className="mt-2 text-[11px] text-ink/65 dark:text-fog/65">{copy.aiHint}</p>
       <button onClick={onAdd} disabled={saving || !canSave} className="mt-4 rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white disabled:opacity-40">
         {saving
           ? copy.saving
@@ -585,8 +585,8 @@ function AddServiceForm({ name, category, description, onName, onCategory, onDes
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="bg-white px-4 py-3 dark:bg-[#1d1636]">
-      <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">{label}</p>
-      <p className="mt-1.5 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">{value}</p>
+      <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65">{label}</p>
+      <p className="mt-1.5 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">{value}</p>
     </div>
   );
 }
@@ -617,7 +617,7 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
       <header className="flex flex-wrap items-center gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
         <div className="min-w-0 flex-1">
           <h2 className="text-[14px] font-bold tracking-tight text-ink dark:text-fog">{title}</h2>
-          <p className="mt-0.5 text-[11px] text-ink/40 dark:text-fog/40">{subtitle}</p>
+          <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">{subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -627,25 +627,25 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
             aria-label={copy.filterPlaceholder}
             className="input-field h-8 w-40 text-[11.5px]"
           />
-          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-sans text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
             {visible.length}
           </span>
         </div>
       </header>
       {services.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[12px] text-ink/35 dark:text-fog/35">{copy.noServiceData}</div>
+        <div className="px-4 py-8 text-center text-[12px] text-ink/65 dark:text-fog/65">{copy.noServiceData}</div>
       ) : visible.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[12px] text-ink/35 dark:text-fog/35">{copy.noMatches}</div>
+        <div className="px-4 py-8 text-center text-[12px] text-ink/65 dark:text-fog/65">{copy.noMatches}</div>
       ) : (
         <div>
           {[...byBranch.entries()].map(([branch, rows]) => (
             <div key={branch || "all"}>
               {showBranchHeads && (
                 <div className="flex items-center gap-2 bg-ink/[0.02] px-4 py-1.5 dark:bg-fog/[0.03]">
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink/40 dark:text-fog/40">
+                  <span className="font-sans text-[9px] font-semibold uppercase tracking-[0.14em] text-ink/65 dark:text-fog/65">
                     {branch || "—"}
                   </span>
-                  <span className="font-mono text-[9px] text-ink/30 dark:text-fog/30">· {rows.length}</span>
+                  <span className="font-sans text-[9px] text-ink/65 dark:text-fog/65">· {rows.length}</span>
                 </div>
               )}
               <ul className="divide-y divide-ink/[0.05] dark:divide-fog/[0.05]">
@@ -675,13 +675,13 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
                           className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] ${
                             service.is_offered
                               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : "bg-ink/[0.05] text-ink/40 dark:bg-fog/[0.06] dark:text-fog/40"
+                              : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                           }`}
                         >
                           {service.is_offered ? copy.offered : copy.notOffered}
                         </span>
                       </div>
-                      <p className="mt-0.5 truncate text-[11px] text-ink/40 dark:text-fog/40">
+                      <p className="mt-0.5 truncate text-[11px] text-ink/65 dark:text-fog/65">
                         {[branchNames?.[service.channel_id], service.category, service.description].filter(Boolean).join(" · ")}
                       </p>
                     </div>
@@ -690,7 +690,7 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
                       className={`shrink-0 rounded-[6px] px-2 py-1 text-[10.5px] font-semibold transition hover:bg-ink/[0.04] dark:hover:bg-fog/[0.05] ${
                         pending?.[service.id] === false
                           ? "text-red-500"
-                          : "text-ink/45 dark:text-fog/45"
+                          : "text-ink/65 dark:text-fog/65"
                       }`}
                     >
                       {pending?.[service.id] === false ? copy.willBeRemoved : copy.removeFromProfile}
@@ -698,7 +698,7 @@ function ServiceGroup({ title, subtitle, services, onToggle, onDelete, onStage, 
                     <button
                       onClick={() => void onDelete(service)}
                       aria-label={`${copy.delete}: ${service.name}`}
-                      className="shrink-0 rounded-[6px] p-1.5 text-ink/30 transition hover:bg-red-50 hover:text-red-500 dark:text-fog/30 dark:hover:bg-red-500/10"
+                      className="shrink-0 rounded-[6px] p-1.5 text-ink/65 transition hover:bg-red-50 hover:text-red-500 dark:text-fog/65 dark:hover:bg-red-500/10"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5" aria-hidden>
                         <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" strokeLinecap="round" strokeLinejoin="round" />
@@ -734,7 +734,7 @@ function SuggestedServices({ services, onStage, pending, branchNames, copy }: { 
       <header className="flex flex-wrap items-center gap-2 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.06]">
         <div className="min-w-0 flex-1">
           <h2 className="text-[14px] font-bold tracking-tight text-ink dark:text-fog">{copy.suggestedGroup}</h2>
-          <p className="mt-0.5 text-[11px] text-ink/40 dark:text-fog/40">{copy.suggestedGroupSub}</p>
+          <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">{copy.suggestedGroupSub}</p>
         </div>
         <div className="flex items-center gap-2">
           <input
@@ -744,15 +744,15 @@ function SuggestedServices({ services, onStage, pending, branchNames, copy }: { 
             aria-label={copy.filterPlaceholder}
             className="input-field h-8 w-40 text-[11.5px]"
           />
-          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-mono text-[10px] font-semibold text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45">
+          <span className="rounded-full bg-ink/[0.04] px-2.5 py-1 font-sans text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65">
             {visible.length}
           </span>
         </div>
       </header>
       {services.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[12px] text-ink/35 dark:text-fog/35">{copy.noSuggestions}</div>
+        <div className="px-4 py-8 text-center text-[12px] text-ink/65 dark:text-fog/65">{copy.noSuggestions}</div>
       ) : visible.length === 0 ? (
-        <div className="px-4 py-8 text-center text-[12px] text-ink/35 dark:text-fog/35">{copy.noMatches}</div>
+        <div className="px-4 py-8 text-center text-[12px] text-ink/65 dark:text-fog/65">{copy.noMatches}</div>
       ) : (
         <div className="flex flex-wrap gap-1.5 p-4">
           {visible.map((service) => (
@@ -766,7 +766,7 @@ function SuggestedServices({ services, onStage, pending, branchNames, copy }: { 
                   : "border-ink/[0.12] bg-white text-ink/70 hover:border-deep-violet hover:text-deep-violet dark:border-fog/[0.12] dark:bg-[#1d1636] dark:text-fog/70 dark:hover:border-violet-soft dark:hover:text-violet-soft"
               }`}
             >
-              <span aria-hidden className="font-mono text-[10px]">{pending?.[service.id] === true ? "✓" : "+"}</span>
+              <span aria-hidden className="font-sans text-[10px]">{pending?.[service.id] === true ? "✓" : "+"}</span>
               {service.name}
               {branchNames?.[service.channel_id] ? (
                 <span className="font-normal opacity-70">· {branchNames[service.channel_id]}</span>

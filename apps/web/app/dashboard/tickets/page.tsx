@@ -103,7 +103,7 @@ const COPY = {
 type Copy = (typeof COPY)["en"];
 
 const SEVERITY_TONE: Record<Ticket["severity"], string> = {
-  critical: "bg-coral/10 text-coral ring-1 ring-coral/25",
+  critical: "bg-red-50 text-red-600 ring-1 ring-red-200",
   high: "bg-amber-50 text-amber-700 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300",
   medium: "bg-deep-violet/[0.08] text-deep-violet ring-1 ring-deep-violet/15 dark:text-violet-soft",
   low: "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)] ring-1 ring-[var(--ui-line)]",
@@ -117,7 +117,7 @@ const STATUS_TONE: Record<Ticket["status"], string> = {
 };
 
 const SEVERITY_DOT: Record<Ticket["severity"], string> = {
-  critical: "bg-coral",
+  critical: "bg-red-500",
   high: "bg-amber-500",
   medium: "bg-deep-violet",
   low: "bg-ink/30 dark:bg-fog/30",
@@ -132,27 +132,31 @@ function useNow(intervalMs: number): number {
   return now;
 }
 
-function fmtDuration(ms: number): string {
+function fmtDuration(ms: number, locale: string): string {
+  const ar = locale === "ar";
+  const d = ar ? "ي" : "d";
+  const h = ar ? "س" : "h";
+  const m = ar ? "د" : "m";
   const minutes = Math.max(0, Math.round(Math.abs(ms) / 60000));
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${minutes}${m}`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  if (hours < 24) return `${hours}${h} ${minutes % 60}${m}`;
+  return `${Math.floor(hours / 24)}${d} ${hours % 24}${h}`;
 }
 
-function slaView(ticket: Ticket, now: number): { text: string; tone: string } | null {
+function slaView(ticket: Ticket, now: number, locale: string): { text: string; tone: string } | null {
   if (!ticket.sla_due_at) return null;
   const due = new Date(ticket.sla_due_at).getTime();
   if (Number.isNaN(due)) return null;
   if (ticket.status === "resolved" || ticket.status === "dismissed") return null;
   const diff = due - now;
   if (diff < 0) {
-    return { text: `${fmtDuration(diff)}`, tone: "text-coral font-bold" };
+    return { text: `${fmtDuration(diff, locale)}`, tone: "text-red-600 font-bold" };
   }
   if (diff < 60 * 60 * 1000) {
-    return { text: `${fmtDuration(diff)}`, tone: "text-amber-600 font-semibold" };
+    return { text: `${fmtDuration(diff, locale)}`, tone: "text-amber-600 font-semibold" };
   }
-  return { text: `${fmtDuration(diff)}`, tone: "text-[var(--ui-ink-2)]" };
+  return { text: `${fmtDuration(diff, locale)}`, tone: "text-[var(--ui-ink-2)]" };
 }
 
 function TicketCard({
@@ -173,8 +177,8 @@ function TicketCard({
   const now = useNow(30_000);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState(ticket.resolution_note ?? "");
-  const sla = slaView(ticket, now);
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const sla = slaView(ticket, now, locale);
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const closed = ticket.status === "resolved" || ticket.status === "dismissed";
 
   return (
@@ -183,7 +187,7 @@ function TicketCard({
         closed
           ? "border-[var(--ui-line)] opacity-80"
           : ticket.overdue
-            ? "border-coral/35"
+            ? "border-red-200"
             : "border-[var(--ui-line)] hover:border-deep-violet/25"
       }`}
     >
@@ -215,12 +219,12 @@ function TicketCard({
               </span>
             </div>
 
-            <h3 className="mt-1.5 text-[14px] font-bold text-[var(--ui-ink)]">
+            <h3 className="mt-1.5 text-[14px] font-bold text-[var(--ui-text)]">
               {ticket.subject || ticket.source_ref}
             </h3>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
-              {branchName && <span className="font-semibold text-[var(--ui-ink)]">{branchName}</span>}
+              {branchName && <span className="font-semibold text-[var(--ui-text)]">{branchName}</span>}
               {sla && (
                 <span className={sla.tone}>
                   {ticket.overdue ? copy.lateBy : copy.dueIn} {sla.text}
@@ -246,7 +250,7 @@ function TicketCard({
                     type="button"
                     onClick={() => onPatch({ status: "acknowledged" })}
                     disabled={busy}
-                    className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
+                    className="rounded-lg border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-[10.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
                   >
                     {copy.acknowledge}
                   </button>
@@ -288,7 +292,7 @@ function TicketCard({
           {ticket.body && (
             <p
               dir="auto"
-              className="whitespace-pre-wrap rounded-[8px] border-s-2 border-deep-violet/50 bg-[var(--ui-sunken)] px-3 py-2.5 text-[12.5px] leading-5 text-[var(--ui-ink)]"
+              className="whitespace-pre-wrap rounded-[8px] border-s-2 border-deep-violet/50 bg-[var(--ui-sunken)] px-3 py-2.5 text-[12.5px] leading-5 text-[var(--ui-text)]"
             >
               {ticket.body}
             </p>
@@ -296,15 +300,15 @@ function TicketCard({
           <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px] sm:grid-cols-4">
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.branch}</dt>
-              <dd className="text-[var(--ui-ink)]">{branchName ?? "—"}</dd>
+              <dd className="text-[var(--ui-text)]">{branchName ?? "—"}</dd>
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.severity}</dt>
-              <dd className="text-[var(--ui-ink)]">{copy.severityLabel[ticket.severity]}</dd>
+              <dd className="text-[var(--ui-text)]">{copy.severityLabel[ticket.severity]}</dd>
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.firstResponse}</dt>
-              <dd className="text-[var(--ui-ink)]">
+              <dd className="text-[var(--ui-text)]">
                 {ticket.first_response_at
                   ? new Date(ticket.first_response_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })
                   : "—"}
@@ -312,7 +316,7 @@ function TicketCard({
             </div>
             <div>
               <dt className="font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)] text-[9px]">{copy.dueIn}</dt>
-              <dd className="text-[var(--ui-ink)]">
+              <dd className="text-[var(--ui-text)]">
                 {ticket.sla_due_at
                   ? new Date(ticket.sla_due_at).toLocaleString(dateLocale, { dateStyle: "medium", timeStyle: "short" })
                   : "—"}
@@ -330,7 +334,7 @@ function TicketCard({
               rows={2}
               maxLength={2000}
               placeholder={copy.notePh}
-              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
+              className="mt-1 w-full resize-y rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-5 text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]"
             />
           </label>
           <div className="mt-2">
@@ -407,13 +411,13 @@ export default function TicketsPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
               {copy.eyebrow}
             </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-ink)] sm:text-[24px]">
+            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
               {copy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
@@ -426,7 +430,7 @@ export default function TicketsPage() {
               void queryClient.invalidateQueries({ queryKey: ["tickets"] });
               void queryClient.invalidateQueries({ queryKey: ["ticket-stats"] });
             }}
-            className="h-9 shrink-0 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 text-[11.5px] font-semibold text-[var(--ui-ink)] transition hover:bg-[var(--ui-sunken)]"
+            className="h-9 shrink-0 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 text-[11.5px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
           >
             {copy.refresh}
           </button>
@@ -434,21 +438,21 @@ export default function TicketsPage() {
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-ink)]" },
-            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-coral" },
-            { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-emerald-600" },
+            { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-text)]" },
+            { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-[var(--ui-text)]" },
+            { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-[var(--ui-text)]" },
             {
               label: copy.avgResponse,
               value:
                 stats?.avg_first_response_minutes === null || stats?.avg_first_response_minutes === undefined
                   ? copy.none
-                  : `${Math.round(stats.avg_first_response_minutes)}m`,
-              tone: "text-[var(--ui-ink)]",
+                  : `${Math.round(stats.avg_first_response_minutes)}${locale === "ar" ? "د" : "m"}`,
+              tone: "text-[var(--ui-text)]",
             },
           ].map((s) => (
             <div key={s.label} className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5">
               <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">{s.label}</p>
-              <p className={`mt-1 text-[18px] font-bold tabular-nums ${s.tone}`}>{s.value}</p>
+              <p className={`mt-1 font-display text-[18px] font-bold tabular-nums ${s.tone}`}>{s.value}</p>
             </div>
           ))}
         </div>
@@ -475,7 +479,7 @@ export default function TicketsPage() {
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}
             aria-label={copy.severity}
-            className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-ink)] outline-none"
+            className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-text)] outline-none"
           >
             <option value="">{copy.severity}: {copy.all}</option>
             {(["critical", "high", "medium", "low"] as const).map((s) => (
@@ -486,7 +490,7 @@ export default function TicketsPage() {
             value={branch}
             onChange={(e) => setBranch(e.target.value)}
             aria-label={copy.branch}
-            className="h-8 max-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-ink)] outline-none"
+            className="h-8 max-w-[220px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-text)] outline-none"
           >
             <option value="">{copy.allBranches}</option>
             {(channelsQuery.data ?? []).map((c) => (
@@ -498,7 +502,7 @@ export default function TicketsPage() {
         </div>
 
         {actionError && (
-          <p role="alert" className="rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] text-coral ring-1 ring-coral/20">
+          <p role="alert" className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] text-red-600 ring-1 ring-red-200">
             {actionError}
           </p>
         )}
@@ -510,7 +514,7 @@ export default function TicketsPage() {
             ))}
           </div>
         ) : listQuery.isError ? (
-          <div className="rounded-[8px] bg-coral/10 px-3 py-2.5 text-[12px] text-coral ring-1 ring-coral/20">
+          <div className="rounded-[8px] bg-red-50 px-3 py-2.5 text-[12px] text-red-600 ring-1 ring-red-200">
             {copy.loadFail}{" "}
             <button type="button" onClick={() => void listQuery.refetch()} className="font-bold underline">
               {copy.retry}
@@ -521,7 +525,7 @@ export default function TicketsPage() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[18px]" aria-hidden>
               ✓
             </div>
-            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-ink)]">{copy.emptyTitle}</p>
+            <p className="mt-3 text-[14px] font-semibold text-[var(--ui-text)]">{copy.emptyTitle}</p>
             <p className="mx-auto mt-1 max-w-sm text-[12px] leading-5 text-[var(--ui-ink-2)]">{copy.emptyBody}</p>
           </div>
         ) : (

@@ -65,12 +65,12 @@ export default function EvidenceDrawer({
                               href={href}
                               target="_blank"
                               rel="noreferrer"
-                              className="rounded-full border border-[var(--ai-line)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--ai-accent)] underline"
+                              className="rounded-full border border-[var(--ai-line)] px-2 py-0.5 font-sans text-[10px] font-bold text-[var(--ai-accent)] underline"
                             >
                               {label}
                             </a>
                           ) : (
-                            <span key={label} className="font-mono text-[10px] font-bold text-[var(--ai-muted)]">{label}</span>
+                            <span key={label} className="font-sans text-[10px] font-bold text-[var(--ai-muted)]">{label}</span>
                           );
                         })}
                       </div>
@@ -94,8 +94,8 @@ export default function EvidenceDrawer({
                 const domain = sourceDomain(source.url);
                 return (
                   <li key={source.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[11px] leading-5">
-                    <span className="font-mono font-bold text-[var(--ai-signal)]">{source.label}</span>
-                    {domain && <span className="font-mono text-[10px] text-[var(--ai-muted)]">{domain}</span>}
+                    <span className="font-sans font-bold text-[var(--ai-signal)]">{source.label}</span>
+                    {domain && <span className="font-sans text-[10px] text-[var(--ai-muted)]">{domain}</span>}
                     {href ? (
                       <a href={href} target="_blank" rel="noreferrer" aria-label={`${source.label} · ${source.title ?? source.url}`} className="font-bold text-[var(--ai-accent)] underline">
                         {source.title ?? source.url}

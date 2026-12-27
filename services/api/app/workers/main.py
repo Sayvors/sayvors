@@ -114,6 +114,7 @@ async def _amain() -> None:
     from ..modules.channels.x.events_worker import run_x_events_worker
     from ..modules.integrations.foodics.events_worker import run_foodics_events_worker
     from ..modules.integrations.foodics.sync_worker import run_foodics_sync_worker
+    from ..modules.audit.worker import run_audit_worker
     from ..modules.reports.worker import run_monthly_reports_worker
     from ..modules.guard.worker import run_guard_monitor_worker
     from ..modules.guard.brand_worker import run_guard_brand_scan_worker
@@ -176,6 +177,7 @@ async def _amain() -> None:
         "foodics-events": run_foodics_events_worker,
         "foodics-sync": run_foodics_sync_worker,
         "monthly-reports": run_monthly_reports_worker,
+        "audit-worker": run_audit_worker,
         "guard-monitor": run_guard_monitor_worker,
         "guard-brand-scan": run_guard_brand_scan_worker,
         "x-dm-poll": run_x_dm_poll_worker,

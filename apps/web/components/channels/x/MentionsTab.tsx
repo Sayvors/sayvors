@@ -84,7 +84,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
   });
 
   if (query.isPending) {
-    return <p className="p-6 text-[13px] text-ink/40">Loading mentions…</p>;
+    return <p className="p-6 text-[13px] text-ink/65">Loading mentions…</p>;
   }
   if (query.isError) {
     return (
@@ -107,7 +107,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
           className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
             filter === f.key
               ? "bg-deep-violet text-white"
-              : "border border-ink/10 text-ink/55 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/55"
+              : "border border-ink/10 text-ink/65 hover:bg-ink/[0.03] dark:border-fog/10 dark:text-fog/65"
           }`}
         >
           {f.label}
@@ -119,13 +119,13 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
   const items = query.data?.items ?? [];
   if (items.length === 0) {
     return (
-      <div className="mx-auto mt-10 max-w-md space-y-3">
+      <div className="w-full max-w-md space-y-3 px-4 py-4 sm:px-6 sm:py-6">
         {filterChips}
         <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
           <p className="text-[14px] font-bold text-ink dark:text-fog">
             {filter === "all" ? "No mentions yet" : "No mentions with this status"}
           </p>
-          <p className="mt-2 text-[12px] leading-relaxed text-ink/50 dark:text-fog/50">
+          <p className="mt-2 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
             {filter === "all"
               ? "New @mentions, replies and quotes of this account appear here to answer."
               : "Try another filter above."}
@@ -137,7 +137,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-2xl space-y-3">
+      <div className="w-full space-y-3">
         {filterChips}
         {error && (
           <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-[12px] font-semibold text-red-700">
@@ -160,14 +160,14 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                   {mention.author_name || (mention.author_username ? `@${mention.author_username}` : "Someone")}
                 </span>
                 {mention.author_username && (
-                  <span className="text-[11px] text-ink/40 dark:text-fog/40">
+                  <span className="text-[11px] text-ink/65 dark:text-fog/65">
                     @{mention.author_username}
                   </span>
                 )}
                 <span className="rounded-full bg-deep-violet/[0.07] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-deep-violet">
                   {mention.kind}
                 </span>
-                <span className="ml-auto text-[11px] text-ink/35 dark:text-fog/35">
+                <span className="ml-auto text-[11px] text-ink/65 dark:text-fog/65">
                   {new Date(mention.created_at).toLocaleString()}
                 </span>
               </header>
@@ -185,7 +185,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                 >
                   View on X
                 </a>
-                <span className="font-semibold uppercase tracking-wide text-ink/35 dark:text-fog/35">
+                <span className="font-semibold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                   {mention.status}
                 </span>
                 {mention.action_status && (
@@ -196,7 +196,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                         ? "bg-emerald-500/10 text-emerald-600"
                         : mention.action_status === "failed"
                           ? "bg-red-500/10 text-red-600"
-                          : "bg-ink/[0.05] text-ink/45 dark:bg-fog/[0.06] dark:text-fog/45"
+                          : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
                     }`}
                   >
                     AI {mention.decision ?? mention.action_status}
@@ -234,7 +234,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                     className="w-full rounded-[8px] border border-ink/10 bg-white p-2.5 text-[13px] text-ink outline-none focus:border-deep-violet dark:border-fog/10 dark:bg-ink dark:text-fog"
                   />
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="text-[11px] text-ink/35 dark:text-fog/35">
+                    <span className="text-[11px] text-ink/65 dark:text-fog/65">
                       {draft.length}/{MAX_CHARS}
                     </span>
                     <button
@@ -259,7 +259,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                         </button>
                         <button
                           onClick={() => setConfirming(null)}
-                          className="text-[11px] font-semibold text-ink/45 underline underline-offset-2"
+                          className="text-[11px] font-semibold text-ink/65 underline underline-offset-2"
                         >
                           Cancel
                         </button>
@@ -276,12 +276,12 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
                     <button
                       onClick={() => act.mutate({ id: mention.id, action: "discard" })}
                       disabled={busy}
-                      className="ml-auto text-[11px] font-semibold text-ink/35 underline underline-offset-2 disabled:opacity-40 dark:text-fog/35"
+                      className="ml-auto text-[11px] font-semibold text-ink/65 underline underline-offset-2 disabled:opacity-40 dark:text-fog/65"
                     >
                       Discard
                     </button>
                   </div>
-                  <p className="mt-2 text-[10px] leading-relaxed text-ink/30 dark:text-fog/30">
+                  <p className="mt-2 text-[10px] leading-relaxed text-ink/65 dark:text-fog/65">
                     Replies are public and are never sent automatically.
                   </p>
                 </div>
@@ -293,7 +293,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
         {(query.data?.total ?? 0) > items.length && (
           <button
             onClick={() => setLimit((n) => n + PAGE)}
-            className="w-full rounded-[8px] border border-ink/10 py-2 text-[12px] font-semibold text-ink/50 hover:bg-ink/[0.02] dark:border-fog/10 dark:text-fog/50"
+            className="w-full rounded-[8px] border border-ink/10 py-2 text-[12px] font-semibold text-ink/65 hover:bg-ink/[0.02] dark:border-fog/10 dark:text-fog/65"
           >
             Show more
           </button>

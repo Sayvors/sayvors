@@ -46,11 +46,11 @@ export default function DatabankCard({
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[14px] font-bold text-ink truncate">{name}</p>
-          <p className="text-[11px] text-ink/45">
+          <p className="text-[11px] text-ink/65">
             {docCount || 0} docs · {formatBytes(totalSize || 0)}
           </p>
           {description && (
-            <p className="mt-1 text-[11px] text-ink/35 line-clamp-1">{description}</p>
+            <p className="mt-1 text-[11px] text-ink/65 line-clamp-1">{description}</p>
           )}
         </div>
       </div>
@@ -59,7 +59,7 @@ export default function DatabankCard({
         <div className="mt-3 flex gap-2">
           <button
             onClick={(e) => { e.stopPropagation(); onDelete(); }}
-            className="rounded-lg border-2 border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/50 transition hover:border-coral/30 hover:text-coral"
+            className="rounded-lg border-2 border-ink/10 px-3 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:border-red-200 hover:text-red-600"
           >
             Delete
           </button>

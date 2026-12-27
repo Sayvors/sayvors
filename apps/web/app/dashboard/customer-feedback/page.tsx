@@ -8,9 +8,9 @@ export default function CustomerFeedbackPage() {
   const l = t.reviews.log;
 
   return (
-    <div className="team-ui h-full overflow-y-auto px-4 pb-24 pt-5 sm:px-6 sm:pt-6">
-      <div className="mx-auto max-w-5xl">
-        <h1 className="text-[20px] font-bold text-[var(--ui-ink)]">
+    <div className="team-ui h-full overflow-y-auto px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
+      <div className="w-full">
+        <h1 className="text-[20px] font-bold text-[var(--ui-text)]">
           {l.feedbackTitle}
         </h1>
         <p className="mt-1 text-[13px] text-[var(--ui-ink-2)]">

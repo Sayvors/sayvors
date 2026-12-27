@@ -41,6 +41,7 @@ export const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: "Operations",
     items: [
+      { href: "/audit-requests", label: "Audit requests", desc: "Website audit leads", icon: "logs" },
       { href: "/jobs", label: "Jobs", desc: "Queue & workers", icon: "jobs" },
       { href: "/benchmark", label: "Benchmark", desc: "Review window & scrape cadence", icon: "usage" },
       { href: "/logs", label: "Logs", desc: "Services & failures", icon: "logs" },

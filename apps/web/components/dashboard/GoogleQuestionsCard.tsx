@@ -39,7 +39,7 @@ function initial(name: string | null): string {
 export default function GoogleQuestionsCard() {
   const { t, locale } = useI18n();
   const qa = t.reviews.qa;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const queryClient = useQueryClient();
   const query = useQuery({
@@ -88,12 +88,12 @@ export default function GoogleQuestionsCard() {
           <div className="flex items-center gap-2">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{qa.title}</h2>
             {unanswered > 0 && (
-              <span className="rounded-full bg-coral/10 px-2 py-0.5 text-[10px] font-bold text-coral">
+              <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">
                 {fill(qa.toAnswer, { n: fmt(unanswered) })}
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-[12px] text-ink/45 dark:text-fog/45">
+          <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">
             {qa.sub}
           </p>
         </div>
@@ -124,7 +124,7 @@ export default function GoogleQuestionsCard() {
           <LogoLoader size={24} />
         </div>
       ) : visible.length === 0 ? (
-        <p className="py-6 text-center text-[12px] text-ink/40 dark:text-fog/40">
+        <p className="py-6 text-center text-[12px] text-ink/65 dark:text-fog/65">
           {qa.empty}
         </p>
       ) : (
@@ -144,7 +144,7 @@ export default function GoogleQuestionsCard() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] font-medium text-ink dark:text-fog">{q.question_text}</p>
-                    <p className="mt-0.5 text-[10.5px] text-ink/40 dark:text-fog/40">
+                    <p className="mt-0.5 text-[10.5px] text-ink/65 dark:text-fog/65">
                       {q.asker_name || qa.customerFallback}
                       {q.question_created_at
                         ? ` · ${new Date(q.question_created_at).toLocaleDateString(dateLocale)}`
@@ -205,7 +205,7 @@ export default function GoogleQuestionsCard() {
                                 setEditingId(null);
                               })
                             }
-                            className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-ink/40 hover:text-ink dark:text-fog/40 dark:hover:text-fog"
+                            className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog"
                           >
                             {qa.discard}
                           </button>
@@ -248,7 +248,7 @@ export default function GoogleQuestionsCard() {
                           type="button"
                           disabled={QA_RETIRED || busy}
                           onClick={() => void run(q.id, () => ignoreGoogleQuestion(q.id))}
-                          className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-ink/35 hover:text-ink dark:text-fog/35 dark:hover:text-fog"
+                          className="rounded-lg px-2 py-1.5 text-[11px] font-semibold text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog"
                         >
                           {qa.ignore}
                         </button>

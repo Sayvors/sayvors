@@ -261,7 +261,13 @@ async def list_public_plans(db: AsyncSession = Depends(get_db)):
 
     from ..billing.models import Plan
 
-    rows = (await db.execute(select(Plan).where(Plan.is_active.is_(True)).order_by(Plan.sort_order, Plan.name))).scalars().all()
+    rows = (
+        await db.execute(
+            select(Plan)
+            .where(Plan.is_active.is_(True), Plan.is_public.is_(True))
+            .order_by(Plan.sort_order, Plan.name)
+        )
+    ).scalars().all()
     return [
         {
             "id": r.id,
@@ -278,6 +284,7 @@ async def list_public_plans(db: AsyncSession = Depends(get_db)):
             "max_quick_research_month": r.max_quick_research_month,
             "max_deep_research_month": r.max_deep_research_month,
             "features": r.features or {},
+            "is_public": bool(r.is_public),
             "sort_order": r.sort_order,
         }
         for r in rows

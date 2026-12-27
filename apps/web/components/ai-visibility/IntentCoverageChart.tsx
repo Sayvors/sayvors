@@ -47,7 +47,7 @@ export default function IntentCoverageChart({
             <li key={intent}>
               <div className="flex items-center justify-between gap-3 text-[11px]">
                 <span className="font-semibold text-[var(--ai-ink-2)]">{humanize(intent)}</span>
-                <span className="font-mono text-[10px] font-bold text-[var(--ai-muted)]">
+                <span className="font-sans text-[10px] font-bold text-[var(--ai-muted)]">
                   {counts.done}/{counts.total}
                 </span>
               </div>

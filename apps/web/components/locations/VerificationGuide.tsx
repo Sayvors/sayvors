@@ -75,7 +75,7 @@ export default function VerificationGuide({
               ? copy.verificationGuideVerifiedTitle
               : copy.verificationGuideTitle}
           </h3>
-          <p className="mt-0.5 text-[11.5px] text-ink/50 dark:text-fog/50">
+          <p className="mt-0.5 text-[11.5px] text-ink/65 dark:text-fog/65">
             {verified
               ? copy.verificationGuideVerifiedSubtitle
               : copy.verificationGuideSubtitle}
@@ -94,7 +94,7 @@ export default function VerificationGuide({
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-expanded={open}
-            className="rounded-[8px] px-2 py-1.5 text-[11px] font-semibold text-ink/50 transition hover:bg-ink/[0.04] hover:text-ink dark:text-fog/50 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+            className="rounded-[8px] px-2 py-1.5 text-[11px] font-semibold text-ink/65 transition hover:bg-ink/[0.04] hover:text-ink dark:text-fog/65 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
           >
             {open ? copy.verificationGuideCollapse : copy.verificationGuideExpand}
           </button>
@@ -113,7 +113,7 @@ export default function VerificationGuide({
                 <p className="text-[12px] font-semibold leading-snug text-ink dark:text-fog">
                   {copy[tip.title]}
                 </p>
-                <p className="text-[11.5px] leading-relaxed text-ink/55 dark:text-fog/55">
+                <p className="text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
                   {copy[tip.body]}
                 </p>
                 {tip.link && (

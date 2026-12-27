@@ -30,7 +30,7 @@ type Thread = {
 export default function MessagesTab() {
   const { t, locale } = useI18n();
   const m = t.channelHub.facebook.messages;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const [data, setData] = useState<{ threads?: Thread[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export default function MessagesTab() {
       description={m.body}
       action={
         !loading && !error && threads.length > 0 ? (
-          <span className="ui-chip px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-ink)]">
+          <span className="ui-chip px-2.5 py-1 text-[11.5px] font-semibold text-[var(--ui-text)]">
             {fill(m.conversations, { count: fmt(threads.length) })}
           </span>
         ) : undefined
@@ -102,13 +102,13 @@ export default function MessagesTab() {
             >
               <span
                 aria-hidden
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[13px] font-bold text-[var(--ui-ink)]"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--ui-sunken)] text-[13px] font-bold text-[var(--ui-text)]"
               >
                 {(th.display_name || m.userFallback).charAt(0).toUpperCase()}
               </span>
 
               <div className="min-w-[10rem] flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[var(--ui-ink)]">
+                <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-[var(--ui-text)]">
                   {th.display_name || m.userFallback}
                   {!!th.unread && th.unread > 0 && (
                     <span className="rounded-[8px] bg-[var(--ui-ink)] px-2 py-0.5 text-[11px] font-bold text-[var(--ui-on-ink)]">
@@ -136,7 +136,7 @@ export default function MessagesTab() {
               {/* In-dashboard route: same-tab Link, not a new tab. */}
               <Link
                 href={`/dashboard/channels/inbox?channel=${encodeURIComponent(th.channel_id)}&key=${encodeURIComponent(th.key)}`}
-                className="ui-btn shrink-0 bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-ink)]"
+                className="ui-btn shrink-0 bg-[var(--ui-surface)] px-3.5 py-2 text-[12px] font-semibold text-[var(--ui-text)]"
               >
                 {m.open}
               </Link>

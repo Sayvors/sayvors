@@ -123,6 +123,34 @@ describe("Rating movement analytics", () => {
     ).toHaveBeenCalledWith("/api/v1/guard/changes/daily?days=30&channel_id=ch-1");
   });
 
+  it("shows an update-plan card instead of an error when Guard is not in the plan", async () => {
+    const { EntitlementError } = await import("@/lib/entitlements");
+    mockedFetch.mockImplementation(async (path: unknown) => {
+      const value = String(path);
+      if (value.startsWith("/api/v1/analytics/rating-movement")) {
+        return MOVEMENT as never;
+      }
+      if (value.startsWith("/api/v1/guard/changes/daily")) {
+        throw new EntitlementError({
+          feature: "guard",
+          message: "Feature 'guard' is not included in plan 'core'.",
+        });
+      }
+      throw new Error(`unexpected apiFetch ${value}`);
+    });
+
+    renderSection(0.2);
+
+    // Rating movement still renders for Core.
+    expect(await screen.findByText("+0.50")).toBeInTheDocument();
+    // The Guard card renders the plan gate, not a load failure.
+    const lock = await screen.findByText("Guard alerts needs a higher plan");
+    expect(lock).toBeInTheDocument();
+    const update = screen.getByRole("link", { name: "Update plan" });
+    expect(update).toHaveAttribute("href", "/dashboard/plans");
+    expect(screen.queryByText(/Could not load rating movement analysis/)).not.toBeInTheDocument();
+  });
+
   it("refetches when month and Guard day filters change", async () => {
     renderSection(0.2);
     expect(await screen.findByText("+0.50")).toBeInTheDocument();

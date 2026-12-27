@@ -20,6 +20,8 @@ import { axisTicks, niceMax } from "@/lib/chart-scale";
 import { ChartEmpty, ChartYAxis, SvgGridLines } from "@/components/charts/ChartPrimitives";
 import { GBP_DASHBOARD_URL } from "@/lib/google-links";
 import GrowthCardsSection from "@/components/analytics/GrowthCards";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { isEntitlementError } from "@/lib/entitlements";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import type { Dict } from "@/lib/i18n/en";
 
@@ -34,10 +36,10 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 const TYPE_STYLES: Record<string, { bg: string; labelKey: "typeOperations" | "typeReputation" | "typeMarketing" | "typeProfile" }> = {
-  operations: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]", labelKey: "typeOperations" },
-  reputation: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]", labelKey: "typeReputation" },
-  marketing: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]", labelKey: "typeMarketing" },
-  profile: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-ink)]", labelKey: "typeProfile" },
+  operations: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-text)]", labelKey: "typeOperations" },
+  reputation: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-text)]", labelKey: "typeReputation" },
+  marketing: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-text)]", labelKey: "typeMarketing" },
+  profile: { bg: "bg-[var(--ui-sunken)] text-[var(--ui-text)]", labelKey: "typeProfile" },
 };
 
 const ACTION_ICONS: Record<string, React.ReactNode> = {
@@ -68,12 +70,12 @@ const ACTION_ICONS: Record<string, React.ReactNode> = {
 
 function TrendArrow({ value }: { value: number | null }) {
   const { locale } = useI18n();
-  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA" : "en-US").format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
   if (value === null || value === undefined) return <span className="text-[11px] text-[var(--ui-ink-2)]">—</span>;
   const up = value > 0;
   const flat = value === 0;
   return (
-    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums ${up ? "bg-[var(--ui-sunken)] text-[var(--ui-ink)]" : flat ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]" : "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"}`}>
+    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums ${up ? "bg-[var(--ui-sunken)] text-[var(--ui-text)]" : flat ? "bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]" : "bg-[var(--ui-ink)] text-[var(--ui-on-ink)]"}`}>
       {!flat && (
         <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" className={`h-2 w-2 ${up ? "" : "rotate-180"}`} aria-hidden>
           <path d="M6 10V2M2.5 5.5L6 2l3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -115,7 +117,7 @@ function TrendChart({ points, metric, granularity }: {
 }) {
   const { t, locale } = useI18n();
   const pg = t.growth.page;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const metricLabel = metric === "impressions" ? pg.mViews : metric === "website" ? pg.mClicks : metric === "calls" ? pg.mCalls : pg.mVisits;
   const buckets = granularity === "month"
@@ -152,14 +154,14 @@ function TrendChart({ points, metric, granularity }: {
         />
         <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" role="img" aria-label={fill(pg.trendAria, { metric: metricLabel })}>
           <SvgGridLines ticks={axis} x1={PAD} x2={W - PAD} />
-          <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[var(--ui-ink)]" />
+          <path d={path} fill="none" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" className="stroke-[#3D1D6E]" />
           {buckets.map((b, i) => (
             <circle
               key={i}
               cx={PAD + i * step}
               cy={H - PAD - (b.value / max) * (H - PAD * 2)}
               r="3"
-              className="fill-[var(--ui-ink)]"
+              className="fill-[#3D1D6E]"
             >
               <title>{`${b.label}: ${fmt(b.value)}`}</title>
             </circle>
@@ -216,11 +218,14 @@ export default function GrowthPanel() {
   const growthCards = growthQuery.data?.growthCards ?? null;
   const loading = growthQuery.isPending;
   const error = growthQuery.isError && !growthQuery.data;
+  const entitlementError = isEntitlementError(growthQuery.error)
+    ? growthQuery.error
+    : null;
   const { t, locale } = useI18n();
   const pg: PageDict = t.growth.page;
   const gc = t.growth.cards;
   const gbp = t.bench.fact.gbp;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
 
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const nativePerf = !!visibility && visibility.impressions_maps > 0;
@@ -238,7 +243,7 @@ export default function GrowthPanel() {
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-bold text-[var(--ui-ink)] sm:text-[22px]">{pg.title}</h1>
+          <h1 className="text-[20px] font-bold text-[var(--ui-text)] sm:text-[22px]">{pg.title}</h1>
           <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)] sm:text-[13px]">
             {pg.sub}
           </p>
@@ -265,20 +270,27 @@ export default function GrowthPanel() {
       </div>
 
       {error && !loading ? (
-        <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{pg.loadFail}</p>
-          <button
-            onClick={() => {
-              void queryClient.invalidateQueries({ queryKey: ["growth"] });
-            }}
-            className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
-          >
-            {pg.retry}
-          </button>
-        </div>
+        entitlementError ? (
+          <PlanRequiredCard
+            feature={entitlementError.feature ?? "growth"}
+            className="mb-4"
+          />
+        ) : (
+          <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
+            <p className="text-[13px] font-semibold text-[var(--ui-ink-2)]">{pg.loadFail}</p>
+            <button
+              onClick={() => {
+                void queryClient.invalidateQueries({ queryKey: ["growth"] });
+              }}
+              className="ui-btn rounded-[8px] bg-[var(--ui-ink)] px-4 py-2 text-[12px] font-semibold text-[var(--ui-on-ink)]"
+            >
+              {pg.retry}
+            </button>
+          </div>
+        )
       ) : showEmpty ? (
         <div className="ui-card flex flex-col items-center gap-3 py-16 text-center">
-          <p className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.emptyTitle}</p>
+          <p className="text-[14px] font-bold text-[var(--ui-text)]">{pg.emptyTitle}</p>
           <p className="max-w-sm text-[12px] text-[var(--ui-ink-2)]">
             {pg.emptyBody}
           </p>
@@ -293,7 +305,7 @@ export default function GrowthPanel() {
               value={fmt(impressions)}
               sub={pg.kpiMapsSub}
               delta={visibility?.impressions_trend_pct}
-              accent="bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+              accent="bg-[var(--ui-sunken)] text-[var(--ui-text)]"
               icon={ACTION_ICONS.impressions}
               source="Google Business Profile"
               sourceDetail={fill(pg.lastDays, { n: fmt(days) })}
@@ -306,7 +318,7 @@ export default function GrowthPanel() {
               value={fmt(website)}
               sub={fill(pg.lastDays, { n: fmt(days) })}
               delta={acquisition?.website_clicks.trend_pct}
-              accent="bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+              accent="bg-[var(--ui-sunken)] text-[var(--ui-text)]"
               icon={ACTION_ICONS.website}
               source="Google Business Profile"
               sourceDetail={fill(pg.lastDays, { n: fmt(days) })}
@@ -319,7 +331,7 @@ export default function GrowthPanel() {
               value={fmt(calls)}
               sub={fill(pg.lastDays, { n: fmt(days) })}
               delta={acquisition?.call_clicks.trend_pct}
-              accent="bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+              accent="bg-[var(--ui-sunken)] text-[var(--ui-text)]"
               icon={ACTION_ICONS.calls}
               source="Google Business Profile"
               sourceDetail={fill(pg.lastDays, { n: fmt(days) })}
@@ -332,7 +344,7 @@ export default function GrowthPanel() {
               value={fmt(directions)}
               sub={fill(pg.lastDays, { n: fmt(days) })}
               delta={acquisition?.direction_requests.trend_pct}
-              accent="bg-[var(--ui-sunken)] text-[var(--ui-ink)]"
+              accent="bg-[var(--ui-sunken)] text-[var(--ui-text)]"
               icon={ACTION_ICONS.directions}
               source="Google Business Profile"
               sourceDetail={fill(pg.lastDays, { n: fmt(days) })}
@@ -344,15 +356,15 @@ export default function GrowthPanel() {
           {/* CTR panel */}
           {showMain && (
           <div className="ui-card p-5">
-              <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.convTitle}</h3>
-              <p className="mt-3 text-[32px] font-bold text-[var(--ui-ink)]">
+              <h3 className="text-[14px] font-bold text-[var(--ui-text)]">{pg.convTitle}</h3>
+              <p className="mt-3 font-display text-[32px] font-bold text-[var(--ui-text)]">
                 {ctr !== null ? `${fmt(Math.round(ctr * 10) / 10)}%` : "—"}
               </p>
               <p className="text-[11px] text-[var(--ui-ink-2)]">{pg.convSub}</p>
               <div className="mt-4 space-y-2 border-t border-[var(--ui-line)] pt-4 text-[12px] text-[var(--ui-ink-2)]">
                 <p className="flex justify-between">
                   <span>{pg.custActions}</span>
-                  <span className="font-semibold text-[var(--ui-ink)]">{fmt(actions)}</span>
+                  <span className="font-semibold text-[var(--ui-text)]">{fmt(actions)}</span>
                 </p>
               </div>
               <FactSource
@@ -370,7 +382,7 @@ export default function GrowthPanel() {
           <section aria-label={pg.trendsAria} className="ui-card p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.trendsTitle}</h3>
+                <h3 className="text-[14px] font-bold text-[var(--ui-text)]">{pg.trendsTitle}</h3>
                 <p className="text-[11px] text-[var(--ui-ink-2)]">{pg.trendsSub}</p>
               </div>
               <div className="flex gap-2">
@@ -386,7 +398,7 @@ export default function GrowthPanel() {
                       onClick={() => setTrendMetric(m.key)}
                       aria-pressed={trendMetric === m.key}
                       className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
-                        trendMetric === m.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                        trendMetric === m.key ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                       }`}
                     >
                       {m.label}
@@ -400,7 +412,7 @@ export default function GrowthPanel() {
                       onClick={() => setGranularity(g)}
                       aria-pressed={granularity === g}
                       className={`rounded-[8px] px-2.5 py-1 text-[11px] font-semibold capitalize transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] ${
-                        granularity === g ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-ink)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-ink)]"
+                        granularity === g ? "border border-[var(--ui-line)] bg-[var(--ui-surface)] text-[var(--ui-text)]" : "text-[var(--ui-ink-2)] hover:text-[var(--ui-text)]"
                       }`}
                     >
                       {g === "day" ? pg.daily : pg.monthly}
@@ -425,7 +437,7 @@ export default function GrowthPanel() {
 
           {/* Search keywords — native Google only; honest empty state otherwise */}
           <section aria-label={pg.kwAria} className="ui-card p-5">
-            <h3 className="text-[14px] font-bold text-[var(--ui-ink)]">{pg.kwTitle}</h3>
+            <h3 className="text-[14px] font-bold text-[var(--ui-text)]">{pg.kwTitle}</h3>
             <p className="text-[11px] text-[var(--ui-ink-2)]">{pg.kwSub}</p>
             {loading || !keywords ? (
               <div className="mt-3 space-y-2" aria-hidden>
@@ -445,7 +457,7 @@ export default function GrowthPanel() {
               <ol className="mt-3 divide-y divide-[var(--ui-line)]">
                 {keywords.keywords.slice(0, 10).map((k) => (
                   <li key={k.keyword} className="flex items-center gap-3 py-2">
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ui-ink)]">{k.keyword}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--ui-text)]">{k.keyword}</span>
                     <span className="shrink-0 text-[12px] tabular-nums text-[var(--ui-ink-2)]">{fmt(k.impressions)} {pg.viewsWord}</span>
                     <TrendArrow value={k.trend_pct} />
                   </li>
@@ -465,7 +477,7 @@ export default function GrowthPanel() {
 
           {/* Opportunities — independent of performance data */}
           <section aria-label={pg.oppAria} className="ui-card p-5">
-            <h3 className="mb-4 text-[14px] font-bold text-[var(--ui-ink)]">{pg.oppTitle}</h3>
+            <h3 className="mb-4 text-[14px] font-bold text-[var(--ui-text)]">{pg.oppTitle}</h3>
             {loading || !opportunities ? (
               <div className="space-y-2" aria-hidden>
                 {[0, 1, 2].map((i) => (
@@ -484,7 +496,7 @@ export default function GrowthPanel() {
                         {fmt(o.priority)}
                       </span>
                       <div className="min-w-0">
-                        <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[var(--ui-ink)]">
+                        <p className="flex flex-wrap items-center gap-2 text-[13px] font-semibold text-[var(--ui-text)]">
                           {o.title}
                           <span className={`rounded px-1.5 py-px text-[9px] font-bold uppercase ${style.bg}`}>{gc[style.labelKey]}</span>
                         </p>
@@ -506,16 +518,16 @@ export default function GrowthPanel() {
           {/* Messaging growth — customer growth from stored daily rollups */}
           {messagingGrowth && (
             <section aria-label={pg.msgAria} className="ui-card p-5">
-              <h3 className="mb-4 text-[14px] font-bold text-[var(--ui-ink)]">{pg.msgTitle}</h3>
+              <h3 className="mb-4 text-[14px] font-bold text-[var(--ui-text)]">{pg.msgTitle}</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{pg.msgIn}</p>
-                  <p className="mt-1 text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_in)}</p>
+                  <p className="mt-1 font-display text-[22px] font-black tabular-nums text-[var(--ui-text)]">{fmt(messagingGrowth.total_messages_in)}</p>
                   <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">{pg.msgInSub}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)]">{pg.msgOut}</p>
-                  <p className="mt-1 text-[22px] font-black tabular-nums text-[var(--ui-ink)]">{fmt(messagingGrowth.total_messages_out)}</p>
+                  <p className="mt-1 font-display text-[22px] font-black tabular-nums text-[var(--ui-text)]">{fmt(messagingGrowth.total_messages_out)}</p>
                   <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">{pg.msgOutSub}</p>
                 </div>
               </div>
@@ -528,7 +540,7 @@ export default function GrowthPanel() {
                       const pct = (w.new_contacts / max) * 100;
                       return (
                         <div key={w.week} className="flex flex-1 flex-col items-center justify-end gap-1" title={fill(pg.weekTitle, { week: w.week, n: fmt(w.new_contacts) })}>
-                          <div className="w-full rounded-t-[8px] bg-[var(--ui-ink)] transition-all" style={{ height: `${Math.max(2, pct)}%` }} />
+                          <div className="w-full rounded-t-[8px] bg-[#3D1D6E] transition-all" style={{ height: `${Math.max(2, pct)}%` }} />
                           <span className="text-[9px] tabular-nums text-[var(--ui-ink-2)]">{w.week.split("-W")[1]}</span>
                         </div>
                       );
@@ -543,7 +555,7 @@ export default function GrowthPanel() {
                     <p className="mt-2 text-[12px] text-[var(--ui-ink-2)]">{pg.collectingFollowers}</p>
                   ) : (
                     <div className="mt-2 flex items-baseline gap-4">
-                      <span className="text-[22px] font-black tabular-nums text-[var(--ui-ink)]">
+                      <span className="font-display text-[22px] font-black tabular-nums text-[var(--ui-text)]">
                         {messagingGrowth.follower_growth.net >= 0 ? "+" : ""}{fmt(messagingGrowth.follower_growth.net)}
                       </span>
                       <span className="text-[12px] text-[var(--ui-ink-2)]">

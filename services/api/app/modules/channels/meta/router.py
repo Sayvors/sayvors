@@ -323,6 +323,14 @@ async def start_connect(
             status_code=403,
             detail=f"{provider.title()} connections are paused for now.",
         )
+    from ...billing.entitlements import entitlement_403, get_entitlements
+
+    ent = await get_entitlements(tenant_id_of(user), db)
+    if not ent.has_feature("social_inbox"):
+        raise entitlement_403(
+            "WhatsApp and social inbox are not included in your plan.",
+            "social_inbox",
+        )
     origin = _request_origin(request)
     metadata: dict[str, str] = {}
     if origin:
@@ -569,6 +577,14 @@ async def oauth_callback(
 
     if not _connect_enabled(provider):
         return _redirect(f"{base}?meta_error=provider_disabled")
+    from ...billing.entitlements import get_entitlements
+
+    ent = await get_entitlements(tenant_id, db)
+    if not ent.has_feature("social_inbox"):
+        await _oauth.fail_transaction(db, txn.id)
+        resp = _redirect(f"{base}?meta_error=plan_required")
+        clear_binding_cookie(resp, provider, request)
+        return resp
 
     adapter = _service.get_adapter(provider)
     try:
@@ -695,6 +711,14 @@ async def whatsapp_session(
             status_code=403, detail="Session belongs to another tenant"
         )
     tenant_id = txn.tenant_id
+    from ...billing.entitlements import entitlement_403, get_entitlements
+
+    ent = await get_entitlements(tenant_id, db)
+    if not ent.has_feature("social_inbox"):
+        raise entitlement_403(
+            "WhatsApp and social inbox are not included in your plan.",
+            "social_inbox",
+        )
 
     adapter = _service.get_adapter("whatsapp")
     credentials: dict = {

@@ -46,7 +46,7 @@ const GOOGLE_POST_METHODS = new Set<string>(["update", "event", "offer"]);
 const EVENT_METHODS = new Set<string>(["event", "offer"]);
 const CTA_VALUES = ["book", "order", "shop", "learn_more", "sign_up", "call"] as const;
 const FIELD =
-  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-ink)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]";
+  "rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2 text-[13px] text-[var(--ui-text)] outline-none transition focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-line-strong)]";
 
 function editRights(job: PublishJob) {
   const queued = QUEUED_STATUSES.has(job.status);
@@ -103,7 +103,7 @@ export default function PostDetailDialog({
   const d = t.publish.detail;
   const pc = t.publish.composer;
   const dates = t.publish.dates;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const rights = editRights(job);
   const editable = rights.text || rights.event || rights.schedule || rights.removal;
   const queued = QUEUED_STATUSES.has(job.status);
@@ -220,7 +220,7 @@ export default function PostDetailDialog({
 
   const row = (label: string, value: ReactNode) => (
     <div className="grid grid-cols-[8rem_1fr] gap-3 py-2 text-[13px]">
-      <dt className="text-ink/50 dark:text-fog/50">{label}</dt>
+      <dt className="text-ink/65 dark:text-fog/65">{label}</dt>
       <dd className="min-w-0 break-words text-ink dark:text-fog">{value}</dd>
     </div>
   );
@@ -255,7 +255,7 @@ export default function PostDetailDialog({
               <h2 id="post-detail-title" className="truncate text-[15px] font-bold text-ink dark:text-fog">
                 {destination}
               </h2>
-              <p className="mt-0.5 text-[12px] text-ink/50 dark:text-fog/50">
+              <p className="mt-0.5 text-[12px] text-ink/65 dark:text-fog/65">
                 {meta?.label ?? t.publish.unknownPlatform}
                 {methodLabel ? ` · ${methodLabel}` : ""}
               </p>
@@ -266,7 +266,7 @@ export default function PostDetailDialog({
             onClick={onClose}
             autoFocus
             aria-label={d.close}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-ink/45 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:text-fog/45"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-ink/65 transition hover:bg-ink/[0.04] hover:text-ink focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 dark:text-fog/65"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4" aria-hidden>
               <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
@@ -283,7 +283,7 @@ export default function PostDetailDialog({
               className="max-h-72 w-full rounded-[8px] bg-ink/[0.04] object-contain dark:bg-fog/[0.06]"
             />
           ) : (
-            <p className="text-[12px] text-ink/45 dark:text-fog/45">{d.noImage}</p>
+            <p className="text-[12px] text-ink/65 dark:text-fog/65">{d.noImage}</p>
           )}
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -292,9 +292,9 @@ export default function PostDetailDialog({
             </span>
           </div>
 
-          {queued && <p className="text-[12px] text-ink/55 dark:text-fog/55">{d.queuedNote}</p>}
-          {googlePost && editable && <p className="text-[12px] text-ink/55 dark:text-fog/55">{d.lockedNote}</p>}
-          {!editable && <p className="text-[12px] text-ink/55 dark:text-fog/55">{d.notEditable}</p>}
+          {queued && <p className="text-[12px] text-ink/65 dark:text-fog/65">{d.queuedNote}</p>}
+          {googlePost && editable && <p className="text-[12px] text-ink/65 dark:text-fog/65">{d.lockedNote}</p>}
+          {!editable && <p className="text-[12px] text-ink/65 dark:text-fog/65">{d.notEditable}</p>}
 
           {editing ? (
             <form

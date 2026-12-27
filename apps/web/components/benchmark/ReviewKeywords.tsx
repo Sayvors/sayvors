@@ -33,16 +33,16 @@ interface KeywordEntry {
 }
 
 const SENTIMENT_LABEL_CLASS: Record<ReviewThemeSentiment, string> = {
-  positive: "bg-[#E7F6EC] text-[#116631]",
+  positive: "bg-[#E7F6EC] text-[#0B6B47]",
   neutral: "bg-[#F1F2F5] text-[#5B5565]",
-  negative: "bg-[#FDE8EC] text-[#B3123A]",
-  mixed: "bg-[#FFF3D6] text-[#8A6100]",
+  negative: "bg-[#FDEDEB] text-[#B42318]",
+  mixed: "bg-[#FCF5E8] text-[#855800]",
 };
 
 const BAR_COLORS = {
-  positive: "#8FC9A9",
-  neutral: "#C7C2D0",
-  negative: "#E2A1B2",
+  positive: "#3D1D6E",
+  neutral: "#B0338A",
+  negative: "#FF4F6E",
 } as const;
 
 function dominantSentiment(cell: ReviewThemeCell): ReviewThemeSentiment {
@@ -99,17 +99,17 @@ function SubjectStatus({ subject, onRetry }: { subject: ReviewThemeSubject; onRe
   }, [subject.retry_after_seconds]);
 
   if (subject.status === "pending") {
-    return <span role="status" className="text-[11px] font-semibold text-[#6F6685]">{k.analyzing}</span>;
+    return <span role="status" className="text-[11px] font-semibold text-[#5A5270]">{k.analyzing}</span>;
   }
   if (subject.status === "unavailable") {
-    return <span className="text-[11px] font-semibold text-[#6F6685]">{k.unavailable}</span>;
+    return <span className="text-[11px] font-semibold text-[#5A5270]">{k.unavailable}</span>;
   }
   if (subject.status === "error") {
     return (
       <div>
-        <p className="text-[11px] font-semibold text-[#B3123A]">{k.subjectError}</p>
+        <p className="text-[11px] font-semibold text-[#B42318]">{k.subjectError}</p>
         {retryIn > 0 ? (
-          <p className="mt-0.5 text-[10px] font-semibold text-[#6F6685]">{k.retryInSeconds(retryIn)}</p>
+          <p className="mt-0.5 text-[10px] font-semibold text-[#5A5270]">{k.retryInSeconds(retryIn)}</p>
         ) : null}
         <button
           type="button"
@@ -159,7 +159,7 @@ export default function ReviewKeywords({
           <p className="mt-1 max-w-3xl text-[11px] leading-relaxed text-[#3B2D5E]">{k.description}</p>
         </div>
         {fetching && !loading ? (
-          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#6F6685]">
+          <span role="status" className="rounded-full bg-[#F4F2F7] px-2.5 py-1 text-[10px] font-semibold text-[#5A5270]">
             {k.refreshing}
           </span>
         ) : null}
@@ -167,7 +167,7 @@ export default function ReviewKeywords({
 
       {error ? (
         <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[#FF4F6E]/35 bg-white px-3 py-2">
-          <p className="text-[11px] font-semibold text-[#B3123A]">{k.wholeError}</p>
+          <p className="text-[11px] font-semibold text-[#B42318]">{k.wholeError}</p>
           <button
             type="button"
             onClick={onRetry}
@@ -185,7 +185,7 @@ export default function ReviewKeywords({
       ) : data ? (
         <>
           {pendingCount > 0 ? (
-            <p role="status" className="mt-3 rounded-[8px] border border-[#3D1D6E]/20 bg-[#F3EEFB] px-3 py-2 text-[11px] font-semibold text-[#3D1D6E]">
+            <p role="status" className="mt-3 rounded-[8px] border border-[#3D1D6E]/20 bg-fog px-3 py-2 text-[11px] font-semibold text-[#3D1D6E]">
               {k.pendingBanner(pendingCount)}
             </p>
           ) : null}
@@ -236,12 +236,12 @@ export default function ReviewKeywords({
                           >
                             {subject.name ?? subject.key}
                           </h3>
-                          <p className="mt-0.5 text-[9px] font-semibold text-[#6F6685]">
+                          <p className="mt-0.5 text-[9px] font-semibold text-[#5A5270]">
                             {subjectRole(subject, mainKey, k)}
                           </p>
                         </div>
                         {pendingWithKeywords ? (
-                          <span role="status" className="rounded-full bg-[#F4F2F7] px-2 py-0.5 text-[9px] font-semibold text-[#6F6685]">
+                          <span role="status" className="rounded-full bg-[#F4F2F7] px-2 py-0.5 text-[9px] font-semibold text-[#5A5270]">
                             {k.analyzing}
                           </span>
                         ) : null}
@@ -256,7 +256,7 @@ export default function ReviewKeywords({
                           />
                         </div>
                       ) : entries.length === 0 ? (
-                        <p className="mt-3 text-[11px] leading-relaxed text-[#6F6685]">
+                        <p className="mt-3 text-[11px] leading-relaxed text-[#5A5270]">
                           {subject.sample_size === 0 ? k.noReviews : k.noKeywords}
                         </p>
                       ) : (

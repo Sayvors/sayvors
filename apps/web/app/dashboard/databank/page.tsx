@@ -27,6 +27,8 @@ import {
 } from "@/lib/api-business-profile";
 import BusinessDetailsSection from "@/components/databank/BusinessDetailsSection";
 import IntakeProgressCard from "@/components/databank/IntakeProgressCard";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type Databank = {
@@ -93,8 +95,8 @@ function StatusBadge({ status, labels }: { status?: string; labels: BadgeLabels 
   }
   if (status === "failed") {
     return (
-      <span className={`${base} bg-coral/10 text-coral ring-1 ring-coral/30`}>
-        <span className="h-1.5 w-1.5 rounded-full bg-coral" />
+      <span className={`${base} bg-red-50 text-red-600 ring-1 ring-red-200`}>
+        <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
         {labels.failed}
       </span>
     );
@@ -110,7 +112,7 @@ function FileIcon({ type }: { type?: string }) {
   const t = (type || "").toLowerCase();
   if (t.includes("pdf")) {
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-coral/10 text-coral ring-1 ring-coral/30">
+      <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-red-50 text-red-600 ring-1 ring-red-200">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-4 w-4">
           <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
           <path d="M14 2v6h6" />
@@ -297,7 +299,7 @@ function BusinessProfileCard() {
       </div>
 
       {error && (
-        <p className="mx-5 mt-3 rounded-[8px] bg-coral/10 px-3 py-2 text-[12px] font-medium text-coral ring-1 ring-coral/30">
+        <p className="mx-5 mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-medium text-red-600 ring-1 ring-red-200">
           {error}
         </p>
       )}
@@ -305,7 +307,7 @@ function BusinessProfileCard() {
       {editing ? (
         <div className="space-y-3 px-5 py-4">
           <div>
-            <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
+            <label className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.summary}</label>
             <textarea
               value={form.summary ?? ""}
               onChange={(e) => setForm({ ...form, summary: e.target.value })}
@@ -317,7 +319,7 @@ function BusinessProfileCard() {
           <div className="grid gap-3 sm:grid-cols-2">
             {PROFILE_FIELD_META.map((f) => (
               <div key={f.key}>
-                <label className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
+                <label className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{profileFieldLabel(f.key, d.fields)}</label>
                 {f.textarea ? (
                   <textarea
                     value={form[f.key] ?? ""}
@@ -400,7 +402,7 @@ function DatabankPageContent() {
   const badgeLabels = d.badge;
   const queryClient = useQueryClient();
   const fmtDate = (iso: string | null | undefined) =>
-    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA" : "en-US") : "";
+    iso ? new Date(iso).toLocaleDateString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US") : "";
   const databanksQuery = useQuery({
     queryKey: ["databanks", "list"] as const,
     queryFn: async () => {
@@ -434,6 +436,7 @@ function DatabankPageContent() {
   const [sourceMode, setSourceMode] = useState<"files" | "website" | "text" | null>(null);
   const [uploading, setUploading] = useState<string[]>([]);
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const crawlerAllowed = useFeatureEnabled("crawler");
   const [crawlUrl, setCrawlUrl] = useState("");
   const [crawlPreviewBusy, setCrawlPreviewBusy] = useState(false);
   const [crawlCandidates, setCrawlCandidates] = useState<{ url: string; title?: string | null }[]>([]);
@@ -709,7 +712,7 @@ function DatabankPageContent() {
               <h1 className="text-[20px] font-bold leading-none tracking-tight text-ink dark:text-fog sm:text-[22px]">
                 {d.title}
               </h1>
-              <p className="mt-1 text-[12px] text-ink/50 dark:text-fog/50 sm:text-[13px]">
+              <p className="mt-1 text-[12px] text-ink/65 dark:text-fog/65 sm:text-[13px]">
                 {d.subtitle}
               </p>
             </div>
@@ -738,13 +741,13 @@ function DatabankPageContent() {
             },
           ].map((stat) => (
             <div key={stat.label} className="bg-white px-4 py-3 dark:bg-[#1d1636]">
-              <p className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/40 dark:text-fog/40">
+              <p className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65">
                 {stat.label}
               </p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
+              <p className="mt-1.5 font-display text-[24px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-ink dark:text-fog">
                 {stat.value}
                 {stat.note ? (
-                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/35 dark:text-fog/35">
+                  <span className="ms-1.5 font-sans text-[10.5px] font-medium tracking-normal text-ink/65 dark:text-fog/65">
                     {stat.note}
                   </span>
                 ) : null}
@@ -753,13 +756,13 @@ function DatabankPageContent() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/45 dark:border-fog/[0.06] dark:text-fog/45 sm:px-6">
+        <div className="flex flex-wrap items-center gap-2 border-t border-ink/[0.06] px-4 py-2.5 text-[11px] font-medium text-ink/65 dark:border-fog/[0.06] dark:text-fog/65 sm:px-6">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> {d.live.indexing}
           </span>
-          <span className="text-ink/20">•</span>
+          <span className="text-ink/65">•</span>
           <span>{d.live.private}</span>
-          <span className="ml-auto hidden items-center gap-1 text-ink/35 sm:inline-flex">
+          <span className="ml-auto hidden items-center gap-1 text-ink/65 sm:inline-flex">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-3.5 w-3.5" aria-hidden>
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               <path d="M9 12l2 2 4-4" />
@@ -839,7 +842,7 @@ function DatabankPageContent() {
                               e.stopPropagation();
                               setConfirmDeleteId(db.id);
                             }}
-                            className="rounded-[8px] p-1.5 text-foreground/20 opacity-0 transition hover:bg-coral/10 hover:text-coral group-hover:opacity-100"
+                            className="rounded-[8px] p-1.5 text-foreground/20 opacity-0 transition hover:bg-red-500/10 hover:text-red-600 group-hover:opacity-100"
                             title={d.deleteAria}
                           >
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5">
@@ -933,7 +936,9 @@ function DatabankPageContent() {
               <div className="flex flex-wrap items-center gap-1.5">
                 {([
                   ["files", d.detail.sourceFiles],
-                  ["website", d.detail.sourceWebsite],
+                  ...(crawlerAllowed === false
+                    ? []
+                    : ([["website", d.detail.sourceWebsite]] as const)),
                   ["text", d.detail.sourceText],
                 ] as const).map(([mode, label]) => (
                   <button
@@ -947,7 +952,7 @@ function DatabankPageContent() {
                     className={`rounded-[6px] px-2.5 py-1.5 text-[11px] font-bold transition ${
                       sourceMode === mode
                         ? "bg-deep-violet text-white"
-                        : "bg-ink/[0.04] text-ink/55 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/55 dark:hover:bg-fog/[0.1]"
+                        : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.07] dark:bg-fog/[0.06] dark:text-fog/65 dark:hover:bg-fog/[0.1]"
                     }`}
                   >
                     + {label}
@@ -975,7 +980,11 @@ function DatabankPageContent() {
                 </label>
               )}
 
-              {sourceMode === "website" && (
+              {crawlerAllowed === false && (
+                <PlanRequiredCard feature="crawler" compact className="mt-2" />
+              )}
+
+              {sourceMode === "website" && crawlerAllowed !== false && (
                 <div className="mt-2 space-y-2">
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <input
@@ -994,7 +1003,7 @@ function DatabankPageContent() {
                       {crawlPreviewBusy ? "…" : d.detail.sourcePreview}
                     </button>
                   </div>
-                  <p className="text-[10.5px] text-ink/40 dark:text-fog/40">{d.detail.sourceWebsiteHint}</p>
+                  <p className="text-[10.5px] text-ink/65 dark:text-fog/65">{d.detail.sourceWebsiteHint}</p>
                   {crawlCandidates.length > 0 && (
                     <>
                       <div className="max-h-44 overflow-y-auto rounded-[8px] border border-ink/[0.06] bg-white p-1.5 dark:border-fog/[0.07] dark:bg-[#1d1636]">
@@ -1064,7 +1073,7 @@ function DatabankPageContent() {
               )}
 
               {sourceError && (
-                <p role="alert" className="mt-2 text-[11px] font-semibold text-coral">
+                <p role="alert" className="mt-2 text-[11px] font-semibold text-red-600">
                   {sourceError}
                 </p>
               )}
@@ -1105,7 +1114,7 @@ function DatabankPageContent() {
                           ) : s.last_status === "success" ? (
                             <span className="rounded-[8px] bg-emerald/10 px-2 py-0.5 text-emerald">{d.crawler.done}</span>
                           ) : s.last_status === "failed" ? (
-                            <span className="rounded-[8px] bg-coral/10 px-2 py-0.5 text-coral">{d.crawler.failed}</span>
+                            <span className="rounded-[8px] bg-red-50 px-2 py-0.5 text-red-600">{d.crawler.failed}</span>
                           ) : s.last_status === "idle" && discovered > 0 ? (
                             <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet/10 px-2 py-0.5 text-deep-violet">
                               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-deep-violet" />
@@ -1127,8 +1136,8 @@ function DatabankPageContent() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-foreground/50">
                         <span>{fill(d.crawler.pagesCrawled, { done: crawled, total })}</span>
                         {discovered > 0 && <span>· {fill(d.crawler.queuedCount, { n: discovered })}</span>}
-                        {failed > 0 && <span className="text-coral">· {fill(d.crawler.failedCount, { n: failed })}</span>}
-                        {s.error && <span className="truncate text-coral">· {s.error}</span>}
+                        {failed > 0 && <span className="text-red-600">· {fill(d.crawler.failedCount, { n: failed })}</span>}
+                        {s.error && <span className="truncate text-red-600">· {s.error}</span>}
                       </div>
                     </div>
                   );
@@ -1143,14 +1152,14 @@ function DatabankPageContent() {
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4 text-foreground/40">
                     <path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 003.4 0" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
+                  <span className="font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.activity.title}</span>
                 </div>
                 <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
                   {activity.map((ev, i) => {
                     const isError = ev.type === "error" || ev.status === "failed";
                     const isDone = ev.status === "done" || ev.status === "success" || ev.status === "completed";
                     const isRunning = ev.status === "running" || ev.status === "queued";
-                    const dot = isError ? "bg-coral" : isDone ? "bg-emerald" : isRunning ? "bg-deep-violet animate-pulse" : "bg-foreground/25";
+                    const dot = isError ? "bg-red-500" : isDone ? "bg-emerald" : isRunning ? "bg-deep-violet animate-pulse" : "bg-foreground/25";
                     const label =
                       ev.type === "crawl" ? d.activity.crawl :
                       ev.type === "ingest" ? d.activity.ingest :
@@ -1164,12 +1173,12 @@ function DatabankPageContent() {
                             <span className="truncate text-[12px] font-semibold text-foreground/85">{ev.title}</span>
                           </div>
                           {ev.detail && (
-                            <div className={`mt-0.5 truncate text-[11px] ${isError ? "text-coral" : "text-foreground/45"}`}>{ev.detail}</div>
+                            <div className={`mt-0.5 truncate text-[11px] ${isError ? "text-red-600" : "text-foreground/45"}`}>{ev.detail}</div>
                           )}
                         </div>
                         {ev.at && (
                           <span className="shrink-0 text-[10px] tabular-nums text-foreground/30">
-                            {new Date(ev.at).toLocaleTimeString(locale === "ar" ? "ar-SA" : "en-US", { hour: "2-digit", minute: "2-digit" })}
+                            {new Date(ev.at).toLocaleTimeString(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", { hour: "2-digit", minute: "2-digit" })}
                           </span>
                         )}
                       </div>
@@ -1182,27 +1191,27 @@ function DatabankPageContent() {
             {/* Stats */}
             <div className="grid grid-cols-3 divide-x divide-card-border border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.015]">
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                     <path d="M14 2v6h6" />
                   </svg>
                   {d.detail.documents}
                 </div>
-                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
+                <div className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{selected.doc_count ?? docs.length}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-3 w-3">
                     <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3" />
                     <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5" />
                   </svg>
                   {d.detail.storage}
                 </div>
-                <div className="mt-1 font-mono text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
+                <div className="mt-1 font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-foreground">{formatBytes(selected.total_size ?? 0)}</div>
               </div>
               <div className="px-5 py-4">
-                <div className="flex items-center gap-1.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
+                <div className="flex items-center gap-1.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">
                   <span className="h-2 w-2 rounded-full bg-emerald" /> {d.detail.aiSearch}
                 </div>
                 <div className="mt-1 text-[13px] font-bold">
@@ -1302,11 +1311,11 @@ function DatabankPageContent() {
                   <table className="w-full">
                     <thead>
                       <tr className="border-b border-ink/[0.07] dark:border-fog/[0.07] bg-foreground/[0.02] text-left">
-                        <th className="px-4 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
-                        <th className="hidden px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
-                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
-                        <th className="px-3 py-2.5 font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
-                        <th className="px-4 py-2.5 text-right font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
+                        <th className="px-4 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.file}</th>
+                        <th className="hidden px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40 sm:table-cell">{d.detail.type}</th>
+                        <th className="px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.size}</th>
+                        <th className="px-3 py-2.5 font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.status}</th>
+                        <th className="px-4 py-2.5 text-right font-sans text-[9px] font-semibold uppercase tracking-[0.16em] text-foreground/40">{d.detail.actions}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-card-border">
@@ -1489,7 +1498,7 @@ function DatabankPageContent() {
             className="w-full max-w-md rounded-[8px] border border-ink/[0.07] dark:border-fog/[0.07] bg-white dark:bg-[#1d1636] p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-coral/10 text-coral">
+            <div className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-red-50 text-red-600">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
                 <path d="M12 9v6M12 17h.01M10.3 3.3l-7 12A2 2 0 005 18h14a2 2 0 001.7-3l-7-12a2 2 0 00-3.4 0z" />
               </svg>
@@ -1518,7 +1527,7 @@ function DatabankPageContent() {
               <button
                 onClick={() => void confirmDelete()}
                 disabled={deleting}
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-coral px-4 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-coral/90 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-red-500 px-4 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-red-600 disabled:opacity-50"
               >
                 {deleting ? (
                   <>

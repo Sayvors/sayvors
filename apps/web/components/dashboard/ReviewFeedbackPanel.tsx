@@ -6,6 +6,8 @@ import {
   type ReviewFeedbackItem,
   type ReviewFeedbackList,
 } from "@/lib/api-analytics";
+import PlanRequiredCard from "@/components/billing/PlanRequiredCard";
+import { useFeatureEnabled } from "@/lib/use-feature";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const PAGE = 25;
@@ -18,7 +20,8 @@ export default function ReviewFeedbackPanel({
 } = {}) {
   const { t, locale } = useI18n();
   const l = t.reviews.log;
-  const dateLocale = locale === "ar" ? "ar-SA" : "en-US";
+  const reviewRequestsAllowed = useFeatureEnabled("review_requests");
+  const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
 
   const [data, setData] = useState<ReviewFeedbackList | null>(null);
@@ -53,6 +56,10 @@ export default function ReviewFeedbackPanel({
   const showPrev = offset > 0;
   const showNext = offset + PAGE < total;
 
+  if (reviewRequestsAllowed === false) {
+    return <PlanRequiredCard feature="review_requests" />;
+  }
+
   return (
     <section className="rounded-[8px] border border-[#3d1d6e]/10 bg-white p-5 dark:border-fog/[0.08] dark:bg-ink">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -61,7 +68,7 @@ export default function ReviewFeedbackPanel({
             <h3 className="text-[14px] font-bold text-[#3d1d6e] dark:text-fog">
               {l.feedbackTitle}
             </h3>
-            <p className="mt-0.5 text-[11px] text-[#3d1d6e]/50 dark:text-fog/50">
+            <p className="mt-0.5 text-[11px] text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackBody}
             </p>
           </div>
@@ -88,37 +95,37 @@ export default function ReviewFeedbackPanel({
 
       {summary ? (
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackAvg}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {summary.average_rating !== null
                 ? `${summary.average_rating.toFixed(1)}★`
                 : "—"}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackResponses}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.total_responses)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackPrivate}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.feedback_count)}
             </p>
           </div>
-          <div className="rounded-[8px] bg-[#f3f0ff] px-3 py-2.5 dark:bg-fog/[0.05]">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/45 dark:text-fog/45">
+          <div className="rounded-[8px] bg-fog px-3 py-2.5 dark:bg-fog/[0.05]">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-[#3d1d6e]/80 dark:text-fog/65">
               {l.feedbackGoogle}
             </p>
-            <p className="mt-1 text-[20px] font-bold leading-none text-[#3d1d6e] dark:text-fog">
+            <p className="mt-1 font-display text-[20px] font-bold leading-none text-[var(--ui-text)]">
               {fmt(summary.google_click_count)}
             </p>
           </div>
@@ -126,7 +133,7 @@ export default function ReviewFeedbackPanel({
       ) : null}
 
       {loadError ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-coral/20 bg-coral/5 px-3 py-2 text-[11px] text-coral">
+        <div className="mt-3 flex items-center justify-between gap-2 rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-600">
           <span>{l.feedbackLoadFailed}</span>
           <button
             type="button"
@@ -140,7 +147,7 @@ export default function ReviewFeedbackPanel({
 
       <ul className="mt-4 divide-y divide-[#3d1d6e]/10 dark:divide-fog/[0.07]">
         {!data || data.items.length === 0 ? (
-          <li className="py-6 text-center text-[12px] text-[#3d1d6e]/45 dark:text-fog/45">
+          <li className="py-6 text-center text-[12px] text-[#3d1d6e]/80 dark:text-fog/65">
             {busy ? l.loading : l.feedbackEmpty}
           </li>
         ) : (
@@ -154,20 +161,20 @@ export default function ReviewFeedbackPanel({
                   {item.contact_name || item.contact || l.feedbackContactUnknown}
                 </span>
                 {item.location_name ? (
-                  <span className="text-[11px] text-[#3d1d6e]/45 dark:text-fog/45">
+                  <span className="text-[11px] text-[#3d1d6e]/80 dark:text-fog/65">
                     · {item.location_name}
                   </span>
                 ) : null}
-                <span className="ml-auto text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
+                <span className="ml-auto text-[10px] text-[#3d1d6e]/80 dark:text-fog/65">
                   {new Date(item.created_at).toLocaleDateString(dateLocale)}
                 </span>
               </div>
               {item.feedback ? (
-                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-[#f3f0ff] px-3 py-2 text-[12px] leading-5 text-[#3d1d6e]/75 dark:bg-fog/[0.05] dark:text-fog/75">
+                <p className="mt-1.5 whitespace-pre-wrap break-words rounded-[8px] bg-fog px-3 py-2 text-[12px] leading-5 text-[#3d1d6e]/75 dark:bg-fog/[0.05] dark:text-fog/75">
                   {item.feedback}
                 </p>
               ) : null}
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#3d1d6e]/40 dark:text-fog/40">
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-[#3d1d6e]/80 dark:text-fog/65">
                 {item.feedback_submitted_at ? <span>{l.feedbackPrivateNote}</span> : null}
                 {item.google_clicked_at ? <span>{l.feedbackGoogleClick}</span> : null}
               </div>
@@ -177,7 +184,7 @@ export default function ReviewFeedbackPanel({
       </ul>
 
       {(showPrev || showNext) && (
-        <div className="mt-3 flex items-center justify-between border-t border-[#3d1d6e]/10 pt-2 text-[10px] text-[#3d1d6e]/50 dark:border-fog/[0.08] dark:text-fog/50">
+        <div className="mt-3 flex items-center justify-between border-t border-[#3d1d6e]/10 pt-2 text-[10px] text-[#3d1d6e]/80 dark:border-fog/[0.08] dark:text-fog/65">
           <button
             type="button"
             onClick={() => setOffset(Math.max(0, offset - PAGE))}
