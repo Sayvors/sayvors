@@ -154,7 +154,7 @@ export default function CustomizeLocationPage() {
 
   if (!listing) {
     return (
-      <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 shadow-sm dark:border-fog/[0.08] dark:bg-ink">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">Location not found</h1>
           <p className="mt-2 text-[13px] text-ink/60 dark:text-fog/60">{loadError}</p>
@@ -176,7 +176,7 @@ export default function CustomizeLocationPage() {
 
   if (loadError) {
     return (
-      <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="rounded-[8px] border border-red-200 bg-red-50 p-5 text-[13px] text-red-700 dark:border-red-500/25 dark:bg-red-500/10 dark:text-red-200">
           {loadError}
         </div>
@@ -186,7 +186,7 @@ export default function CustomizeLocationPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-5xl p-3 sm:p-6">
+      <div className="w-full max-w-5xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="grid gap-5 lg:grid-cols-[230px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link

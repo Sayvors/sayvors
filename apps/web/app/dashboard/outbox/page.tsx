@@ -475,7 +475,7 @@ export default function OutboxPage() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
+    <div className="h-full overflow-y-auto space-y-5 px-4 py-4 sm:px-6 sm:py-6">
       <div className="flex items-start justify-between gap-4">
         <div>
           <Breadcrumbs items={[{ label: ob.crumbs }]} />

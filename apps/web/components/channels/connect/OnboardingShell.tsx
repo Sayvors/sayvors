@@ -69,7 +69,7 @@ export default function OnboardingShell({
 
   return (
     <div className="h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="w-full max-w-5xl">
         <Breadcrumbs
           items={[
             { label: t.nav.channels, href: "/dashboard/channels" },

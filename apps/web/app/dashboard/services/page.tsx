@@ -378,7 +378,7 @@ export default function ServicesPage({ embedded = false, listingId, scopeId, goo
           {message && <div className="rounded-[8px] border border-deep-violet/15 bg-white px-4 py-3 text-[12px] text-ink/70 dark:border-violet-soft/20 dark:bg-[#1d1636] dark:text-fog/70">{message}</div>}
         </>
       ) : (
-        <div className="mx-auto max-w-4xl space-y-5">
+        <div className="w-full space-y-5">
           <PageHeader connected={channels.length > 0} copy={copy} embedded={embedded} />
           {loading ? (
             <div className="flex justify-center rounded-[8px] border border-white bg-white py-24 dark:border-fog/[0.06] dark:bg-[#1d1636]"><LogoLoader size={34} /></div>

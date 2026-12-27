@@ -206,7 +206,7 @@ function ConnectHub() {
 
   return (
     <div className="h-full overflow-y-auto p-4 pb-24 space-y-5 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl space-y-5">
+      <div className="w-full space-y-5">
       <div>
         <h1 className="text-[20px] font-bold text-ink dark:text-fog">{ch.hub.title}</h1>
         <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">

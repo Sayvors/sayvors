@@ -200,7 +200,7 @@ export default function ReviewPlaygroundPage() {
 
   return (
     <div className="h-full overflow-y-auto bg-fog dark:bg-ink">
-      <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+      <div className="w-full space-y-5 px-4 py-4 sm:px-6 sm:py-6">
         {/* Header */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>

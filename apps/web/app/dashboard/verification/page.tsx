@@ -262,7 +262,7 @@ function VerificationPageContent() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[var(--ui-ink-2)]">

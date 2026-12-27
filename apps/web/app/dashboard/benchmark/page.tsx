@@ -212,7 +212,7 @@ export default function BenchmarkPage() {
         <span aria-hidden className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#FF4F6E]/6" />
         <span aria-hidden className="pointer-events-none absolute right-12 top-8 h-3 w-3 rounded-full bg-[#FF4F6E]/40" />
 
-        <div className="relative mx-auto max-w-3xl">
+        <div className="relative w-full">
           <h1 className="text-[24px] font-bold tracking-tight text-[#14101F] sm:text-[30px]">
             {b.title}
           </h1>
@@ -220,7 +220,7 @@ export default function BenchmarkPage() {
             {b.subtitle}
           </p>
 
-          <div className="mt-5 flex w-full max-w-3xl items-center gap-3">
+          <div className="mt-5 flex w-full items-center gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-3 rounded-[8px] border border-[var(--ui-line)] bg-white px-4 py-3 shadow-[0_1px_2px_rgba(20,16,31,0.06)]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4 shrink-0 text-[#3B2D5E]" aria-hidden>
               <circle cx="11" cy="11" r="7" />

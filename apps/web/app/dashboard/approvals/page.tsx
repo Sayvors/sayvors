@@ -414,7 +414,7 @@ export default function ApprovalsPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-4 sm:px-0">
+      <div className="w-full px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
         <header className="mb-4">
         <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
           {copy.title}

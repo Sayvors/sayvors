@@ -30,7 +30,7 @@ export default function AdsTab({ channelSlug, channelName }: AdsTabProps) {
 
   return (
     <div className="p-4 sm:p-6">
-      <div className="mx-auto max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <section>
           <h2 className="mb-1 text-[15px] font-bold text-ink">{tb.adsTitle ?? "Spend & campaigns"}</h2>
           <p className="text-[13px] text-ink/60">{fill(tb.adsSub ?? "Messaging spend for {name}.", { name: channelName })}</p>

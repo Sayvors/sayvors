@@ -908,7 +908,7 @@ export default function GuardLocationPage() {
   if (locationQuery.isLoading) {
     return (
       <div className="team-ui h-full overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl p-3 sm:p-6">
+        <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
           <div className="h-32 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" />
           <p className="mt-3 text-[12px] text-[var(--ui-ink-2)]">{copy.loading}</p>
         </div>
@@ -919,7 +919,7 @@ export default function GuardLocationPage() {
   if (locationQuery.isError || !location) {
     return (
       <div className="team-ui h-full overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl space-y-3 p-3 sm:p-6">
+        <div className="w-full space-y-3 px-4 py-4 sm:px-6 sm:py-6">
           <Link
             href="/dashboard/guard"
             className="text-[12px] font-bold text-deep-violet hover:underline"
@@ -1048,7 +1048,7 @@ export default function GuardLocationPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-6xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/dashboard/guard"

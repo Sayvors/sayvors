@@ -240,7 +240,7 @@ export default function FacebookSettings({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="w-full max-w-3xl space-y-4">
       <div>
         <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{copy.title}</h2>
         <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">

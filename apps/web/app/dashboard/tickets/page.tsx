@@ -411,7 +411,7 @@ export default function TicketsPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl space-y-4 p-3 sm:p-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">

@@ -979,8 +979,8 @@ function ReviewsInner() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
-        <div className="mx-auto max-w-6xl">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+        <div className="w-full">
           {view.kind === "detail" && (
             <nav className="mb-3 flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65 sm:text-[12px]">
               <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
@@ -1012,7 +1012,7 @@ function ReviewsInner() {
           )}
 
 {view.kind === "list" && (
-              <div className="mx-auto max-w-6xl px-0 sm:px-4">
+              <div className="w-full">
                 <div className="grid grid-cols-12 gap-4">
                   {/* Left column: 3/4 - Reviews list */}
                   <div className="col-span-12 lg:col-span-8 space-y-4">

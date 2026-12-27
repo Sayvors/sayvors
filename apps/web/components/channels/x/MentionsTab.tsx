@@ -119,7 +119,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
   const items = query.data?.items ?? [];
   if (items.length === 0) {
     return (
-      <div className="mx-auto mt-10 max-w-md space-y-3">
+      <div className="w-full max-w-md space-y-3 px-4 py-4 sm:px-6 sm:py-6">
         {filterChips}
         <div className="rounded-[8px] border border-ink/[0.06] bg-white p-6 text-center dark:border-fog/[0.06] dark:bg-ink">
           <p className="text-[14px] font-bold text-ink dark:text-fog">
@@ -137,7 +137,7 @@ export default function MentionsTab({ channelId }: { channelId: string }) {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-2xl space-y-3">
+      <div className="w-full space-y-3">
         {filterChips}
         {error && (
           <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 p-3 text-[12px] font-semibold text-red-700">

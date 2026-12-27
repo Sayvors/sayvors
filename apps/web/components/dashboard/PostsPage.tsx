@@ -716,8 +716,8 @@ function PostsInner({ initialLocationId, autoCreate, focusId, onExit }: PostsPag
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto max-w-3xl space-y-4">
+      <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+        <div className="w-full space-y-4">
           {view.kind !== "list" && (
             <nav className="flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
               <button onClick={onExit ?? backToList} className="font-medium hover:text-deep-violet">{onExit ? "Posts & Media" : "Posts"}</button>

@@ -66,8 +66,8 @@ function PostsMediaInner() {
   return (
     <div className="team-ui flex h-full flex-col bg-[var(--ui-page)]">
       {notice && (
-        <div className="shrink-0 px-6 pt-4">
-          <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+        <div className="shrink-0 px-4 pt-4 sm:px-6">
+          <div className="w-full">
             <p role="status" className="flex items-start gap-2.5 rounded-[8px] border border-amber-500/30 bg-amber-50 px-4 py-3 text-[13px] font-medium text-amber-800 shadow-[0_12px_28px_-22px_rgba(61,29,110,0.45)] dark:border-amber-400/20 dark:bg-amber-400/10 dark:text-amber-300">
               <svg className="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <circle cx="12" cy="12" r="9" />
@@ -82,8 +82,8 @@ function PostsMediaInner() {
 
       {/* Section switch - a compact segmented control, aligned with the
           content column so it reads as part of the page, not a floating bar. */}
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-6 py-2.5 dark:border-fog/[0.06] dark:bg-ink">
-        <div className="mx-auto flex max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-4 py-2.5 sm:px-6 dark:border-fog/[0.06] dark:bg-ink">
+        <div className="flex w-full">
           <nav aria-label="Posts and media views" className="flex items-center gap-1 rounded-[8px] bg-ink/[0.05] p-1 dark:bg-fog/[0.06]">
             {([
               {
@@ -157,7 +157,7 @@ function PostsMediaInner() {
             }}
           />
         ) : (
-          <div className="mx-auto max-w-[1280px] px-6 pb-24 pt-6 xl:max-w-[1600px] 2xl:max-w-[1800px]">
+          <div className="w-full px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
             <GoogleLiveGallery />
           </div>
         )}

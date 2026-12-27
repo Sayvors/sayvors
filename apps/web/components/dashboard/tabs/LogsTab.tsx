@@ -160,7 +160,7 @@ export default function LogsTab({ channelSlug, channelName }: LogsTabProps) {
 
   return (
     <div className="p-4 sm:p-6">
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="w-full space-y-6">
         <section>
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <div>

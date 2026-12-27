@@ -195,7 +195,7 @@ export default function CreditLedgerPage() {
   const lastRow = Math.min(offset + billing.ledger.length, total);
 
   return (
-    <div className="mx-auto h-full max-w-5xl space-y-6 overflow-y-auto p-4 pb-24 sm:p-6 sm:pb-8">
+    <div className="h-full w-full space-y-6 overflow-y-auto px-4 pb-24 pt-4 sm:px-6 sm:pb-8 sm:pt-6">
       {/* Header */}
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-ink/65 dark:text-fog/65">{c.eyebrow}</p>

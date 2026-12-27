@@ -216,7 +216,7 @@ export default function ChannelSettingsPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="mx-auto max-w-2xl space-y-6">
+        <div className="w-full max-w-2xl space-y-6">
 
           {/* ── Response Style (WhatsApp only) ── */}
           {isWhatsApp && (

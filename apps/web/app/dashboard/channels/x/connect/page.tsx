@@ -32,7 +32,7 @@ export default function XConnectPage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg p-4 sm:p-6">
+    <div className="w-full max-w-lg px-4 py-4 sm:px-6 sm:py-6">
       <div className="rounded-[8px] border border-ink/[0.06] bg-white p-5 dark:border-fog/[0.06] dark:bg-ink">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] border border-ink/[0.06] bg-white dark:border-fog/[0.08] dark:bg-ink">

@@ -304,7 +304,7 @@ export default function HelpPage() {
 
   return (
     <main className="team-ui h-full overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-5xl space-y-5">
+      <div className="w-full space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-[24px] font-bold tracking-tight text-ink">

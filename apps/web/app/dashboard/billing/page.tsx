@@ -411,7 +411,7 @@ export default function BillingPage() {
   const lowBalance = budget !== null && budget.balance_cents < 200;
 
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-5">
+    <div className="h-full overflow-y-auto space-y-5 px-4 py-4 sm:px-6 sm:py-6">
       <div>
         <Breadcrumbs items={[{ label: b.title }]} />
         <h1 className="mt-2 text-[20px] font-bold text-ink dark:text-fog">{b.title}</h1>

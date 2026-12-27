@@ -27,7 +27,7 @@ export default function CallsTab({ channelName }: CallsTabProps) {
 
   return (
     <div className="p-4 sm:p-6">
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="w-full space-y-6">
         <section>
           <h2 className="mb-1 text-[15px] font-bold text-ink">{tb.recentCalls}</h2>
           <p className="mb-4 text-[13px] text-ink/60">{fill(tb.recentCallsSub, { name: channelName })}</p>

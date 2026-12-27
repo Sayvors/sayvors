@@ -224,8 +224,8 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="mx-auto max-w-2xl space-y-4">
+    <div className="h-full overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
+      <div className="w-full space-y-4">
         <div>
           <Breadcrumbs items={[{ label: nt.crumbs }]} />
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">

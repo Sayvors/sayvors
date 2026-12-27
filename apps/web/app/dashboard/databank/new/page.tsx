@@ -211,7 +211,7 @@ export default function CreateDatabankPage() {
 
   return (
     <div className="min-h-full bg-fog dark:bg-ink">
-      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <nav className="mb-3 flex items-center gap-2 text-[12px] font-medium text-ink/65">

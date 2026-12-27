@@ -442,7 +442,7 @@ export default function InstagramHub() {
   return (
     <div className="team-ui h-full overflow-y-auto">
       <header className="sticky top-0 z-20 border-b border-[var(--ui-line)] bg-[var(--ui-surface)]">
-        <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
+        <div className="w-full px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex flex-wrap items-center gap-3">
             <span
               aria-hidden
@@ -542,7 +542,7 @@ export default function InstagramHub() {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 sm:px-6">
+      <div className="w-full px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
         {error && (
           <div role="alert" className="rounded-[8px] border border-red-200 bg-red-50 p-4">
             <p className="text-[13px] font-bold text-red-700">{error}</p>

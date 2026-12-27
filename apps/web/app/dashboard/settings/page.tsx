@@ -649,7 +649,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
     <div className="h-full overflow-y-auto">
       {/* Sticky header: the location selector and save state stay reachable
           while scrolling a page this long. */}
-      <div className="sticky top-0 z-10 border-b border-ink/[0.06] bg-white/95 px-6 py-4 backdrop-blur-sm dark:border-fog/[0.06] dark:bg-ink/95">
+      <div className="sticky top-0 z-10 border-b border-ink/[0.06] bg-white/95 px-4 py-4 backdrop-blur-sm sm:px-6 dark:border-fog/[0.06] dark:bg-ink/95">
         <Breadcrumbs items={[{ label: st.crumbs }]} />
         <div className="mt-2">
           <h1 className="text-[20px] font-bold text-ink dark:text-fog">{st.title}</h1>
@@ -702,7 +702,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
         </nav>
       </div>
 
-      <div className="mx-auto max-w-4xl space-y-4 px-6 py-6">
+      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
 
       {banner && (
         <div

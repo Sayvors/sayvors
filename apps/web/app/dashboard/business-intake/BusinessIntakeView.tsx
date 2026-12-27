@@ -24,7 +24,7 @@ export default function BusinessIntakeView({
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
-      <div className="mx-auto max-w-lg">
+      <div className="w-full max-w-lg">
         <Link
           href="/dashboard/databank"
           className="mb-4 inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--ui-ink-2)] hover:text-[var(--ui-text)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet"

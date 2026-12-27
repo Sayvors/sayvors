@@ -372,7 +372,7 @@ export default function StaffProfile() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl space-y-5 p-4 pb-16 sm:p-6">
+      <div className="w-full space-y-5 px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/dashboard/analytics?tab=staff"

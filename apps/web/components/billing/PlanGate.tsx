@@ -193,7 +193,7 @@ export default function PlanGate({
 function LockedPreview() {
   return (
     <div aria-hidden className="h-full overflow-hidden p-4 sm:p-6">
-      <div className="mx-auto max-w-5xl">
+      <div className="w-full">
         <div className="h-7 w-44 rounded-full bg-[var(--ui-line)]" />
         <div className="mt-2.5 h-3 w-72 max-w-full rounded-full bg-[var(--ui-line)]" />
         <div className="mt-6 grid gap-3 sm:grid-cols-3">

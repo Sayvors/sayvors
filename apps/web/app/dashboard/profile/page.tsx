@@ -173,7 +173,7 @@ export default function ProfilePage() {
   if (error || !profile) {
     return (
       <div className="h-full overflow-y-auto">
-        <div className="mx-auto max-w-2xl p-6">
+        <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
           <div
             role="alert"
             className="rounded-[8px] bg-white p-8 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] ring-1 ring-red-200 dark:bg-[#1b1530]"
@@ -197,7 +197,7 @@ export default function ProfilePage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6 lg:p-8">
+      <div className="w-full space-y-5 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <Breadcrumbs items={[{ label: pf.crumbsDash, href: "/dashboard" }, { label: pf.crumbsAcct }]} />

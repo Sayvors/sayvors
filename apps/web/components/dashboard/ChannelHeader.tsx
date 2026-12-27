@@ -100,7 +100,7 @@ export default function ChannelHeader({
   return (
     <div className="border-b border-deep-violet/10 bg-white">
       {/* Top row: Channel info + Settings */}
-      <div className="flex items-center justify-between px-4 py-2.5">
+      <div className="flex items-center justify-between px-4 py-2.5 sm:px-6">
         <div className="flex items-center gap-2.5">
           <ChannelLogo channel={channelSlug} className="h-5 w-5" />
           <span className="text-[14px] font-bold text-ink">{channelName}</span>
@@ -118,7 +118,7 @@ export default function ChannelHeader({
       </div>
 
       {/* Tabs row */}
-      <div className="flex gap-0 px-4 overflow-x-auto">
+      <div className="flex gap-0 overflow-x-auto px-4 sm:px-6">
         {tabs.map((tab) => (
           <button
             key={tab.id}

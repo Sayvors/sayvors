@@ -256,7 +256,7 @@ export default function ReportsPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
-      <div className="mx-auto w-full max-w-5xl">
+      <div className="w-full">
         <header className="flex items-center gap-3">
           <Image
             src="/Sayvors_Icon.png"

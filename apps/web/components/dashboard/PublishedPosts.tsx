@@ -311,8 +311,8 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
   return (
     <div className="flex flex-col">
       {/* ── Header ── */}
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-6 py-5 dark:border-fog/[0.06] dark:bg-ink">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-end justify-between gap-4 xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="shrink-0 border-b border-ink/[0.06] bg-white px-4 py-4 sm:px-6 sm:py-6 dark:border-fog/[0.06] dark:bg-ink">
+        <div className="flex w-full flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-[22px] font-bold tracking-[-0.02em] text-ink dark:text-fog">{p.feedTitle}</h1>
             <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-ink/65 dark:text-fog/65">
@@ -351,8 +351,8 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
       </div>
 
       {notice && (
-        <div className="px-6 pt-4">
-          <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+        <div className="px-4 pt-4 sm:px-6">
+          <div className="w-full">
             <p
               role={notice.kind === "err" ? "alert" : "status"}
               className={`flex items-start gap-2.5 rounded-[8px] border px-4 py-3 text-[13px] font-medium shadow-[0_12px_28px_-22px_rgba(61,29,110,0.45)] ${
@@ -368,16 +368,16 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
       )}
 
       {/* ── Feed ── */}
-      <div className="px-6 pt-5">
-        <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pt-5 sm:px-6">
+        <div className="w-full">
           <ScheduledPostsCalendar items={scheduledEntries} onScheduleDate={onPublish} />
         </div>
       </div>
 
       {/* Source filter: the feed holds pipeline posts and legacy Google posts,
           so "show me only Google" or "only social" has to be one click. */}
-      <div className="px-6 pt-4">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pt-4 sm:px-6">
+        <div className="flex w-full flex-wrap items-center gap-1.5 border-b border-ink/[0.06] pb-3 dark:border-fog/[0.08]">
           {/* Status first: it is the filter people reach for ("what went
               out?"), and Published is the default. Source narrows it after. */}
           {([
@@ -425,8 +425,8 @@ export default function PublishedPosts({ onPublish }: { onPublish: (date?: strin
         </div>
       </div>
 
-      <div className="px-6 pb-6 pt-5">
-        <div className="mx-auto max-w-[1280px] xl:max-w-[1600px] 2xl:max-w-[1800px]">
+      <div className="px-4 pb-6 pt-4 sm:px-6 sm:pt-6">
+        <div className="w-full">
           {jobs === null && legacyPosts === null && !feedError && (
             <div className="flex h-56 items-center justify-center"><LogoLoader size={28} /></div>
           )}

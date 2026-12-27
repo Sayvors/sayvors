@@ -156,7 +156,7 @@ export default function FacebookHub() {
   return (
     <div className="team-ui h-full overflow-y-auto">
       <header className="sticky top-0 z-20 border-b border-[var(--ui-line)] bg-[var(--ui-surface)]">
-        <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
+        <div className="w-full px-4 pt-4 sm:px-6 sm:pt-6">
           <div className="flex flex-wrap items-center gap-3">
             <span
               aria-hidden
@@ -259,7 +259,7 @@ export default function FacebookHub() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-4 pb-24 pt-5 sm:px-6">
+      <main className="w-full px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
         {error && (
           <ErrorPanel message={error} onRetry={retry} retryLabel={h.facebook.retry} />
         )}

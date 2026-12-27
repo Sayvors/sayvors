@@ -348,8 +348,8 @@ export function FeedHeader({ title, subtitle, stats, locations, selectedId, onSe
   return (
     // relative+z: backdrop-blur here creates a stacking context; without a
     // z-index the feed cards' positioned badges paint over the create menu.
-    <div className="relative z-30 shrink-0 border-b border-ink/[0.06] bg-white/80 px-6 py-4 backdrop-blur dark:border-fog/[0.06] dark:bg-ink/80">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-3">
+    <div className="relative z-30 shrink-0 border-b border-ink/[0.06] bg-white/80 px-4 py-4 backdrop-blur sm:px-6 dark:border-fog/[0.06] dark:bg-ink/80">
+      <div className="flex w-full flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[19px] font-bold text-ink dark:text-fog">{title}</h1>
           <p className="mt-0.5 max-w-xl text-[12px] text-ink/65 dark:text-fog/65">{subtitle}</p>

@@ -138,7 +138,7 @@ export default function TopUpPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
         <Breadcrumbs items={[{ label: t.nav.billing, href: "/dashboard/billing" }, { label: u.title }]} />
         <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
           <div>

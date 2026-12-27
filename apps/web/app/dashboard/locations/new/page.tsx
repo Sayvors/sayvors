@@ -475,7 +475,7 @@ export default function NewLocationPage() {
 
   if (connection === "no") {
     return (
-      <div className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
         <Link href="/dashboard/locations" className="text-[12px] font-semibold text-ink/65 hover:text-ink dark:text-fog/65 dark:hover:text-fog">
           ← Locations
         </Link>
@@ -506,7 +506,7 @@ export default function NewLocationPage() {
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-6xl p-3 sm:p-6">
+      <div className="w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
         <div className="grid gap-5 lg:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <Link

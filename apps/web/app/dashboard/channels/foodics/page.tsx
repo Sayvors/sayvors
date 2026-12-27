@@ -52,7 +52,7 @@ export default function FoodicsPage() {
 
   return (
     <div className="team-ui h-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:px-6">
+      <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
         <Link
           href="/dashboard/channels"
           className="text-[11.5px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"

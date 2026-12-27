@@ -665,7 +665,7 @@ export default function XHub() {
     accounts[0];
   if (!account) {
     return (
-      <div className="mx-auto mt-10 max-w-md space-y-3">
+      <div className="w-full max-w-md space-y-3 px-4 py-4 sm:px-6 sm:py-6">
         {oauthError && (
           <p
             role="alert"
@@ -744,7 +744,7 @@ export default function XHub() {
         </Link>
       </header>
 
-      <nav className="flex gap-1 border-b border-ink/[0.06] bg-white px-2 dark:border-fog/[0.06] dark:bg-ink sm:px-4">
+      <nav className="flex gap-1 border-b border-ink/[0.06] bg-white px-4 dark:border-fog/[0.06] dark:bg-ink sm:px-6">
         {TABS.map((item) => (
           <button
             key={item}
@@ -763,7 +763,7 @@ export default function XHub() {
       <div className="flex-1 overflow-hidden bg-[#f7f5fb] dark:bg-[#0f0c16]">
         {tab === "Overview" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto max-w-2xl space-y-3">
+            <div className="w-full space-y-3">
               {oauthError && (
                 <p
                   role="alert"
@@ -827,7 +827,7 @@ export default function XHub() {
 
         {tab === "Settings" && (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto max-w-2xl">
+            <div className="w-full max-w-2xl">
               <SettingsTab account={account} />
             </div>
           </div>

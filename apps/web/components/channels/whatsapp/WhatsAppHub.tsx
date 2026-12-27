@@ -272,7 +272,7 @@ export default function WhatsAppHub() {
         </nav>
 
         <div className="wa-chat-canvas wa-scroll min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="mx-auto max-w-4xl">
+          <div className="w-full">
             {loadError && (
               <div role="alert" className="mx-auto mb-3 flex max-w-md items-center gap-2 rounded-lg bg-[var(--wa-warn-bg)] px-4 py-2.5 text-[13px] text-[var(--wa-warn-text)] shadow">
                 <span className="flex-1">{loadError}</span>
