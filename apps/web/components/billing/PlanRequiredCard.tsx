@@ -33,14 +33,12 @@ export default function PlanRequiredCard({
     <div
       role="status"
       data-plan-required={feature ?? "plan"}
-      className={`flex rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] text-ink dark:border-fog/[0.1] dark:bg-fog/[0.05] dark:text-fog ${
-        compact
-          ? "flex-wrap items-center gap-3 px-3 py-2.5"
-          : "flex-col items-center gap-4 px-4 py-5 text-center sm:flex-row sm:items-center sm:text-start"
+      className={`flex flex-col items-center gap-3 rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] text-center text-ink dark:border-fog/[0.1] dark:bg-fog/[0.05] dark:text-fog ${
+        compact ? "px-3 py-4" : "px-4 py-5"
       } ${className}`}
     >
-      <PlanUnlockCat size={compact ? "sm" : "lg"} />
-      <div className="min-w-0 flex-1">
+      <PlanUnlockCat size={compact ? "md" : "lg"} />
+      <div className="min-w-0">
         <p className="text-[12px] font-bold leading-snug">{title}</p>
         <p className="mt-0.5 text-[11px] leading-relaxed text-ink/60 dark:text-fog/60">
           {body}

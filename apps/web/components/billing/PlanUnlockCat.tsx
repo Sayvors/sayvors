@@ -3,9 +3,9 @@
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 const WIDTH_CLASS = {
-  sm: "w-[84px]",
-  md: "w-[160px]",
-  lg: "w-[200px]",
+  sm: "w-[120px]",
+  md: "w-[190px]",
+  lg: "w-[220px]",
 } as const;
 
 /**

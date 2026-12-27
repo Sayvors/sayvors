@@ -153,7 +153,7 @@ export default function PlanGate({
           onClick={(event) => event.stopPropagation()}
           className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-[8px] bg-white p-6 text-center text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_24px_48px_-16px_rgba(20,16,31,0.45)] dark:bg-ink dark:text-fog dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_24px_48px_-16px_rgba(0,0,0,0.8)]"
         >
-          <PlanUnlockCat size="md" />
+          <PlanUnlockCat size="lg" />
           <h2
             id="plan-gate-title"
             className="mt-2 text-[18px] font-bold tracking-tight"
