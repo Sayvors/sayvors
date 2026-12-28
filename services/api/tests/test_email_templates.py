@@ -19,7 +19,9 @@ def test_otp_email_has_code_arabic_heading_and_no_placeholders():
 
     assert "123456" in html
     assert "تأكيد هويتك" in html
-    assert f"{BASE}/Sayvors_Icon.png" in html
+    assert f"{BASE}/Sayvors_Wordmark_Light.png" in html
+    assert f"{BASE}/Sayvors_Icon.png" not in html
+    assert 'width="160" height="28" alt="Sayvors"' in html
     assert "{{" not in html
     assert "EVERY LINE, ONE VOICE" not in html
     assert templates.ARABIC_TAGLINE in html

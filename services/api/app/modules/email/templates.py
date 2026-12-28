@@ -36,9 +36,12 @@ ARABIC = "'Segoe UI',Tahoma,'Noto Naskh Arabic','Geeza Pro',Arial,sans-serif"
 ARABIC_TAGLINE = "سايفورز تضبط لك حضور كل فرع على Google، وتحميه وتكبّره."
 
 
-def icon_url(frontend_url: str) -> str:
+def wordmark_url(frontend_url: str) -> str:
+    """Primary Sayvors lockup (wordmark with the Pulse O) for email headers."""
     base = (frontend_url or "").rstrip("/")
-    return f"{base}/Sayvors_Icon.png" if base else "/Sayvors_Icon.png"
+    if base:
+        return f"{base}/Sayvors_Wordmark_Light.png"
+    return "/Sayvors_Wordmark_Light.png"
 
 
 def _cta(label: str, url: str, *, arabic: bool = False) -> str:
@@ -72,7 +75,7 @@ def shell(
     mail (OTP, reset, billing) does not get an opt-out link.
     """
     year = year or datetime.now(timezone.utc).year
-    logo = icon_url(frontend_url)
+    logo = wordmark_url(frontend_url)
     unsubscribe_link = (
         f' &nbsp;&middot;&nbsp; <a href="{unsubscribe_url}" '
         f'style="color:{HERO_FROM};font-weight:600;">Unsubscribe</a>'
@@ -147,8 +150,7 @@ def shell(
   <!-- Brand -->
   <tr><td align="right" class="px" style="padding:0 6px 22px;">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" dir="ltr" align="right"><tr>
-      <td valign="middle" style="padding-right:10px;"><img src="{logo}" width="38" height="38" alt="Sayvors" style="width:38px;height:38px;"></td>
-      <td valign="middle" style="font-family:{SANS};font-size:25px;line-height:25px;font-weight:700;letter-spacing:-0.5px;color:{INK};">sayvors</td>
+      <td valign="middle"><img src="{logo}" width="160" height="28" alt="Sayvors" style="display:block;width:160px;height:28px;border:0;outline:none;text-decoration:none;"></td>
     </tr></table>
   </td></tr>
 
