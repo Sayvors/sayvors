@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth-context";
-import { loadLocale } from "@/lib/i18n/locales";
+import { loadLocale, saveLocale } from "@/lib/i18n/locales";
 import LogoLoader from "@/components/LogoLoader";
 import Mascot, { type MascotHandle } from "@/components/Mascot";
 
@@ -198,6 +198,9 @@ export default function AuthForm({ mode }: { mode: Mode }) {
   const [pwVisible, setPwVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [language, setLanguage] = useState<"en" | "ar">(() =>
+    loadLocale() === "ar" ? "ar" : "en",
+  );
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [loginFailed, setLoginFailed] = useState(false);
@@ -381,7 +384,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           business_type: v.businessType || undefined,
           referral: v.referral || undefined,
           newsletter: v.newsletter,
-          language: loadLocale() ?? undefined,
+          language,
         });
         // The redirect below is immediate, so this is the only beat the user gets to
         // see the account actually went through.
@@ -405,9 +408,29 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       {/* header */}
       <div className="mb-8 flex items-start justify-between gap-4">
         <div>
-          <Link href="/" aria-label="Sayvors home" className="mb-6 inline-flex items-center">
+          <Link href="/" aria-label="Sayvors home" className="mb-4 inline-flex items-center">
             <Image src="/Sayvors_Wordmark_Light.png" alt="Sayvors" width={160} height={28} className="h-7 w-auto" priority />
           </Link>
+          {!isLogin && (
+            <div className="mb-4 flex items-center gap-2">
+              <label htmlFor="signup-language" className="text-[12px] font-medium text-ink/65">
+                Language
+              </label>
+              <select
+                id="signup-language"
+                value={language}
+                onChange={(e) => {
+                  const next = e.target.value === "ar" ? "ar" : "en";
+                  setLanguage(next);
+                  saveLocale(next);
+                }}
+                className="h-8 rounded-lg border border-ink/[0.12] bg-white px-2.5 text-[12px] font-medium text-ink outline-none transition hover:border-ink/20 focus:border-deep-violet/40 focus:ring-[3px] focus:ring-deep-violet/[0.08]"
+              >
+                <option value="en">English</option>
+                <option value="ar">العربية</option>
+              </select>
+            </div>
+          )}
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">
             {isLogin ? "Sign in" : stepTitle[step]}
           </h1>
