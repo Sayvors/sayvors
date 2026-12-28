@@ -56,8 +56,15 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               <span className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-violet-light to-coral" aria-hidden />
               AI customer platform
             </p>
-            <h1 className="min-h-[4.6rem] text-[2rem] font-bold leading-[1.15] tracking-tight text-white">
-              <Typewriter phrases={["EVERY LINE.\nONE VOICE."]} label="EVERY LINE. ONE VOICE" />
+            <h1
+              className="min-h-[4.6rem] text-[2rem] font-bold leading-[1.15] tracking-tight text-white"
+              style={{ color: "#ffffff" }}
+            >
+              <Typewriter
+                phrases={["EVERY LINE.\nONE VOICE."]}
+                label="EVERY LINE. ONE VOICE"
+                className="text-white"
+              />
             </h1>
             <p className="mt-3 max-w-xs text-[14px] leading-relaxed text-white/50">
               The customer platform built for modern teams.
