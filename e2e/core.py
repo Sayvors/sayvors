@@ -1522,18 +1522,32 @@ def _wait_for_react_hydration(page) -> None:
     """Wait until the login form is hydrated before clicking submit.
 
     A click before React attaches turns the form into a native GET submit
-    (email/password land in the query string) under dev-server load.
+    (email/password land in the query string) under dev-server load. It is
+    not enough to see the input hydrated: React hydrates in DOM order, so the
+    submit button can still be inert. Require the input, the submit button and
+    the form's onSubmit handler to be attached.
     """
     page.wait_for_function(
         """() => {
-            const el = document.querySelector('#email')
+            const input = document.querySelector('#email')
                 || document.querySelector('form input')
-                || document.querySelector('button')
                 || document.querySelector('input');
-            if (!el) return false;
-            return Object.keys(el).some(
+            const submit = document.querySelector('form button[type="submit"]')
+                || document.querySelector('button[type="submit"]')
+                || document.querySelector('button');
+            const hydrated = (el) => !!el && Object.keys(el).some(
                 (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
             );
+            if (!hydrated(input) || !hydrated(submit)) return false;
+            const form = input.closest('form');
+            if (form) {
+                const key = Object.keys(form).find(
+                    (k) => k.startsWith('__reactProps$')
+                );
+                const props = key ? form[key] : null;
+                return !!(props && typeof props.onSubmit === 'function');
+            }
+            return true;
         }""",
         # Generous: the Next dev server can spend a while compiling a page
         # on first visit. A slow compile is not an app failure.
