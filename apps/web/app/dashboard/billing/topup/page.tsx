@@ -15,6 +15,7 @@ import {
   type BillingRequestKind,
 } from "@/lib/api-billing";
 import { queryKeys } from "@/lib/query-keys";
+import { HIDE_PRICING } from "@/lib/pilot-pricing";
 
 const CREDIT_PACKS = [1000, 2500, 5000, 10000]; // cents: $10/$25/$50/$100
 const CHANNEL_PACKS = [1, 3, 5];
@@ -59,7 +60,9 @@ function requestSummary(
   planDisplay: (slug: string | null | undefined) => string,
   locale: string,
 ): string {
-  if (request.kind === "ai_credit") return fmtCents(request.amount ?? 0, locale);
+  if (request.kind === "ai_credit") {
+    return HIDE_PRICING ? (kindLabels.aiCredit ?? request.kind) : fmtCents(request.amount ?? 0, locale);
+  }
   if (request.kind === "plan") return planDisplay(request.plan_slug);
   const unit = request.kind === "messages" ? kindLabels.messages : kindLabels.channels;
   return `${fmtNum(request.amount ?? 0, locale)} ${unit}`;
@@ -196,7 +199,7 @@ export default function TopUpPage() {
               {messageLimit == null
                 ? u.unlimitedMsgs
                 : fill(u.msgsPerMonth, { limit: fmtNum(messageLimit, locale) })}
-              {currentPlanData
+              {!HIDE_PRICING && currentPlanData
                 ? fill(u.included, { amount: fmtNum(Math.round(includedCreditSc), locale) })
                 : ""}
             </p>
@@ -204,7 +207,7 @@ export default function TopUpPage() {
         </div>
 
         <div className="mt-6 grid gap-4 lg:grid-cols-2">
-          {/* AI credit */}
+          {!HIDE_PRICING && (
           <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">
             <h2 className="text-[14px] font-bold text-ink dark:text-fog">{u.creditTitle}</h2>
             <p className="mt-1 text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
@@ -248,6 +251,8 @@ export default function TopUpPage() {
                 : fill(u.requestCredit, { amount: parseCustom(creditCustom) ? fmtCents(Math.round((parseCustom(creditCustom) ?? 0) * 100), locale) : fmtCents(creditPack, locale) })}
             </button>
           </section>
+
+          )}
 
           {/* channels */}
           <section className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">

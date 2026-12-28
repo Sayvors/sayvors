@@ -11,12 +11,19 @@ import {
   type LedgerSort,
   type TenantBilling,
 } from "@/lib/api-billing";
+import { HIDE_PRICING } from "@/lib/pilot-pricing";
 
 /** Rows per page. Small enough to stay readable on a phone. */
 const PAGE_SIZE = 20;
 
 function fmtMoney(cents: number, locale: string): string {
   const sign = cents < 0 ? "-" : "";
+  if (HIDE_PRICING) {
+    const credits = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
+      maximumFractionDigits: 0,
+    }).format((Math.abs(cents) / 100) * 1000);
+    return `${sign}${credits} SC`;
+  }
   const abs = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
