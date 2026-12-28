@@ -17,13 +17,11 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import Greeting from "@/components/dashboard/Greeting";
 
 const checklistDefs = [
-  { id: "channel", labelKey: "stepConnect", href: "/dashboard/channels" },
-  { id: "databank", labelKey: "stepDatabank", href: "/dashboard/databank" },
-  { id: "auto-reply", labelKey: "stepAutoReply", href: "/dashboard/channels" },
-  // Services + hours were dashboard tiles that read as metrics but were really
-  // setup tasks. They belong in onboarding, not in the pulse row.
-  { id: "services", labelKey: "stepServices", href: "/dashboard/locations?tab=services" },
-  { id: "hours", labelKey: "stepHours", href: "/dashboard/locations?tab=hours" },
+  { id: "google", labelKey: "stepGoogle", href: "/dashboard/channels" },
+  { id: "branches", labelKey: "stepBranches", href: "/dashboard/locations" },
+  { id: "reply-rules", labelKey: "stepReplyRules", href: "/dashboard/channels" },
+  { id: "team", labelKey: "stepTeam", href: "/dashboard/team" },
+  { id: "guard", labelKey: "stepGuard", href: "/dashboard/guard" },
 ] as const;
 
 const CHECKLIST_KEY = "sayvors.onboarding.checklist";
@@ -1185,7 +1183,7 @@ export default function DashboardPage() {
       cancelled = true;
     };
   }, []);
-  const effectiveDone = hasConnectedChannel ? { ...done, channel: true } : done;
+  const effectiveDone = hasConnectedChannel ? { ...done, google: true } : done;
 
   const checklistItems = checklistDefs.map((d) => ({
     ...d,
@@ -1358,9 +1356,10 @@ export default function DashboardPage() {
             {checklistItems.map((item, index) => {
               const isDone = !!effectiveDone[item.id];
               const isNext = nextItem?.id === item.id;
-              // "Connect a channel" is derived from real data, not a manual
-              // toggle — a connected tenant must not be able to "reopen" it.
-              const isAutoDone = hasConnectedChannel && item.id === "channel";
+              // "Connect your Google Business Profile" is derived from real
+              // data, not a manual toggle - a connected tenant must not be
+              // able to "reopen" it.
+              const isAutoDone = hasConnectedChannel && item.id === "google";
               return (
                 <li
                   key={item.id}
