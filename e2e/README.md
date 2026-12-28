@@ -62,6 +62,7 @@ Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
 | `--posts` | posts-drafts |
 | `--rag` | databank-upload |
 | `--settings` | settings-tabs, profile-settings |
+| `--assistant` | ask-sayvors-chat |
 | `--ai-visibility` | ai-visibility-prompts |
 | `--workspace` | notifications-center, services-crud, tickets-queue, memory-queue, billing-profile |
 | `--team` | team-role-crud, web-forms, team-members, team-invite-accept |

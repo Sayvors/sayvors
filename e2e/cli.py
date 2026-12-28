@@ -72,6 +72,7 @@ from .e2e_posts import (
     _check_posts_drafts,
 )
 from .e2e_ai_visibility import _check_ai_visibility_prompts
+from .e2e_assistant import _check_ask_sayvors_chat
 from .e2e_rag import (
     _check_databank_upload,
 )
@@ -137,6 +138,7 @@ SUITE_CHECKS = {
     "posts": ["posts-drafts"],
     "rag": ["databank-upload"],
     "settings": ["settings-tabs", "profile-settings"],
+    "assistant": ["ask-sayvors-chat"],
     "ai-visibility": ["ai-visibility-prompts"],
     "workspace": [
         "notifications-center",
@@ -575,6 +577,12 @@ def main() -> int:
                         args.web_url,
                         fixtures,
                         artifacts_dir,
+                    ),
+                ),
+                (
+                    "ask-sayvors-chat",
+                    lambda: _check_ask_sayvors_chat(
+                        browser, args.web_url, fixtures, artifacts_dir
                     ),
                 ),
                 (

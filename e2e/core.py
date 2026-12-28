@@ -66,7 +66,8 @@ CHECK_HELP = {
     "guard-brand-protection": "brand overview/keyword/alert status/report guide",
     "guard-ui": "Guard page renders the seeded change and flips to acknowledged",
     "reports-media": "report generate/download/preview/delete + media upload/crop/convert/banner",
-    "settings-tabs": "profile/business/notification/password forms persist and validate",
+    "settings-tabs": "profile/business/notification forms persist and validate",
+    "ask-sayvors-chat": "Ask Sayvors answers from live data (API + streamed UI)",
     "ai-visibility-prompts": "prompt CRUD, archive toggle, duplicate rejection, dashboard redirect",
     "notifications-center": "seeded notifications: list/count/categories/read/read-all/UI",
     "services-crud": "business services create/list/update/delete on a Google channel",
@@ -300,6 +301,7 @@ def _load_api_environment():
             GuardWhitelistLocation,
         )
         from app.modules.jobs.models import Job
+        from app.modules.llm.models import LLMUsageEvent
         from app.modules.memory.models import ConversationMemory
         from app.modules.notifications.models import Notification
         from app.modules.reports.models import LocationReport
@@ -402,6 +404,7 @@ def _load_api_environment():
         "LocationReport": LocationReport,
         "ConversationMemory": ConversationMemory,
         "Notification": Notification,
+        "LLMUsageEvent": LLMUsageEvent,
         "mcp_approvals": mcp_approvals,
         "TeamMember": TeamMember,
         "TeamMemberChannel": TeamMemberChannel,
@@ -709,6 +712,7 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     AccountDeletionRequest = env["AccountDeletionRequest"]
     ConversationMemory = env["ConversationMemory"]
     Notification = env["Notification"]
+    LLMUsageEvent = env["LLMUsageEvent"]
     GuardChange = env["GuardChange"]
     GuardState = env["GuardState"]
     GuardAlert = env["GuardAlert"]
@@ -872,6 +876,9 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
             )
             await db.execute(
                 delete(Notification).where(Notification.user_id == uid)
+            )
+            await db.execute(
+                delete(LLMUsageEvent).where(LLMUsageEvent.tenant_id == uid)
             )
             brand_ids = list(
                 (
