@@ -550,7 +550,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             </button>
           )}
           <button type="submit" disabled={busy}
-            className="h-11 flex-1 rounded-lg bg-ink text-[14px] font-medium text-white transition-all duration-200 hover:bg-ink/90 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
+            className="h-11 flex-1 rounded-lg bg-deep-violet text-[14px] font-medium text-white transition-all duration-200 hover:bg-deep-violet/90 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">
             {busy ? (
               <span className="inline-flex items-center gap-2"><LogoLoader size={18} /> {isLogin ? "Signing in..." : "Creating..."}</span>
             ) : isLogin ? "Sign in" : step === totalSteps - 1 ? "Create account" : "Continue"}
