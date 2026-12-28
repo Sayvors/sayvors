@@ -68,41 +68,57 @@ def shell(
     hero_label_en: str = "",
     year: int | None = None,
     unsubscribe_url: str | None = None,
+    language: str | None = None,
 ) -> str:
-    """The shared bilingual frame used by every transactional email.
+    """The shared frame used by transactional emails.
 
+    `language` pins the whole email to one language ("ar" or "en") for the
+    language-of-the-account rule; omitted keeps the legacy bilingual frame.
     `unsubscribe_url` is only passed by marketing campaigns; transactional
     mail (OTP, reset, billing) does not get an opt-out link.
     """
     year = year or datetime.now(timezone.utc).year
     logo = wordmark_url(frontend_url)
+    single = language is not None
+    lang_norm = (language or "").strip().lower()
+    ar_only = single and lang_norm.startswith("ar")
+    en_only = single and not lang_norm.startswith("ar")
+    html_lang = "en" if en_only else "ar"
+    html_dir = "ltr" if en_only else "rtl"
     unsubscribe_link = (
         f' &nbsp;&middot;&nbsp; <a href="{unsubscribe_url}" '
         f'style="color:{HERO_FROM};font-weight:600;">Unsubscribe</a>'
         if unsubscribe_url
         else ""
     )
+    unsubscribe_link_ar = (
+        f' &nbsp;&middot;&nbsp; <a href="{unsubscribe_url}" '
+        f'style="color:{HERO_FROM};font-weight:600;">إلغاء الاشتراك</a>'
+        if unsubscribe_url
+        else ""
+    )
     hero_label = (
         f'<p dir="rtl" style="font-family:{ARABIC};margin:0 0 8px;font-size:13px;'
         f'line-height:20px;font-weight:700;color:#FFD9D3;text-align:center;">{hero_label_ar}</p>'
-        if hero_label_ar
+        if hero_label_ar and not en_only
         else ""
     )
     hero_sub = (
         f'<p dir="ltr" style="font-family:{SANS};margin:10px 0 0;font-size:15px;'
         f'line-height:22px;color:#EADDF7;text-align:center;">{hero_label_en}</p>'
-        if hero_label_en
+        if hero_label_en and not ar_only
         else ""
     )
-    # Arabic emails carry the settled Arabic tagline; English-only shells carry
+    # Arabic emails carry the settled Arabic tagline; English emails carry
     # none until the English tagline is settled.
+    show_tagline = not en_only and (bool(title_ar) or ar_only)
     tagline_html = (
         f'<p dir="rtl" style="font-family:{ARABIC};margin:0 0 10px;font-size:12px;'
         f'line-height:20px;font-weight:700;color:{HERO_TO};">{ARABIC_TAGLINE}</p>'
-        if title_ar
+        if show_tagline
         else ""
     )
-    if title_ar:
+    if title_ar and not en_only:
         hero_title = (
             f'<h1 class="h1" dir="rtl" style="font-family:{ARABIC};margin:0;'
             f'font-size:31px;line-height:42px;font-weight:700;color:#FFFFFF;'
@@ -114,9 +130,38 @@ def shell(
             f'font-size:29px;line-height:39px;font-weight:700;color:#FFFFFF;'
             f'letter-spacing:-0.4px;text-align:center;">{title_en}</h1>'
         )
-    doc_title = f"{title_ar} | {title_en}" if title_ar else title_en
+    if single:
+        doc_title = title_ar if ar_only and title_ar else title_en
+    else:
+        doc_title = f"{title_ar} | {title_en}" if title_ar else title_en
+    if ar_only:
+        footer_links_html = f"""
+          <p dir="rtl" style="font-family:{ARABIC};margin:0 0 8px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
+            <a href="https://sayvors.com" style="color:{HERO_FROM};font-weight:600;">sayvors.com</a>
+            &nbsp;&middot;&nbsp; <a href="{help_url}" style="color:{HERO_FROM};font-weight:600;">مركز المساعدة</a>
+            &nbsp;&middot;&nbsp; <a href="{privacy_url}" style="color:{HERO_FROM};font-weight:600;">الخصوصية</a>{unsubscribe_link_ar}
+          </p>
+          <p dir="rtl" style="font-family:{ARABIC};margin:0 0 4px;font-size:12px;line-height:18px;color:{MUTED};text-align:center;">
+            تحتاج مساعدة؟ <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>
+          </p>
+          <p dir="rtl" style="font-family:{ARABIC};margin:0;font-size:11px;line-height:17px;color:#9A92B3;text-align:center;">
+            سايفورز &middot; الرياض، المملكة العربية السعودية &middot; &copy; {year} Sayvors
+          </p>"""
+    else:
+        footer_links_html = f"""
+          <p dir="ltr" style="font-family:{SANS};margin:0 0 8px;font-size:12px;line-height:18px;color:{MUTED};">
+            <a href="https://sayvors.com" style="color:{HERO_FROM};font-weight:600;">sayvors.com</a>
+            &nbsp;&middot;&nbsp; <a href="{help_url}" style="color:{HERO_FROM};font-weight:600;">Help center</a>
+            &nbsp;&middot;&nbsp; <a href="{privacy_url}" style="color:{HERO_FROM};font-weight:600;">Privacy</a>{unsubscribe_link}
+          </p>
+          <p dir="ltr" style="font-family:{SANS};margin:0 0 4px;font-size:12px;line-height:18px;color:{MUTED};">
+            Need help? <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>
+          </p>
+          <p dir="ltr" style="font-family:{SANS};margin:0;font-size:11px;line-height:17px;color:#9A92B3;">
+            Sayvors &middot; Riyadh, Saudi Arabia &middot; &copy; {year} Sayvors
+          </p>"""
     return f"""<!DOCTYPE html>
-<html lang="ar" dir="rtl" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="{html_lang}" dir="{html_dir}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -172,18 +217,7 @@ def shell(
     <tr><td class="px" align="center" style="padding:10px 44px 34px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid {LINE};"><tr>
         <td align="center" style="padding-top:24px;">
-          {tagline_html}
-          <p dir="ltr" style="font-family:{SANS};margin:0 0 8px;font-size:12px;line-height:18px;color:{MUTED};">
-            <a href="https://sayvors.com" style="color:{HERO_FROM};font-weight:600;">sayvors.com</a>
-            &nbsp;&middot;&nbsp; <a href="{help_url}" style="color:{HERO_FROM};font-weight:600;">Help center</a>
-            &nbsp;&middot;&nbsp; <a href="{privacy_url}" style="color:{HERO_FROM};font-weight:600;">Privacy</a>{unsubscribe_link}
-          </p>
-          <p dir="ltr" style="font-family:{SANS};margin:0 0 4px;font-size:12px;line-height:18px;color:{MUTED};">
-            Need help? <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>
-          </p>
-          <p dir="ltr" style="font-family:{SANS};margin:0;font-size:11px;line-height:17px;color:#9A92B3;">
-            Sayvors &middot; Riyadh, Saudi Arabia &middot; &copy; {year} Sayvors
-          </p>
+          {tagline_html}{footer_links_html}
         </td>
       </tr></table>
     </td></tr>
@@ -253,8 +287,12 @@ def welcome_email(
     support_email: str,
     help_url: str,
     privacy_url: str,
+    language: str = "en",
 ) -> str:
-    body = f"""
+    """One language per email, matching the account language."""
+    is_ar = str(language or "").strip().lower().startswith("ar")
+    if is_ar:
+        body = f"""
     <p dir="rtl" style="font-family:{ARABIC};margin:0 0 18px;font-size:15.5px;line-height:28px;color:{BODY};text-align:right;">
       مرحبًا {name}،<br>
       يسعدنا انضمامك إلينا. حسابك جاهز الآن. سايفورز تضبط لك حضور كل فرع على خرائط Google وتقييماته، وتحميه وتكبّره.
@@ -296,31 +334,74 @@ def welcome_email(
           تحتاج مساعدة؟ فريقنا جاهز على <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>.
         </p>
       </td>
+    </tr></table>"""
+        return shell(
+            title_ar="أهلًا بك في Sayvors",
+            title_en="",
+            preheader="تم إنشاء حسابك بنجاح. ابدأ الآن مع Sayvors.",
+            hero_label_ar="تم التسجيل بنجاح",
+            body_html=body,
+            frontend_url=frontend_url,
+            support_email=support_email,
+            help_url=help_url,
+            privacy_url=privacy_url,
+            language="ar",
+        )
+
+    body = f"""
+    <p dir="ltr" style="font-family:{SANS};margin:0 0 18px;font-size:15px;line-height:26px;color:{BODY};text-align:left;">
+      Hi {name},<br>
+      We&rsquo;re glad to have you with us. Your account is ready. Sayvors controls, protects and grows every branch&rsquo;s presence on Google Maps and Google reviews.
+    </p>
+    {_cta("Go to dashboard", dashboard_url)}
+    <p dir="ltr" style="font-family:{SANS};margin:18px 0 8px;font-size:17px;line-height:27px;font-weight:700;color:{INK};text-align:left;">Three things live today</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="ltr"><tr>
+      <td class="stack" width="33%" valign="top" style="padding:0 5px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td dir="ltr" align="left" style="background-color:{SOFT};border-radius:14px;padding:15px;">
+            <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">1</div>
+            <div style="font-family:{SANS};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">Reply and protect</div>
+            <div style="font-family:{SANS};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">Every review answered in the customer&rsquo;s dialect, with any profile change or fake listing flagged to you.</div>
+          </td>
+        </tr></table>
+      </td>
+      <td class="stack stack-gap" width="33%" valign="top" style="padding:0 5px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td dir="ltr" align="left" style="background-color:{SOFT};border-radius:14px;padding:15px;">
+            <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">2</div>
+            <div style="font-family:{SANS};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">Run every branch</div>
+            <div style="font-family:{SANS};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">Hours, media, posts and people kept accurate across the whole estate without a spreadsheet.</div>
+          </td>
+        </tr></table>
+      </td>
+      <td class="stack stack-gap" width="33%" valign="top" style="padding:0 5px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          <td dir="ltr" align="left" style="background-color:{SOFT};border-radius:14px;padding:15px;">
+            <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">3</div>
+            <div style="font-family:{SANS};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">Know and connect</div>
+            <div style="font-family:{SANS};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">Boost the branches that need it, before the complaints arrive.</div>
+          </td>
+        </tr></table>
+      </td>
     </tr></table>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:26px;border-top:1px solid {LINE};"><tr>
-      <td dir="ltr" align="left" style="padding-top:22px;">
-        <p style="font-family:{SANS};margin:0 0 9px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:{HERO_TO};">Registration successful</p>
-        <p style="font-family:{SANS};margin:0 0 8px;font-size:19px;line-height:27px;font-weight:700;letter-spacing:-0.2px;color:{INK};">Welcome to Sayvors, {name}</p>
-        <p style="font-family:{SANS};margin:0 0 14px;font-size:14px;line-height:23px;color:{BODY};">
-          Your account is ready. Sayvors controls, protects and grows every branch&rsquo;s presence on Google Maps and Google reviews.
-        </p>
-        <p style="font-family:{SANS};margin:0;font-size:13px;line-height:21px;color:{MUTED};">
-          Need a hand? <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>
-          or the <a href="{help_url}" style="color:{HERO_FROM};font-weight:700;">Help center</a>.
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>
+      <td dir="ltr" align="left" style="background-color:{NOTE_BG};border-left:3px solid {ACCENT};border-radius:8px;padding:13px 16px;">
+        <p style="font-family:{SANS};margin:0;font-size:13px;line-height:23px;color:{NOTE_TEXT};text-align:left;">
+          Need a hand? Our team is ready at <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>.
         </p>
       </td>
     </tr></table>"""
     return shell(
-        title_ar="أهلًا بك في Sayvors",
+        title_ar="",
         title_en="Welcome to Sayvors",
-        preheader="تم إنشاء حسابك بنجاح. ابدأ الآن مع Sayvors. | Your account is ready.",
-        hero_label_ar="تم التسجيل بنجاح",
-        hero_label_en="Welcome to Sayvors — your account is ready.",
+        preheader="Your account is ready. Start with Sayvors.",
+        hero_label_en="Your account is ready.",
         body_html=body,
         frontend_url=frontend_url,
         support_email=support_email,
         help_url=help_url,
         privacy_url=privacy_url,
+        language="en",
     )
 
 

@@ -174,6 +174,7 @@ async def signup(body: SignupRequest, db: AsyncSession, user_agent: str, ip: str
         business_type=body.business_type,
         referral=body.referral,
         newsletter=body.newsletter,
+        language=(body.language or "en").strip().lower()[:10] or "en",
     )
     db.add(user)
     try:
@@ -398,7 +399,7 @@ async def _issue_session(user: User, db: AsyncSession, event: str,
 async def _send_welcome_email(user: User) -> None:
     """Fire-and-forget greeting for brand-new social signups. Never fail signup."""
     try:
-        await send_welcome_email(user.email, user.first_name or "there")
+        await send_welcome_email(user.email, user.first_name or "there", user.language or "en")
     except Exception:
         import logging
         logging.getLogger(__name__).warning("Welcome email failed for %s", user.email)
@@ -1153,7 +1154,7 @@ async def verify_signup_otp(
         try:
             from ...modules.email.service import send_welcome_email
 
-            await send_welcome_email(user.email, user.first_name or "there")
+            await send_welcome_email(user.email, user.first_name or "there", user.language or "en")
         except Exception:
             import logging
 

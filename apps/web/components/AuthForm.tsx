@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { loadLocale } from "@/lib/i18n/locales";
 import LogoLoader from "@/components/LogoLoader";
 import Mascot, { type MascotHandle } from "@/components/Mascot";
 
@@ -380,6 +381,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
           business_type: v.businessType || undefined,
           referral: v.referral || undefined,
           newsletter: v.newsletter,
+          language: loadLocale() ?? undefined,
         });
         // The redirect below is immediate, so this is the only beat the user gets to
         // see the account actually went through.

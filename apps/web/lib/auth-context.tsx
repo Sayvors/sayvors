@@ -46,6 +46,7 @@ interface SignupData {
   business_type?: string;
   referral?: string;
   newsletter?: boolean;
+  language?: string;
 }
 
 interface LoginData {
