@@ -16,9 +16,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <div className="relative z-10 flex flex-1 flex-col p-10 xl:p-12">
           {/* Logo */}
-          <Link href="https://sayvors.com" className="mb-12 inline-flex w-fit items-center gap-2.5 opacity-90 transition-opacity hover:opacity-100">
-            <Image src="/Sayvors_Icon.png" alt="" width={36} height={26} className="h-6 w-auto" />
-            <Image src="/Sayvors_Wordmark_Dark.png" alt="Sayvors" width={130} height={22} className="h-5 w-auto" />
+          <Link href="https://sayvors.com" className="mb-12 inline-flex w-fit items-center opacity-90 transition-opacity hover:opacity-100">
+            <Image src="/Sayvors_Wordmark_Dark.png" alt="Sayvors" width={160} height={28} className="h-7 w-auto" />
           </Link>
 
           {/* Illustration */}
@@ -97,9 +96,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </Link>
 
         {/* Mobile logo */}
-        <div className="absolute left-6 top-6 flex items-center gap-2 lg:hidden">
-          <Image src="/Sayvors_Icon.png" alt="" width={28} height={20} className="h-5 w-auto" />
-          <Image src="/Sayvors_Wordmark_Light.png" alt="Sayvors" width={100} height={17} className="h-4 w-auto" />
+        <div className="absolute left-6 top-6 flex items-center lg:hidden">
+          <Image src="/Sayvors_Wordmark_Light.png" alt="Sayvors" width={160} height={28} className="h-7 w-auto" />
         </div>
 
         <div className="w-full max-w-[380px]">
