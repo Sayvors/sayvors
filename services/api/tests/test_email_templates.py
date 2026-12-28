@@ -45,6 +45,9 @@ def test_welcome_email_escapes_the_name_and_links_the_dashboard():
     )
     assert "EVERY LINE, ONE VOICE" not in html
     assert templates.ARABIC_TAGLINE in html
+    assert "تحتاج مساعدة؟" in html
+    assert "نحتاج مساعدة؟" not in html
+    assert "it@sayvors.com" in html
 
 
 def test_reset_email_contains_the_reset_link_and_arabic_copy():

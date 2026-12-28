@@ -291,7 +291,7 @@ def welcome_email(
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>
       <td dir="rtl" align="right" style="background-color:{NOTE_BG};border-right:3px solid {ACCENT};border-radius:8px;padding:13px 16px;">
         <p style="font-family:{ARABIC};margin:0;font-size:13px;line-height:23px;color:{NOTE_TEXT};text-align:right;">
-          نحتاج مساعدة؟ فريقنا جاهز على <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>.
+          تحتاج مساعدة؟ فريقنا جاهز على <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>.
         </p>
       </td>
     </tr></table>
