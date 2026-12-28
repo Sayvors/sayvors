@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import PlanGate from "./PlanGate";
 import type { Entitlements, WebPlan } from "@/lib/api-billing";
+import type { GatedSurface } from "@/lib/plan-gating";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 
@@ -59,14 +60,14 @@ function plan(over: Partial<WebPlan> = {}): WebPlan {
   };
 }
 
-function renderGate() {
+function renderGate(surface: GatedSurface = "/dashboard/benchmark") {
   // A fresh client per test keeps query results from leaking between cases.
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <PlanGate surface="/dashboard/benchmark">
+      <PlanGate surface={surface}>
         <p>secret content</p>
       </PlanGate>
     </QueryClientProvider>,
@@ -137,6 +138,20 @@ describe("PlanGate", () => {
 
     await user.click(await screen.findByRole("button", { name: "Not now" }));
     expect(push).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("shows an In pilot notice with no upgrade CTA for pilot features", async () => {
+    mockEntitlements.mockResolvedValue(entitlements({ features: { leads: false } }));
+
+    renderGate("/dashboard/leads");
+
+    const dialog = await screen.findByRole("dialog", { name: "Lead pipeline is in pilot" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText("In pilot")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View plans" })).not.toBeInTheDocument();
+    expect(screen.queryByText("secret content")).not.toBeInTheDocument();
+    expect(mockPlans).not.toHaveBeenCalled();
   });
 
   it("fails closed with a retry when entitlements cannot be read", async () => {

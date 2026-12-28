@@ -474,11 +474,12 @@ async def send_ops_alert_email(
     )
 
 
-async def send_welcome_email(email: str, name: str) -> str:
-    """Send the bilingual welcome email after account creation."""
+async def send_welcome_email(email: str, name: str, language: str = "en") -> str:
+    """Send the welcome email in the account's language only."""
     import html as _html
 
     display = _html.escape(name or "there")
+    is_ar = str(language or "").strip().lower().startswith("ar")
     dashboard_url = f"{_base_url()}/dashboard" if _base_url() else "https://app.sayvors.com/dashboard"
     html = email_templates.welcome_email(
         name=display,
@@ -487,16 +488,25 @@ async def send_welcome_email(email: str, name: str) -> str:
         support_email=SUPPORT_EMAIL,
         help_url=_help_url(),
         privacy_url=_privacy_url(),
+        language="ar" if is_ar else "en",
     )
-    return await send_email(
-        email,
-        f"Welcome to Sayvors · أهلًا بك في Sayvors",
-        html,
-        text=(
+    subject = "أهلًا بك في Sayvors" if is_ar else "Welcome to Sayvors"
+    text = (
+        f"مرحبًا {display}، حسابك في Sayvors جاهز.\n"
+        f"افتح لوحة التحكم: {dashboard_url}\n"
+        f"تحتاج مساعدة؟ {SUPPORT_EMAIL}"
+        if is_ar
+        else (
             f"Hi {display}, your Sayvors account is ready.\n"
             f"Open your dashboard: {dashboard_url}\n"
             f"Need help? {SUPPORT_EMAIL}"
-        ),
+        )
+    )
+    return await send_email(
+        email,
+        subject,
+        html,
+        text=text,
         kind="welcome",
         # Content-addressed: a resend with identical content dedupes, while a
         # changed template/URL gets a new key instead of a Resend 409

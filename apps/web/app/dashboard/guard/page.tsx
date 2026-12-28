@@ -330,7 +330,7 @@ const COPY = {
     openLocationPageAria: "فتح صفحة الحارس للموقع {name}",
     selectedLocation: "المحدد",
     otherOpenTitle: "تغييرات مفتوحة في مواقع أخرى",
-    otherOpenHint: "اختر موقعاً لمراجعة تغييراته، أو افتح صفحته المخصصة.",
+    otherOpenHint: "اختر موقعاً لتقييم تغييراته، أو افتح صفحته المخصصة.",
     otherOpenCount: "{n} مفتوح",
     viewLocation: "عرض التغييرات",
     performanceFor: "اتجاه الأداء — {name}",

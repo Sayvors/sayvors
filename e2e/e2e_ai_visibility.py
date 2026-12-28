@@ -29,6 +29,7 @@ def _check_ai_visibility_prompts(
     context = _new_context(browser, viewport={"width": 1440, "height": 900})
     page = context.new_page()
     errors: list[str] = []
+    bad_responses: list[str] = []
     _attach_error_collectors(
         page,
         errors,
@@ -36,6 +37,12 @@ def _check_ai_visibility_prompts(
             *WEB_LOGIN_CONSOLE_ALLOWED,
             "status of 409",
         ],
+    )
+    page.on(
+        "response",
+        lambda r: bad_responses.append(f"{r.status} {r.request.method} {r.url}")
+        if r.status >= 400 and r.status not in (401, 409)
+        else None,
     )
     web = web_url.rstrip("/")
     channel = fixtures["google_channel_id"]
@@ -164,6 +171,11 @@ def _check_ai_visibility_prompts(
             raise AssertionError(
                 "Browser errors during AI Visibility prompts:\n"
                 + "\n".join(errors[:10])
+                + (
+                    "\nFailed responses:\n" + "\n".join(bad_responses[:10])
+                    if bad_responses
+                    else ""
+                )
             )
     except Exception:
         _save_failure_screenshot(page, artifacts_dir, "ai-visibility-prompts")

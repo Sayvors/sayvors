@@ -16,8 +16,8 @@ export default function ForgotPasswordPage() {
     try {
       await forgotPassword(email);
       setStatus("sent");
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Something went wrong");
       setStatus("idle");
     }
   };

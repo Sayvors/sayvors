@@ -66,10 +66,18 @@ CHECK_HELP = {
     "guard-brand-protection": "brand overview/keyword/alert status/report guide",
     "guard-ui": "Guard page renders the seeded change and flips to acknowledged",
     "reports-media": "report generate/download/preview/delete + media upload/crop/convert/banner",
-    "settings-tabs": "profile/business/notification/password forms persist and validate",
+    "settings-tabs": "profile/business/notification forms persist and validate",
+    "ask-sayvors-chat": "Ask Sayvors answers from live data (API + streamed UI)",
     "ai-visibility-prompts": "prompt CRUD, archive toggle, duplicate rejection, dashboard redirect",
+    "notifications-center": "seeded notifications: list/count/categories/read/read-all/UI",
+    "services-crud": "business services create/list/update/delete on a Google channel",
+    "tickets-queue": "seeded ticket: list/stats/detail/UI/acknowledge/resolve/invalid 422",
+    "memory-queue": "seeded pending memory: list, approve, settings toggle",
+    "billing-profile": "plans/budget/entitlements/ledger + billing profile save",
+    "profile-settings": "avatar upload/delete, business card, style, typing, usage",
     "web-forms": "real form interaction: role builder validates and persists",
     "team-members": "invite preview/resend/revoke + member role/status/removal",
+    "team-invite-accept": "invite preview/accept UI -> active member -> member login",
     "oauth-callbacks": "Google/Meta/X OAuth callback safety redirects",
     "admin-console-flow": "admin login, overview and route smoke",
 }
@@ -270,11 +278,13 @@ def _load_api_environment():
         from app.modules.billing.models import (
             BillingEvent,
             BillingRequest,
+            Plan,
             TenantSubscription,
         )
         from app.modules.billing.service import grant_trial_credit
         from app.modules.channels.models import (
             AutoReplyConfig,
+            BusinessService,
             Channel,
             ChannelMessage,
             ChannelThread,
@@ -291,6 +301,9 @@ def _load_api_environment():
             GuardWhitelistLocation,
         )
         from app.modules.jobs.models import Job
+        from app.modules.llm.models import LLMUsageEvent
+        from app.modules.memory.models import ConversationMemory
+        from app.modules.notifications.models import Notification
         from app.modules.reports.models import LocationReport
         from app.modules.mcp_server import approvals as mcp_approvals
         from app.modules.mcp_server.models import (
@@ -304,7 +317,7 @@ def _load_api_environment():
             McpToolCall,
         )
         from app.modules.posts.models import LocationPost
-        from app.modules.profile.models import TenantIntakeAnswer
+        from app.modules.profile.models import BusinessProfile, TenantIntakeAnswer
         from app.modules.rag.models import (
             Databank,
             DocumentChunk,
@@ -352,14 +365,17 @@ def _load_api_environment():
         "PasswordReset": PasswordReset,
         "BillingEvent": BillingEvent,
         "BillingRequest": BillingRequest,
+        "Plan": Plan,
         "TenantSubscription": TenantSubscription,
         "TenantIntakeAnswer": TenantIntakeAnswer,
+        "BusinessProfile": BusinessProfile,
         "LocationPost": LocationPost,
         "Databank": Databank,
         "RagDocument": RagDocument,
         "DocumentChunk": DocumentChunk,
         "IngestJob": IngestJob,
         "AutoReplyConfig": AutoReplyConfig,
+        "BusinessService": BusinessService,
         "Channel": Channel,
         "ChannelMessage": ChannelMessage,
         "ChannelThread": ChannelThread,
@@ -386,6 +402,9 @@ def _load_api_environment():
         "GuardBrandScan": GuardBrandScan,
         "GuardWhitelistLocation": GuardWhitelistLocation,
         "LocationReport": LocationReport,
+        "ConversationMemory": ConversationMemory,
+        "Notification": Notification,
+        "LLMUsageEvent": LLMUsageEvent,
         "mcp_approvals": mcp_approvals,
         "TeamMember": TeamMember,
         "TeamMemberChannel": TeamMemberChannel,
@@ -420,6 +439,8 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
     admin_password = f"E2e!Admin-{run_id}-Pass1"
     inbox_channel_id = str(uuid.uuid4())
     google_channel_id = str(uuid.uuid4())
+
+    from sqlalchemy import select
 
     async with db_mod() as db:
         user = User(
@@ -472,6 +493,28 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
         google_channel.user_id = user.id
         await env["grant_trial_credit"](user, db)
         await env["grant_trial_credit"](new_user, db)
+        # The main fixture tenant is put on the Enterprise plan so every
+        # plan-gated surface (Guard, Brand Protection, Review requests, Leads,
+        # Voice, Social inbox) is enabled for the checks. The plan alignment
+        # made free-trial Core-only; new_user stays on free-trial on purpose.
+        enterprise = (
+            await db.execute(select(env["Plan"]).where(env["Plan"].slug == "enterprise"))
+        ).scalar_one_or_none()
+        if enterprise is not None:
+            sub = (
+                await db.execute(
+                    select(env["TenantSubscription"]).where(
+                        env["TenantSubscription"].tenant_id == user.id
+                    )
+                )
+            ).scalar_one_or_none()
+            if sub is not None:
+                now = datetime.now(timezone.utc)
+                sub.plan_id = enterprise.id
+                sub.status = "active"
+                sub.period_start = now
+                sub.period_end = now + timedelta(days=365)
+            user.plan = "enterprise"
         db.add(operator)
         db.add(inbox_channel)
         db.add(google_channel)
@@ -563,6 +606,40 @@ async def _seed_fixtures(env: dict, run_id: str) -> dict:
             expected_value={"name": "E2E Smoke Business"},
         )
         db.add(guard_alert)
+        # Two unread notifications in different categories for the bell.
+        db.add_all(
+            [
+                env["Notification"](
+                    id=str(uuid.uuid4()),
+                    user_id=user.id,
+                    type="review_pulled",
+                    title="E2E notification: new reviews",
+                    body="Seeded by the E2E suite.",
+                    href="/dashboard/reviews",
+                ),
+                env["Notification"](
+                    id=str(uuid.uuid4()),
+                    user_id=user.id,
+                    type="guard_change",
+                    title="E2E notification: Guard change",
+                    body="Seeded by the E2E suite.",
+                    href="/dashboard/guard",
+                ),
+            ]
+        )
+        # One pending conversation-memory row for the review queue.
+        db.add(
+            env["ConversationMemory"](
+                id=uuid.uuid4().hex,
+                tenant_id=user.id,
+                channel_id=google_channel_id,
+                summary="E2E memory: customer asked about opening hours.",
+                outcome="Answered",
+                facts=["Opens at 9am"],
+                status="pending",
+                model="manual",
+            )
+        )
         await db.commit()
         return {
             "user_id": user.id,
@@ -612,6 +689,7 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     BillingRequest = env["BillingRequest"]
     TenantSubscription = env["TenantSubscription"]
     TenantIntakeAnswer = env["TenantIntakeAnswer"]
+    BusinessProfile = env["BusinessProfile"]
     Channel = env["Channel"]
     ChannelMessage = env["ChannelMessage"]
     ChannelThread = env["ChannelThread"]
@@ -626,11 +704,15 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     McpToken = env["McpToken"]
     McpToolCall = env["McpToolCall"]
     AutoReplyConfig = env["AutoReplyConfig"]
+    BusinessService = env["BusinessService"]
     ReviewInsight = env["ReviewInsight"]
     ReviewReply = env["ReviewReply"]
     ReviewCampaign = env["ReviewCampaign"]
     ReviewRequest = env["ReviewRequest"]
     AccountDeletionRequest = env["AccountDeletionRequest"]
+    ConversationMemory = env["ConversationMemory"]
+    Notification = env["Notification"]
+    LLMUsageEvent = env["LLMUsageEvent"]
     GuardChange = env["GuardChange"]
     GuardState = env["GuardState"]
     GuardAlert = env["GuardAlert"]
@@ -733,6 +815,11 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
             )
         if channel_ids:
             await db.execute(
+                delete(BusinessService).where(
+                    BusinessService.channel_id.in_(channel_ids)
+                )
+            )
+            await db.execute(
                 delete(ReviewReply).where(ReviewReply.channel_id.in_(channel_ids))
             )
             await db.execute(
@@ -775,12 +862,24 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
                 delete(TenantIntakeAnswer).where(TenantIntakeAnswer.tenant_id == uid)
             )
             await db.execute(
+                delete(BusinessProfile).where(BusinessProfile.user_id == uid)
+            )
+            await db.execute(
                 delete(AccountDeletionRequest).where(
                     AccountDeletionRequest.tenant_id == uid
                 )
             )
             await db.execute(delete(GuardChange).where(GuardChange.tenant_id == uid))
             await db.execute(delete(GuardState).where(GuardState.tenant_id == uid))
+            await db.execute(
+                delete(ConversationMemory).where(ConversationMemory.tenant_id == uid)
+            )
+            await db.execute(
+                delete(Notification).where(Notification.user_id == uid)
+            )
+            await db.execute(
+                delete(LLMUsageEvent).where(LLMUsageEvent.tenant_id == uid)
+            )
             brand_ids = list(
                 (
                     await db.execute(
@@ -1431,18 +1530,32 @@ def _wait_for_react_hydration(page) -> None:
     """Wait until the login form is hydrated before clicking submit.
 
     A click before React attaches turns the form into a native GET submit
-    (email/password land in the query string) under dev-server load.
+    (email/password land in the query string) under dev-server load. It is
+    not enough to see the input hydrated: React hydrates in DOM order, so the
+    submit button can still be inert. Require the input, the submit button and
+    the form's onSubmit handler to be attached.
     """
     page.wait_for_function(
         """() => {
-            const el = document.querySelector('#email')
+            const input = document.querySelector('#email')
                 || document.querySelector('form input')
-                || document.querySelector('button')
                 || document.querySelector('input');
-            if (!el) return false;
-            return Object.keys(el).some(
+            const submit = document.querySelector('form button[type="submit"]')
+                || document.querySelector('button[type="submit"]')
+                || document.querySelector('button');
+            const hydrated = (el) => !!el && Object.keys(el).some(
                 (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
             );
+            if (!hydrated(input) || !hydrated(submit)) return false;
+            const form = input.closest('form');
+            if (form) {
+                const key = Object.keys(form).find(
+                    (k) => k.startsWith('__reactProps$')
+                );
+                const props = key ? form[key] : null;
+                return !!(props && typeof props.onSubmit === 'function');
+            }
+            return true;
         }""",
         # Generous: the Next dev server can spend a while compiling a page
         # on first visit. A slow compile is not an app failure.

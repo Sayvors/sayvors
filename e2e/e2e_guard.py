@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -305,6 +306,32 @@ def _check_guard_brand_protection(
         _close_context(context)
 
 
+async def _create_guard_change(
+    env: dict, tenant_id: str, channel_id: str
+) -> dict:
+    """A fresh GuardChange row so this check never depends on check order.
+
+    guard-changes acknowledges the shared seeded row; guard-ui needs an
+    unacknowledged one to click Acknowledge on.
+    """
+    GuardChange = env["GuardChange"]
+    suffix = uuid.uuid4().hex[:8]
+    row = GuardChange(
+        tenant_id=tenant_id,
+        channel_id=channel_id,
+        location_id=f"e2e-ui-{suffix}",
+        field="title",
+        label="Business name",
+        old_value=f"E2E UI Old {suffix}",
+        new_value=f"E2E UI New {suffix}",
+        source="scheduled",
+    )
+    async with env["async_session"]() as db:
+        db.add(row)
+        await db.commit()
+        return {"id": row.id, "old": row.old_value, "new": row.new_value}
+
+
 def _check_guard_ui(
     browser,
     web_url: str,
@@ -312,7 +339,7 @@ def _check_guard_ui(
     fixtures: dict,
     artifacts_dir: Path,
 ) -> None:
-    """Guard page renders the seeded change and flips to acknowledged."""
+    """Guard page renders a fresh change and acknowledges it from the UI."""
     context = _new_context(browser, viewport={"width": 1440, "height": 900})
     page = context.new_page()
     errors: list[str] = []
@@ -326,6 +353,11 @@ def _check_guard_ui(
             r"/dashboard",
         )
         _dismiss_first_visit_tour(page)
+        created = runtime["run"](
+            _create_guard_change(
+                runtime["env"], fixtures["user_id"], fixtures["google_channel_id"]
+            )
+        )
         # Guard page is heavy; domcontentloaded + sidebar is enough.
         page.goto(
             f"{web_url.rstrip('/')}/dashboard/guard",
@@ -333,20 +365,31 @@ def _check_guard_ui(
             timeout=90000,
         )
         page.locator("#dashboard-sidebar").wait_for(state="visible", timeout=60000)
-        page.get_by_text("E2E Old Name", exact=False).first.wait_for(
-            state="visible", timeout=60000
-        )
-        page.get_by_text("E2E New Name", exact=False).first.wait_for(
-            state="visible", timeout=30000
-        )
-        ack = page.get_by_role("button", name=re.compile(r"Acknowledge|Seen"))
+        row = page.locator("tr", has_text=created["old"])
+        row.first.wait_for(state="visible", timeout=60000)
+        if created["new"] not in row.first.inner_text():
+            raise AssertionError(
+                "The Guard row does not show the new value next to the old one"
+            )
+        ack = row.first.get_by_role("button", name=re.compile(r"Acknowledge|Seen"))
         if ack.count() == 0:
-            raise AssertionError("Guard page has no Acknowledge control for the seeded change")
+            raise AssertionError(
+                "Guard page has no Acknowledge control for the seeded change"
+            )
         ack.first.click()
-        page.get_by_text("E2E Old Name", exact=False).first.wait_for(
-            state="hidden", timeout=15000
-        )
-        _log("Guard page rendered the seeded change and acknowledged it")
+        # The row stays in history; acknowledge must persist on the row.
+        deadline = time.time() + 20
+        flags: dict = {}
+        while time.time() < deadline:
+            flags = runtime["run"](_guard_change_flags(runtime["env"], created["id"]))
+            if flags.get("acknowledged_at") is not None:
+                break
+            time.sleep(1)
+        if flags.get("acknowledged_at") is None:
+            raise AssertionError(
+                f"Clicking Acknowledge did not persist: {flags}"
+            )
+        _log("Guard page rendered the fresh change and acknowledged it from the UI")
     except Exception:
         _save_failure_screenshot(page, artifacts_dir, "guard-ui")
         raise

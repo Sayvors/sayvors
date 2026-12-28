@@ -219,12 +219,12 @@ function TicketCard({
               </span>
             </div>
 
-            <h3 className="mt-1.5 text-[14px] font-bold text-[var(--ui-text)]">
+            <h3 dir="auto" className="mt-1.5 text-[14px] font-bold text-[var(--ui-text)]">
               {ticket.subject || ticket.source_ref}
             </h3>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[var(--ui-ink-2)]">
-              {branchName && <span className="font-semibold text-[var(--ui-text)]">{branchName}</span>}
+              {branchName && <span dir="auto" className="font-semibold text-[var(--ui-text)]">{branchName}</span>}
               {sla && (
                 <span className={sla.tone}>
                   {ticket.overdue ? copy.lateBy : copy.dueIn} {sla.text}
@@ -329,6 +329,7 @@ function TicketCard({
               {copy.resolution}
             </span>
             <textarea
+              dir="auto"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}

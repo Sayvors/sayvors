@@ -732,7 +732,7 @@ export default function StaffProfile() {
                         )}
                       </div>
                       {review.review_text && (
-                        <p className="mt-2 text-[13px] leading-relaxed text-[var(--ui-text)]">{review.review_text}</p>
+                        <p dir="auto" className="mt-2 text-[13px] leading-relaxed text-[var(--ui-text)]">{review.review_text}</p>
                       )}
                       {review.ai && (
                         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--ui-ink-2)]">

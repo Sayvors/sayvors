@@ -130,7 +130,7 @@ const COPY = {
     decideFail: "تعذّر تسجيل القرار.",
     created: "أُنشئت",
     target: "الهدف",
-    reviewerNote: "ملاحظة المراجع",
+    reviewerNote: "ملاحظة المقيّم",
     citations: "المصادر / الأساس",
     warnings: "تنبيهات",
     draftText: "نص المسودة",
@@ -562,7 +562,7 @@ export default function ApprovalsPage() {
                         {copy.statusLabels[item.status] || item.status}
                       </span>
                     </div>
-                    <h2 className="mt-1.5 text-[14px] font-bold text-ink dark:text-fog">
+                    <h2 dir="auto" className="mt-1.5 text-[14px] font-bold text-ink dark:text-fog">
                       {localizeApprovalTitle(item.title, localeKey)}
                     </h2>
                     <p className="mt-0.5 text-[11px] text-ink/65 dark:text-fog/65">
@@ -577,7 +577,7 @@ export default function ApprovalsPage() {
 
                 {item.reviewer_note && (
                   <p className="mt-2 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-2 text-[11.5px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
-                    <strong>{copy.reviewerNote}:</strong> {item.reviewer_note}
+                    <strong>{copy.reviewerNote}:</strong> <bdi dir="auto">{item.reviewer_note}</bdi>
                   </p>
                 )}
 
@@ -605,6 +605,7 @@ export default function ApprovalsPage() {
                     {editing ? (
                       <>
                         <textarea
+                          dir="auto"
                           id={`draft-${item.id}`}
                           value={currentText}
                           onChange={(event) =>
@@ -623,6 +624,7 @@ export default function ApprovalsPage() {
                     ) : (
                       <p
                         id={`draft-${item.id}`}
+                        dir="auto"
                         className="mt-1 whitespace-pre-wrap rounded-[10px] border border-ink/[0.08] bg-[var(--ui-sunken)] px-3 py-2 text-[12.5px] leading-relaxed text-ink/85 dark:border-fog/[0.08] dark:bg-fog/[0.04] dark:text-fog/85"
                       >
                         {item.text}
@@ -641,10 +643,10 @@ export default function ApprovalsPage() {
                         key={`${item.id}-${index}`}
                         className="rounded-[8px] border border-ink/[0.07] bg-[var(--ui-sunken)] p-3 dark:border-fog/[0.08] dark:bg-fog/[0.04]"
                       >
-                        <p className="text-[12px] font-semibold text-ink dark:text-fog">
+                        <p dir="auto" className="text-[12px] font-semibold text-ink dark:text-fog">
                           {section.title || `#${index + 1}`}
                         </p>
-                        <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-ink/75 dark:text-fog/75">
+                        <p dir="auto" className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-ink/75 dark:text-fog/75">
                           {section.text || ""}
                         </p>
                       </div>
@@ -664,7 +666,7 @@ export default function ApprovalsPage() {
                     </summary>
                     <ul className="mt-1 list-inside list-disc space-y-0.5">
                       {item.citations.map((citation) => (
-                        <li key={citation}>{citation}</li>
+                        <li key={citation} dir="auto">{citation}</li>
                       ))}
                     </ul>
                   </details>

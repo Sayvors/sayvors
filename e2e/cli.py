@@ -72,11 +72,21 @@ from .e2e_posts import (
     _check_posts_drafts,
 )
 from .e2e_ai_visibility import _check_ai_visibility_prompts
+from .e2e_assistant import _check_ask_sayvors_chat
 from .e2e_rag import (
     _check_databank_upload,
 )
 from .e2e_settings import _check_settings_tabs
+from .e2e_workspace import (
+    _check_billing_profile,
+    _check_memory_queue,
+    _check_notifications,
+    _check_profile_settings,
+    _check_services_crud,
+    _check_tickets_queue,
+)
 from .e2e_team import (
+    _check_team_invite_accept,
     _check_team_members,
     _check_team_roles_and_owner_gate,
     _check_web_forms,
@@ -127,9 +137,17 @@ SUITE_CHECKS = {
     "account": ["account-export", "account-settings"],
     "posts": ["posts-drafts"],
     "rag": ["databank-upload"],
-    "settings": ["settings-tabs"],
+    "settings": ["settings-tabs", "profile-settings"],
+    "assistant": ["ask-sayvors-chat"],
     "ai-visibility": ["ai-visibility-prompts"],
-    "team": ["team-role-crud", "web-forms", "team-members"],
+    "workspace": [
+        "notifications-center",
+        "services-crud",
+        "tickets-queue",
+        "memory-queue",
+        "billing-profile",
+    ],
+    "team": ["team-role-crud", "web-forms", "team-members", "team-invite-accept"],
     "isolation": ["tenant-isolation"],
     "validation": ["validation-contract"],
     "tenant": ["tenant-feature-mutations"],
@@ -503,6 +521,16 @@ def main() -> int:
                     ),
                 ),
                 (
+                    "team-invite-accept",
+                    lambda: _check_team_invite_accept(
+                        browser,
+                        args.web_url,
+                        runtime,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
                     "guard-changes",
                     lambda: _check_guard_changes(
                         browser,
@@ -552,9 +580,60 @@ def main() -> int:
                     ),
                 ),
                 (
+                    "ask-sayvors-chat",
+                    lambda: _check_ask_sayvors_chat(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
                     "ai-visibility-prompts",
                     lambda: _check_ai_visibility_prompts(
                         browser,
+                        args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "notifications-center",
+                    lambda: _check_notifications(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "services-crud",
+                    lambda: _check_services_crud(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "tickets-queue",
+                    lambda: _check_tickets_queue(
+                        browser,
+                        args.api_url,
+                        args.web_url,
+                        runtime,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "memory-queue",
+                    lambda: _check_memory_queue(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "billing-profile",
+                    lambda: _check_billing_profile(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "profile-settings",
+                    lambda: _check_profile_settings(
+                        browser,
+                        args.api_url,
                         args.web_url,
                         fixtures,
                         artifacts_dir,

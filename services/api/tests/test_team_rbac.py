@@ -627,6 +627,50 @@ async def test_accept_existing_email_requires_login(client, db, no_email, monkey
 
 
 @pytest.mark.asyncio
+async def test_accept_existing_email_with_browser_cookie_and_csrf(client, db, no_email, monkeypatch):
+    """The web app authenticates with the httpOnly access cookie plus the
+    double-submit CSRF header; the accept endpoint must resolve that cookie."""
+    import app.modules.team.router as team_router
+    from app.config import settings
+
+    await _make_owner(db)
+    existing = await _make_member_user(db, email="cookie@acme.com")
+    roles = client.get("/api/v1/team/roles").json()["roles"]
+    agent = next(r for r in roles if r["name"] == "Agent")
+    client.post("/api/v1/team/invites", json={"email": existing.email, "role_id": agent["id"]})
+    token = no_email[0]["url"].rsplit("/", 1)[-1]
+
+    async def _fake_token_auth(t, d):
+        if t == "cookie-token":
+            return await d.get(User, existing.id)
+        raise HTTPException(status_code=401)
+
+    monkeypatch.setattr(team_router, "get_current_user_token", _fake_token_auth)
+    client.cookies.set(settings.ACCESS_COOKIE_NAME, "cookie-token")
+    try:
+        # Mismatched CSRF header: the cookie is not trusted and no join happens.
+        client.headers["X-CSRF-Token"] = "wrong"
+        res = client.post("/api/v1/team/invites/accept", json={"token": token})
+        assert res.status_code == 401
+        assert res.json()["detail"]["code"] == "login_required"
+        await db.refresh(existing)
+        assert existing.tenant_id is None
+
+        # Matching cookie/header pair: the signed-in member joins.
+        client.headers["X-CSRF-Token"] = "test"
+        res = client.post("/api/v1/team/invites/accept", json={"token": token})
+        assert res.status_code == 200, res.text
+        assert res.json()["status"] == "joined"
+        await db.refresh(existing)
+        assert existing.tenant_id == TENANT
+        member = (await db.execute(_member_by_email(existing.email))).scalar_one()
+        assert member.status == "active" and member.user_id == existing.id
+    finally:
+        client.cookies.delete(settings.ACCESS_COOKIE_NAME)
+        client.headers["X-CSRF-Token"] = "test"
+
+
+@pytest.mark.asyncio
 async def test_accept_expired_bearer_is_treated_as_anonymous(client, db, no_email):
     """A stale access token sitting in the browser must not 500 the public
     accept endpoint: optional auth degrades to anonymous → login_required."""

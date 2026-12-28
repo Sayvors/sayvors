@@ -20,6 +20,7 @@ class SignupRequest(BaseModel):
     business_type: str | None = None
     referral: str | None = None
     newsletter: bool = True
+    language: str | None = Field(default=None, max_length=10)
 
     _password_bytes = field_validator("password")(_check_password_bytes)
 

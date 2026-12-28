@@ -8,6 +8,7 @@ import { getEntitlements, getPlans } from "@/lib/api-billing";
 import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { featureLabelFor } from "@/lib/feature-labels";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 import PlanUnlockCat from "@/components/billing/PlanUnlockCat";
 import {
   SURFACE_FEATURES,
@@ -56,11 +57,12 @@ export default function PlanGate({
    * instead of children until the answer arrives, because mounting a gated
    * page for a tenant who cannot use it fires requests that 403. */
   const locked = !!entitlements && entitlements.features?.[feature] !== true;
+  const pilotFeature = locked && isPilotFeature(feature);
 
   const plansQuery = useQuery({
     queryKey: queryKeys.billing.plans(),
     queryFn: getPlans,
-    enabled: locked,
+    enabled: locked && !pilotFeature,
     // Cheap, public catalog; retrying three times only delays the fallback.
     retry: false,
     staleTime: 5 * 60_000,
@@ -70,7 +72,8 @@ export default function PlanGate({
 
   useEffect(() => {
     if (!locked) return;
-    ctaRef.current?.focus();
+    if (ctaRef.current) ctaRef.current.focus();
+    else panelRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -119,6 +122,49 @@ export default function PlanGate({
   if (!locked) {
     // `isPending` renders the preview, not children: see the comment above.
     return entitlementsQuery.isPending ? <LockedPreview /> : <>{children}</>;
+  }
+
+  // Pilot features are not sold yet: show an "In pilot" notice with no
+  // upgrade/plans CTA, so pilot accounts are never pushed to buy them.
+  if (pilotFeature) {
+    const pilotLabel = featureLabelFor(feature, locale);
+    const pilotTitle = fill(t.dashboard.plans.pilotGateTitle, { feature: pilotLabel });
+    const pilotBody = fill(t.dashboard.plans.pilotGateBody, { feature: pilotLabel });
+    return (
+      <div className="relative h-full">
+        <LockedPreview />
+        <div
+          className="absolute inset-0 z-30 flex items-center justify-center bg-ink/60 p-4 dark:bg-black/70"
+          onClick={dismiss}
+        >
+          <div
+            ref={panelRef}
+            role="dialog"
+            aria-labelledby="plan-gate-title"
+            tabIndex={-1}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-sm rounded-[8px] bg-white p-6 text-center text-ink shadow-[0_1px_0_rgba(255,255,255,0.9)_inset,0_24px_48px_-16px_rgba(20,16,31,0.45)] outline-none dark:bg-ink dark:text-fog dark:shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_24px_48px_-16px_rgba(0,0,0,0.8)]"
+          >
+            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+              {t.dashboard.plans.inPilot}
+            </span>
+            <h2 id="plan-gate-title" className="mt-2 text-[18px] font-bold tracking-tight">
+              {pilotTitle}
+            </h2>
+            <p className="mt-1.5 text-[13px] leading-5 text-ink/60 dark:text-fog/60">
+              {pilotBody}
+            </p>
+            <button
+              type="button"
+              onClick={dismiss}
+              className="mt-5 h-11 w-full rounded-[8px] border border-ink/10 px-5 text-[13px] font-bold text-ink/70 transition hover:bg-ink/[0.04] active:translate-y-[2px] active:scale-[0.98] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/15 dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+            >
+              {t.dashboard.plans.planGateNotNow}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const label = featureLabelFor(feature, locale);

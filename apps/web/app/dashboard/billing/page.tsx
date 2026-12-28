@@ -18,6 +18,7 @@ import {
   type Budget,
   type PaymentMethod,
 } from "@/lib/api-billing";
+import { HIDE_PRICING } from "@/lib/pilot-pricing";
 
 const inputCls =
   "w-full rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2 text-[13px] text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/30 disabled:opacity-50 dark:border-fog/[0.1] dark:bg-ink dark:text-fog";
@@ -77,6 +78,12 @@ function fmtMoney(n: number, locale: string): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(n)}`;
+}
+
+function fmtNum(n: number, locale: string): string {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
+    maximumFractionDigits: 0,
+  }).format(n);
 }
 
 function Section({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
@@ -506,7 +513,11 @@ export default function BillingPage() {
               <div className="text-right">
                 <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/60">{b.creditsLeft}</p>
                 <p className="mt-1 font-display text-[30px] font-black tabular-nums leading-none">
-                  {budget ? fmtMoney(budget.balance_dollars, locale) : "—"}
+                  {budget
+                    ? HIDE_PRICING
+                      ? `${fmtNum(Math.round((budget.balance_cents / 100) * (budget.credits_per_usd ?? 1000)), locale)} SC`
+                      : fmtMoney(budget.balance_dollars, locale)
+                    : "—"}
                 </p>
                 {lowBalance ? (
                   <p className="mt-2 text-[12px] font-bold text-amber-300">

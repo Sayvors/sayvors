@@ -128,6 +128,7 @@ export function ReviewAvatar({ name, photoUrl }: { name: string; photoUrl?: stri
   return (
     <span
       aria-hidden
+      dir="ltr"
       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F1F3F4] text-[11px] font-medium text-[#5F6368] ring-1 ring-[#E8EAED]"
     >
       {initials(name)}
@@ -246,7 +247,7 @@ export default function GoogleReviewCard({
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
       style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
-      className="group w-full cursor-pointer rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
+      className="group w-full cursor-pointer rounded-lg border border-[#DADCE0] bg-white text-start outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       {/* Business / location header, mirroring the Google Business Profile list. */}
       <header className="border-b border-[#E8EAED] px-4 py-3">
@@ -256,7 +257,7 @@ export default function GoogleReviewCard({
               <span className="inline-flex shrink-0" title={c.businessProfile}>
                 <PlatformMark platform="google_reviews" size={18} />
               </span>
-              <h2 className="min-w-0 truncate rounded-[8px] bg-[#F1F3F4] px-2 py-0.5 text-[14px] font-semibold leading-5 text-[#202124]">
+              <h2 dir="auto" className="min-w-0 truncate rounded-[8px] bg-[#F1F3F4] px-2 py-0.5 text-[14px] font-semibold leading-5 text-[#202124]">
                 {review.locationName}
               </h2>
               {review.reviewUrl && (
@@ -296,7 +297,7 @@ export default function GoogleReviewCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-[14px] font-medium leading-5 text-[#202124]">{review.reviewer}</h3>
+              <h3 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">{review.reviewer}</h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
                 <GoogleStars rating={review.rating} />
                 <span title={exact(review.createdAt)}>{rel(review.createdAt)}</span>
@@ -386,7 +387,7 @@ export default function GoogleReviewCard({
                   </span>
                 )}
               </div>
-              <p className="mt-1 line-clamp-3 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
+              <p dir="auto" className="mt-1 line-clamp-3 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
                 {review.previousText ? review.previousText : <span className="not-italic">{c.noComment}</span>}
               </p>
             </div>
@@ -506,14 +507,14 @@ export function GoogleReviewCompact({
       role="button"
       aria-label={fill(c.ariaOpen, { reviewer: review.reviewer, stars: fmt(review.rating) })}
       style={{ fontFamily: "var(--font-inter), var(--font-arabic), Roboto, Arial, sans-serif" }}
-      className="group flex w-full cursor-pointer flex-col rounded-lg border border-[#DADCE0] bg-white text-left outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
+      className="group flex w-full cursor-pointer flex-col rounded-lg border border-[#DADCE0] bg-white text-start outline-none transition hover:border-[#BDC1C6] focus-visible:ring-2 focus-visible:ring-[#1A73E8]/30 focus-visible:ring-offset-1"
     >
       <div className="flex gap-3 px-4 pt-4">
         <ReviewAvatar name={review.reviewer} photoUrl={review.reviewerPhoto} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <h3 className="truncate text-[14px] font-medium leading-5 text-[#202124]">
+              <h3 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">
                 {review.reviewer}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">

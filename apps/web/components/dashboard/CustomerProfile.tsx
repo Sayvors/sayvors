@@ -319,7 +319,7 @@ export default function CustomerProfile({
                   </span>
                 </div>
                 {r.review_text ? (
-                  <p className={`mt-1.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed ${INK}`}>
+                  <p dir="auto" className={`mt-1.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed ${INK}`}>
                     {r.review_text}
                   </p>
                 ) : (
@@ -330,7 +330,7 @@ export default function CustomerProfile({
                     <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
                       {u.yourReply}
                     </p>
-                    <p className={`mt-0.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed ${INK}`}>
+                    <p dir="auto" className={`mt-0.5 whitespace-pre-wrap break-words text-[12px] leading-relaxed ${INK}`}>
                       {r.reply_text}
                     </p>
                   </div>

@@ -24,6 +24,13 @@ interface ApiChannel {
 import { FEATURE_LABELS, FEATURE_LABELS_AR, FEATURE_ORDER } from "@/lib/feature-labels";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { planLabel } from "@/lib/plan-gating";
+import { HIDE_PRICING, PILOT_FEATURES } from "@/lib/pilot-pricing";
+
+const PILOT_HIGHLIGHT_INDEXES: Record<string, number[]> = {
+  core: [3],
+  growth: [1, 2],
+  enterprise: [3],
+};
 
 function fmtCents(c: number, locale: string): string {
   const n = new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US", {
@@ -52,8 +59,9 @@ const PLAN_PRESENTATION: Record<
       branches: "From 3 branches",
       highlights: [
         "Branch data, hours and reviews in one place",
-        "Dialect replies with tones and approval rules",
-        "Tickets, alerts, Today Brief and reports",
+        "Dialect replies with your approval rules",
+        "Tickets, alerts and today brief",
+        "Reports",
         "Benchmarking and employee mentions included",
         "Posts & media, team roles, location setup, Google updates, Memory, Ask Sayvors, Data Bank and MCP",
       ],
@@ -63,8 +71,8 @@ const PLAN_PRESENTATION: Record<
       branches: "From 5 branches",
       highlights: [
         "Everything in Core",
-        "WhatsApp and social inbox with leads and human handoff",
-        "Review requests and campaigns",
+        "WhatsApp and social inbox with leads",
+        "Review requests after order or payment",
         "Guard alerts, including photos showing a foreign contact number",
       ],
     },
@@ -74,7 +82,8 @@ const PLAN_PRESENTATION: Record<
       highlights: [
         "Everything in Growth",
         "Full Brand Protection: fake branches, scans and evidence",
-        "Advanced integrations and API (Foodics POS, website crawler)",
+        "Advanced integrations",
+        "API",
         "Success manager and support agreement",
       ],
     },
@@ -85,9 +94,10 @@ const PLAN_PRESENTATION: Record<
       branches: "من 3 فروع",
       highlights: [
         "بيانات الفروع وساعات العمل والتقييمات في مكان واحد",
-        "ردود باللهجة المحلية مع النبرات وقواعد الموافقة",
-        "التذاكر والتنبيهات والملخص اليومي والتقارير",
-        "المقارنة المرجعية والإشارات إلى الموظفين",
+        "ردود بلهجة المقيّم مع قواعد الموافقة الخاصة بك",
+        "التذاكر والتنبيهات وملخص اليوم",
+        "التقارير",
+        "المقارنة المعيارية وذكر الموظفين مشمولة",
         "المنشورات والوسائط والفرق والمواقع وتحديثات Google والذاكرة وAsk Sayvors وبنك البيانات وMCP",
       ],
     },
@@ -95,19 +105,20 @@ const PLAN_PRESENTATION: Record<
       tagline: "شغّل كل قناة، كل يوم",
       branches: "من 5 فروع",
       highlights: [
-        "كل ما في الخطة الأساسية",
-        "واتساب وصندوق التواصل الاجتماعي مع العملاء المحتملين والتسليم البشري",
-        "طلبات التقييم والحملات",
-        "تنبيهات الحارس، بما فيها الصور التي تحتوي على رقم تواصل غريب",
+        "كل ما في باقة Core",
+        "صندوق واتساب والتواصل الاجتماعي مع العملاء المحتملين",
+        "طلبات التقييم بعد الطلب أو الدفع",
+        "تنبيهات الحارس، بما فيها الصور التي تحمل رقم تواصل أجنبياً",
       ],
     },
     enterprise: {
       tagline: "احمِ العلامة التجارية بالكامل",
       branches: "من 20 فرعاً",
       highlights: [
-        "كل ما في خطة النمو",
-        "حماية العلامة التجارية الكاملة: الفروع المزيفة والفحوصات والأدلة",
-        "التكاملات المتقدمة وواجهة API (Foodics وزاحف الموقع)",
+        "كل ما في باقة Growth",
+        "حماية النشاط الكاملة: الفروع المزيفة والفحوصات والأدلة",
+        "تكاملات متقدمة",
+        "واجهة API",
         "مدير نجاح واتفاقية دعم",
       ],
     },
@@ -123,7 +134,7 @@ const FEATURE_GROUPS: { en: string; ar: string; keys: string[] }[] = [
   {
     en: "AI & knowledge",
     ar: "الذكاء والمعرفة",
-    keys: ["ai_replies", "assistant", "automation", "databank", "voice", "voice_replies", "social_response_style"],
+    keys: ["ai_replies", "assistant", "automation", "databank", "social_response_style"],
   },
   {
     en: "Team & insight",
@@ -138,7 +149,7 @@ const FEATURE_GROUPS: { en: string; ar: string; keys: string[] }[] = [
   {
     en: "Protection & Enterprise",
     ar: "الحماية والمؤسسات",
-    keys: ["guard", "brand_protection", "crawler", "integrations_api"],
+    keys: ["guard", "brand_protection", "integrations_api"],
   },
 ];
 
@@ -200,25 +211,29 @@ function PlanCard({
         )}
       </div>
 
-      <div className="mb-5 flex items-baseline gap-1">
-        <span className="text-[34px] font-extrabold tracking-tight text-ink dark:text-fog">
-          {isEnterprise ? t.dashboard.plans.custom : plan.price_cents === 0 ? t.dashboard.plans.free : fmtCents(plan.price_cents, locale)}
-        </span>
-        {!isEnterprise && plan.price_cents > 0 && (
-          <span className="text-[13px] text-ink/65 dark:text-fog/65">{t.dashboard.plans.perMonth}</span>
-        )}
-      </div>
+      {!HIDE_PRICING && (
+        <div className="mb-5 flex items-baseline gap-1">
+          <span className="text-[34px] font-extrabold tracking-tight text-ink dark:text-fog">
+            {isEnterprise ? t.dashboard.plans.custom : plan.price_cents === 0 ? t.dashboard.plans.free : fmtCents(plan.price_cents, locale)}
+          </span>
+          {!isEnterprise && plan.price_cents > 0 && (
+            <span className="text-[13px] text-ink/65 dark:text-fog/65">{t.dashboard.plans.perMonth}</span>
+          )}
+        </div>
+      )}
 
       <div className="mb-5 grid grid-cols-2 gap-2 text-[11px]">
-        <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
-          <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.aiCredit}</div>
-          <div className="font-semibold text-ink dark:text-fog">
-            {isEnterprise
-              ? t.dashboard.plans.custom
-              : `${fmtNum(Math.round((creditCents / 100) * scPerUsd), locale)} SC`}
+        {!HIDE_PRICING && (
+          <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
+            <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.aiCredit}</div>
+            <div className="font-semibold text-ink dark:text-fog">
+              {isEnterprise
+                ? t.dashboard.plans.custom
+                : `${fmtNum(Math.round((creditCents / 100) * scPerUsd), locale)} SC`}
+            </div>
           </div>
-        </div>
-        <div className="rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04]">
+        )}
+        <div className={`rounded-[8px] bg-ink/[0.03] px-3 py-2 dark:bg-fog/[0.04] ${HIDE_PRICING ? "col-span-2" : ""}`}>
           <div className="text-ink/65 dark:text-fog/65">{t.dashboard.plans.channels}</div>
           <div className="font-semibold text-ink dark:text-fog">
             {isEnterprise ? t.dashboard.plans.custom : plan.max_channels == null ? t.dashboard.plans.unlimited : plan.max_channels}
@@ -274,7 +289,14 @@ function PlanCard({
                 <path d="M2.5 6l2.5 2.5L9.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </span>
-            {line}
+            <span>
+              {line}
+              {(PILOT_HIGHLIGHT_INDEXES[plan.slug] ?? []).includes(index) && (
+                <span className="ms-1.5 inline-flex shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                  {t.dashboard.plans.inPilot}
+                </span>
+              )}
+            </span>
           </li>
         ))}
         {!presentation && enabledFeatures.length > fallbackHighlights.length && (
@@ -401,24 +423,26 @@ export default function PlansPage() {
 
         {/* usage strip */}
         {entitlements && (
-          <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={`mb-8 grid grid-cols-1 gap-3 ${HIDE_PRICING ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
             <UsageMeter
               label={t.dashboard.plans.channels}
               used={channelCount}
               max={maxChannels}
               barClass="bg-sky-500"
             />
-            <UsageMeter
-              label={t.dashboard.plans.sayvorsCredits}
-              used={budget ? (budget.balance_cents / 100) * (budget.credits_per_usd ?? 1000) : 0}
-              max={null}
-              barClass="bg-emerald-500"
-              display={
-                budget
-                  ? `${fmtNum(Math.round((budget.balance_cents / 100) * (budget.credits_per_usd ?? 1000)), locale)} SC`
-                  : "—"
-              }
-            />
+            {!HIDE_PRICING && (
+              <UsageMeter
+                label={t.dashboard.plans.sayvorsCredits}
+                used={budget ? (budget.balance_cents / 100) * (budget.credits_per_usd ?? 1000) : 0}
+                max={null}
+                barClass="bg-emerald-500"
+                display={
+                  budget
+                    ? `${fmtNum(Math.round((budget.balance_cents / 100) * (budget.credits_per_usd ?? 1000)), locale)} SC`
+                    : "—"
+                }
+              />
+            )}
             <UsageMeter
               label={t.dashboard.plans.whatsappMonthly}
               used={entitlements.messages_used_this_month}
@@ -492,7 +516,14 @@ export default function PlansPage() {
                     </tr>
                     {group.keys.map((k) => (
                       <tr key={k} className="border-b border-ink/[0.04] last:border-0 dark:border-fog/[0.04]">
-                        <td className="px-4 py-2.5 text-ink/75 dark:text-fog/75">{(locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS)[k] ?? k}</td>
+                        <td className="px-4 py-2.5 text-ink/75 dark:text-fog/75">
+                          {(locale === "ar" ? FEATURE_LABELS_AR : FEATURE_LABELS)[k] ?? k}
+                          {PILOT_FEATURES.has(k) && (
+                            <span className="ms-1.5 inline-flex shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 align-middle text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                              {t.dashboard.plans.inPilot}
+                            </span>
+                          )}
+                        </td>
                         {sortedPlans.map((p) => {
                           const on = !!(p.features || {})[k];
                           return (
