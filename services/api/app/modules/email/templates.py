@@ -18,9 +18,9 @@ from datetime import datetime, timezone
 
 PAGE_BG = "#F4F1FA"
 CARD_BG = "#FFFFFF"
-HERO_FROM = "#3B1470"
-HERO_TO = "#8A2F8F"
-ACCENT = "#FF6B5B"
+HERO_FROM = "#3D1D6E"
+HERO_TO = "#B0338A"
+ACCENT = "#FF4F6E"
 INK = "#1A1033"
 BODY = "#4A4266"
 MUTED = "#7C7399"
@@ -48,7 +48,7 @@ def _cta(label: str, url: str, *, arabic: bool = False) -> str:
     family = ARABIC if arabic else SANS
     return f"""
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:26px auto 8px;">
-      <tr><td align="center" style="border-radius:999px;background-color:{HERO_TO};background-image:linear-gradient(90deg,{HERO_FROM} 0%,{HERO_TO} 55%,{ACCENT} 100%);">
+      <tr><td align="center" style="border-radius:999px;background-color:{HERO_TO};background-image:linear-gradient(90deg,{HERO_FROM} 0%,{HERO_TO} 50%,{ACCENT} 100%);">
         <a href="{url}" style="display:inline-block;padding:15px 38px;font-family:{family};font-size:15px;line-height:20px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:999px;">{label}</a>
       </td></tr>
     </table>"""
@@ -159,7 +159,7 @@ def shell(
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 
     <!-- Hero -->
-    <tr><td align="center" style="background-color:{HERO_FROM};background-image:linear-gradient(135deg,{HERO_FROM} 0%,{HERO_TO} 60%,{ACCENT} 100%);border-radius:20px 20px 0 0;padding:40px 32px 36px;">
+    <tr><td align="center" style="background-color:{HERO_FROM};background-image:linear-gradient(90deg,{HERO_FROM} 0%,{HERO_TO} 50%,{ACCENT} 100%);border-radius:20px 20px 0 0;padding:40px 32px 36px;">
       {hero_label}
       {hero_title}
       {hero_sub}

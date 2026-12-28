@@ -56,6 +56,10 @@ def test_welcome_email_escapes_the_name_and_links_the_dashboard():
     assert "الرد والحماية" in html
     assert "إدارة كل فرع" in html
     assert "المعرفة والربط" in html
+    assert "linear-gradient(90deg,#3D1D6E 0%,#B0338A 50%,#FF4F6E 100%)" in html
+    assert "135deg" not in html
+    assert "#401C70" not in html and "#763388" not in html and "#E37162" not in html
+    assert "#3B1470" not in html and "#8A2F8F" not in html and "#FF6B5B" not in html
 
 
 def test_reset_email_contains_the_reset_link_and_arabic_copy():
