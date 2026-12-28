@@ -33,6 +33,47 @@ async def _save(db, tenant: str, place_id: str) -> None:
 
 
 @pytest.mark.asyncio
+async def test_refresh_returns_404_when_saved_row_deleted_mid_fetch(db, monkeypatch):
+    """Deleting a saved place while its Sync is in flight must not 500."""
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+    from sqlalchemy import delete
+
+    from app.modules.benchmark import router
+
+    await _save(db, TENANT_A, "shared-delete-race")
+    ctx = SimpleNamespace(
+        user=SimpleNamespace(id=TENANT_A, tenant_id=None),
+        tenant_id=TENANT_A,
+    )
+
+    async def _allow(*_args, **_kwargs):
+        return None
+
+    async def _bump(*_args, **_kwargs):
+        return None
+
+    async def _delete_then_return(_db, **_kwargs):
+        await _db.execute(
+            delete(BenchmarkPlace).where(
+                BenchmarkPlace.tenant_id == TENANT_A,
+                BenchmarkPlace.place_id == "shared-delete-race",
+            )
+        )
+        await _db.commit()
+        return {}, "fetched"
+
+    monkeypatch.setattr(router, "check_feature", _allow)
+    monkeypatch.setattr(router.focused_keywords, "bump_version", _bump)
+    monkeypatch.setattr(place_cache, "ensure_details", _delete_then_return)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await router.refresh_place("shared-delete-race", ctx, db)
+    assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_one_fetch_is_shared_by_every_tenant(db, monkeypatch):
     await _save(db, TENANT_A, "shared-1")
     await _save(db, TENANT_B, "shared-1")

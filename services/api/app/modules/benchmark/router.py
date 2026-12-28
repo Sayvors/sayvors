@@ -622,11 +622,19 @@ async def refresh_place(
     await check_feature(ctx.tenant_id, "benchmark_external")
     import time as _time
 
-    saved = await service.get_saved(db, tenant_id_of(ctx.user), place_id)
+    tenant_id = tenant_id_of(ctx.user)
+    saved = await service.get_saved(db, tenant_id, place_id)
     if saved is None:
         raise HTTPException(status_code=404, detail="Saved place not found")
     config = await service.get_config(db)
     window = limits.review_window_days(config)
+
+    async def _current_saved():
+        # The fetch can take minutes; the user may delete the saved business
+        # while it is in flight. End the read state and re-read the row so a
+        # concurrent delete returns 404 instead of an InvalidRequestError 500.
+        await db.rollback()
+        return await service.get_saved(db, tenant_id, place_id)
 
     if bool(getattr(config, "shared_place_cache_enabled", True)):
         # One fetch per place across all tenants. The guard collapses rapid
@@ -643,19 +651,24 @@ async def refresh_place(
         except place_cache.PlaceRefreshBusy as exc:
             raise HTTPException(status_code=503, detail=str(exc))
         except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
-            saved.last_scrape_error = str(exc)[:500]
-            await db.commit()
-            await db.refresh(saved)
+            fresh = await _current_saved()
+            if fresh is not None:
+                fresh.last_scrape_error = str(exc)[:500]
+                await db.commit()
             raise HTTPException(
                 status_code=getattr(exc, "status_code", 502), detail=str(exc)
             )
-        await db.refresh(saved)
-        await focused_keywords.bump_version(tenant_id_of(ctx.user))
-        return service.serialize(saved)
+        fresh = await _current_saved()
+        if fresh is None:
+            raise HTTPException(status_code=404, detail="Saved place not found")
+        await focused_keywords.bump_version(tenant_id)
+        return service.serialize(fresh)
 
     # Shared cache disabled: keep the per-tenant fetch path.
     # Release the read transaction before the network call. A paged scrape must
     # never leave an idle Postgres connection open.
+    lookup_place_id = saved.place_id
+    lookup_maps_url = saved.maps_url
     await db.commit()
     source = str(config.source or "").strip()
     if source not in compare.CACHE_ONLY_SOURCES and not compare.can_fetch_live(source):
@@ -665,21 +678,25 @@ async def refresh_place(
     cutoff_ts = now_ts - window * 24 * 3600
     try:
         details = await compare._provider_details(
-            source, saved.place_id,
-            reviews_limit=reviews_limit, maps_url=saved.maps_url,
+            source, lookup_place_id,
+            reviews_limit=reviews_limit, maps_url=lookup_maps_url,
             cutoff=cutoff_ts, review_days=window,
         )
     except (places.PlacesError, boq.BoqError, outscraper.OutscraperError) as exc:
-        saved.last_scrape_error = str(exc)[:500]
-        await db.commit()
-        await db.refresh(saved)
+        fresh = await _current_saved()
+        if fresh is not None:
+            fresh.last_scrape_error = str(exc)[:500]
+            await db.commit()
         raise HTTPException(
             status_code=getattr(exc, "status_code", 502), detail=str(exc)
         )
-    await service.store_place_details(db, saved, details, append_snapshot=True)
-    await db.refresh(saved)
-    await focused_keywords.bump_version(tenant_id_of(ctx.user))
-    return service.serialize(saved)
+    fresh = await _current_saved()
+    if fresh is None:
+        raise HTTPException(status_code=404, detail="Saved place not found")
+    await service.store_place_details(db, fresh, details, append_snapshot=True)
+    await db.refresh(fresh)
+    await focused_keywords.bump_version(tenant_id)
+    return service.serialize(fresh)
 
 
 @router.get("/places/{place_id}/details", response_model=dict)
