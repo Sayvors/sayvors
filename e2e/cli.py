@@ -76,6 +76,14 @@ from .e2e_rag import (
     _check_databank_upload,
 )
 from .e2e_settings import _check_settings_tabs
+from .e2e_workspace import (
+    _check_billing_profile,
+    _check_memory_queue,
+    _check_notifications,
+    _check_profile_settings,
+    _check_services_crud,
+    _check_tickets_queue,
+)
 from .e2e_team import (
     _check_team_members,
     _check_team_roles_and_owner_gate,
@@ -127,8 +135,15 @@ SUITE_CHECKS = {
     "account": ["account-export", "account-settings"],
     "posts": ["posts-drafts"],
     "rag": ["databank-upload"],
-    "settings": ["settings-tabs"],
+    "settings": ["settings-tabs", "profile-settings"],
     "ai-visibility": ["ai-visibility-prompts"],
+    "workspace": [
+        "notifications-center",
+        "services-crud",
+        "tickets-queue",
+        "memory-queue",
+        "billing-profile",
+    ],
     "team": ["team-role-crud", "web-forms", "team-members"],
     "isolation": ["tenant-isolation"],
     "validation": ["validation-contract"],
@@ -555,6 +570,51 @@ def main() -> int:
                     "ai-visibility-prompts",
                     lambda: _check_ai_visibility_prompts(
                         browser,
+                        args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "notifications-center",
+                    lambda: _check_notifications(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "services-crud",
+                    lambda: _check_services_crud(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "tickets-queue",
+                    lambda: _check_tickets_queue(
+                        browser,
+                        args.api_url,
+                        args.web_url,
+                        runtime,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "memory-queue",
+                    lambda: _check_memory_queue(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "billing-profile",
+                    lambda: _check_billing_profile(
+                        browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "profile-settings",
+                    lambda: _check_profile_settings(
+                        browser,
+                        args.api_url,
                         args.web_url,
                         fixtures,
                         artifacts_dir,

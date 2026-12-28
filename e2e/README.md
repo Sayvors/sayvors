@@ -61,14 +61,21 @@ Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
 | `--account` | account-export, account-settings |
 | `--posts` | posts-drafts |
 | `--rag` | databank-upload |
-| `--settings` | settings-tabs |
+| `--settings` | settings-tabs, profile-settings |
 | `--ai-visibility` | ai-visibility-prompts |
+| `--workspace` | notifications-center, services-crud, tickets-queue, memory-queue, billing-profile |
 | `--team` | team-role-crud, web-forms, team-members |
 | `--tenant` | tenant-feature-mutations |
 | `--isolation` | tenant-isolation |
 | `--validation` | validation-contract |
-| `--guard` | guard-changes, guard-brand-protection |
+| `--guard` | guard-changes, guard-brand-protection, guard-ui |
 | `--reports` | reports-media |
+
+The main fixture tenant is subscribed to the **Enterprise** plan so every
+plan-gated surface (Guard, Brand Protection, Review requests, Leads, Voice,
+Social inbox) is enabled for the checks. `new_user` and the signup flow stay on
+`free-trial` on purpose.
+
 
 ## Package layout
 
