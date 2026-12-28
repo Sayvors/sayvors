@@ -130,7 +130,7 @@ const COPY = {
     decideFail: "تعذّر تسجيل القرار.",
     created: "أُنشئت",
     target: "الهدف",
-    reviewerNote: "ملاحظة المراجع",
+    reviewerNote: "ملاحظة المقيّم",
     citations: "المصادر / الأساس",
     warnings: "تنبيهات",
     draftText: "نص المسودة",

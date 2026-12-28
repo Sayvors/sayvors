@@ -401,7 +401,7 @@ const COPY = {
     unexpectedSubdomain: "نطاق فرعي غير متوقع",
     websiteReviewTitle: "مرشحو مواقع لم يتم التنبيه عنها",
     websiteReviewHint:
-      "تم استبعادها بواسطة فحص المراجعة الحتمي أو تسجيلها في وضع الظل للمعايرة.",
+      "تم استبعادها بواسطة فحص التقييم الحتمي أو تسجيلها في وضع الظل للمعايرة.",
     websiteReviewReasonShadow: "وضع الظل",
     candidateLogTitle: "جميع المرشحين المفحوصين",
     candidateLogHint:
