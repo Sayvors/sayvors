@@ -703,11 +703,13 @@ function PendingDiff({
   after,
   copy,
   label,
+  ltr = false,
 }: {
   before: string | null | undefined;
   after: string | null | undefined;
   copy: LocationsCopy;
   label?: string;
+  ltr?: boolean;
 }) {
   if (before == null && after == null) return null;
   return (
@@ -720,11 +722,11 @@ function PendingDiff({
       </span>
       {before != null && (
         <>
-          <span className="line-through text-ink/65 dark:text-fog/65">{before}</span>
+          <span dir={ltr ? "ltr" : undefined} className="line-through text-ink/65 dark:text-fog/65">{before}</span>
           <span aria-hidden className="font-bold text-amber-500">&rarr;</span>
         </>
       )}
-      <span className="font-semibold text-amber-900 dark:text-amber-200">
+      <span className={ltr ? "dir-ltr font-semibold text-amber-900 dark:text-amber-200" : "font-semibold text-amber-900 dark:text-amber-200"} dir={ltr ? "ltr" : undefined}>
         {after ?? copy.notSet}
       </span>
     </div>
@@ -2602,8 +2604,8 @@ function DetailsTab({
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={copy.fieldPhone} varies={bulk?.varies.has("phone") ?? false}>
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+966 55 000 0000" className="input-field" />
-          {pendingDetail("phone", phone) && <PendingDiff {...pendingDetail("phone", phone)!} copy={copy} />}
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+966 55 000 0000" dir="ltr" className="input-field" />
+          {pendingDetail("phone", phone) && <PendingDiff {...pendingDetail("phone", phone)!} copy={copy} ltr />}
           {bulk?.fieldValues?.phone ? (
             <BranchValues
               branches={bulk.branches}
@@ -2613,8 +2615,8 @@ function DetailsTab({
           ) : null}
         </Field>
         <Field label={copy.fieldWebsite} varies={bulk?.varies.has("website") ?? false}>
-          <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." className="input-field" />
-          {pendingDetail("website", website) && <PendingDiff {...pendingDetail("website", website)!} copy={copy} />}
+          <input value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://..." dir="ltr" className="input-field" />
+          {pendingDetail("website", website) && <PendingDiff {...pendingDetail("website", website)!} copy={copy} ltr />}
           {bulk?.fieldValues?.website ? (
             <BranchValues
               branches={bulk.branches}

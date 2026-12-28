@@ -335,12 +335,13 @@ export default function BulkEditSheet({ onClose }: { onClose: () => void }) {
                         {COLUMNS.map((col) => (
                           <td key={col.key} className="border-r border-ink/[0.06] px-1 py-0.5 dark:border-fog/[0.06]">
                             {col.readonly ? (
-                              <span className="block px-1 py-1 font-sans text-[10px] text-ink/65 dark:text-fog/65">{row[col.key]}</span>
+                              <span dir={col.key === "phone" || col.key === "website" ? "ltr" : undefined} className="block px-1 py-1 font-sans text-[10px] text-ink/65 dark:text-fog/65">{row[col.key]}</span>
                             ) : (
                               <input
                                 type="text"
                                 value={row[col.key]}
                                 onChange={(e) => updateCell(rowIdx, col.key, e.target.value)}
+                                dir={col.key === "phone" || col.key === "website" ? "ltr" : undefined}
                                 className="w-full bg-transparent px-1 py-1 text-[11px] text-ink outline-none focus:bg-deep-violet/5 dark:text-fog"
                                 style={{ minWidth: col.width }}
                               />
