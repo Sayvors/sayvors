@@ -50,6 +50,12 @@ def test_welcome_email_escapes_the_name_and_links_the_dashboard():
     assert "تحتاج مساعدة؟" in html
     assert "نحتاج مساعدة؟" not in html
     assert "it@sayvors.com" in html
+    assert "الذكاء الصوتي" not in html
+    assert "الذكاء الاجتماعي" not in html
+    assert "ذكاء الأعمال" not in html
+    assert "الرد والحماية" in html
+    assert "إدارة كل فرع" in html
+    assert "المعرفة والربط" in html
 
 
 def test_reset_email_contains_the_reset_link_and_arabic_copy():

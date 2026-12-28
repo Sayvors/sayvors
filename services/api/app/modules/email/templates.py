@@ -260,14 +260,14 @@ def welcome_email(
       يسعدنا انضمامك إلينا. حسابك جاهز الآن. سايفورز تضبط لك حضور كل فرع على خرائط Google وتقييماته، وتحميه وتكبّره.
     </p>
     {_cta("الذهاب إلى لوحة التحكم", dashboard_url, arabic=True)}
-    <p dir="rtl" style="font-family:{ARABIC};margin:18px 0 8px;font-size:17px;line-height:27px;font-weight:700;color:{INK};text-align:right;">ثلاثة مسارات، منصة واحدة</p>
+    <p dir="rtl" style="font-family:{ARABIC};margin:18px 0 8px;font-size:17px;line-height:27px;font-weight:700;color:{INK};text-align:right;">ثلاثة أمور تعمل اليوم</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" dir="rtl"><tr>
       <td class="stack" width="33%" valign="top" style="padding:0 5px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
           <td dir="rtl" align="right" style="background-color:{SOFT};border-radius:14px;padding:15px;">
             <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">1</div>
-            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">الذكاء الصوتي</div>
-            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">يرد على المكالمات ويحوّلها للفريق المناسب</div>
+            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">الرد والحماية</div>
+            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">كل مراجعة تُجاب بلهجة عميلك، وأي تغيير بملفاتك أو قائمة مزيّفة يجيك تنبيه فيها.</div>
           </td>
         </tr></table>
       </td>
@@ -275,8 +275,8 @@ def welcome_email(
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
           <td dir="rtl" align="right" style="background-color:{SOFT};border-radius:14px;padding:15px;">
             <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">2</div>
-            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">الذكاء الاجتماعي</div>
-            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">يدير الرسائل والتعليقات على القنوات</div>
+            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">إدارة كل فرع</div>
+            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">الساعات والوسائط والمنشورات والفريق، دقيقة في كل الفروع ودون جداول.</div>
           </td>
         </tr></table>
       </td>
@@ -284,8 +284,8 @@ def welcome_email(
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
           <td dir="rtl" align="right" style="background-color:{SOFT};border-radius:14px;padding:15px;">
             <div style="width:26px;height:26px;line-height:26px;border-radius:13px;background-color:{HERO_TO};color:#fff;font-size:12px;font-weight:700;text-align:center;font-family:{SANS};">3</div>
-            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">ذكاء الأعمال</div>
-            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">يتولى التقييمات والأسئلة وأعمال الاستقبال</div>
+            <div style="font-family:{ARABIC};margin-top:10px;font-size:14px;line-height:21px;font-weight:700;color:{INK};">المعرفة والربط</div>
+            <div style="font-family:{ARABIC};margin-top:3px;font-size:12px;line-height:19px;color:{BODY};">اعرف أي فرع يحتاج دعماً قبل أن تصل الشكوى، واربط المنظومة كلها بأنظمتك.</div>
           </td>
         </tr></table>
       </td>
