@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const api = vi.hoisted(() => ({ fetchReviewFeedback: vi.fn() }));
 
 vi.mock("@/lib/api-analytics", () => api);
+vi.mock("@/lib/use-feature", () => ({ useFeatureEnabled: () => true }));
 vi.mock("@/lib/i18n/I18nProvider", async () => {
   const actual = await vi.importActual<typeof import("@/lib/i18n/I18nProvider")>(
     "@/lib/i18n/I18nProvider",

@@ -788,7 +788,7 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
         email.html or ""
     )
     # Branded shell: logo/header, summary, Sayvors CTA, info box, footer.
-    assert "/Sayvors_Icon.png" in (email.html or "")
+    assert "/Sayvors_Wordmark_Light.png" in (email.html or "")
     assert "Open Sayvors Guard" in (email.html or "")
     assert "/dashboard/guard#brand-protection" in (email.html or "")
     assert "Report manually" in (email.html or "")
