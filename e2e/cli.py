@@ -85,6 +85,7 @@ from .e2e_workspace import (
     _check_tickets_queue,
 )
 from .e2e_team import (
+    _check_team_invite_accept,
     _check_team_members,
     _check_team_roles_and_owner_gate,
     _check_web_forms,
@@ -144,7 +145,7 @@ SUITE_CHECKS = {
         "memory-queue",
         "billing-profile",
     ],
-    "team": ["team-role-crud", "web-forms", "team-members"],
+    "team": ["team-role-crud", "web-forms", "team-members", "team-invite-accept"],
     "isolation": ["tenant-isolation"],
     "validation": ["validation-contract"],
     "tenant": ["tenant-feature-mutations"],
@@ -511,6 +512,16 @@ def main() -> int:
                     lambda: _check_team_members(
                         browser,
                         args.api_url,
+                        args.web_url,
+                        runtime,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "team-invite-accept",
+                    lambda: _check_team_invite_accept(
+                        browser,
                         args.web_url,
                         runtime,
                         fixtures,

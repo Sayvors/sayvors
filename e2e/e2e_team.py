@@ -34,6 +34,7 @@ from .core import (
     _login_web,
     _new_context,
     _save_failure_screenshot,
+    _seed_invite_token,
     _session_cookie_header,
     _session_csrf,
 )
@@ -507,6 +508,151 @@ def _check_team_members(
             )
     except Exception:
         _save_failure_screenshot(page, artifacts_dir, "team-members")
+        raise
+    finally:
+        _close_context(context)
+
+
+def _check_team_invite_accept(
+    browser,
+    web_url: str,
+    runtime: dict,
+    fixtures: dict,
+    artifacts_dir: Path,
+) -> None:
+    """Invite create -> public preview/accept UI -> member login -> role context.
+
+    `--team` used to cover preview/resend/revoke but the actual accept flow
+    lived only in tenant-feature-mutations. This makes the invite lifecycle
+    self-contained: the invited person accepts in the public UI, becomes an
+    active member, and can sign in inside the owner's workspace.
+    """
+    web = web_url.rstrip("/")
+    invite_email = f"e2e.team+{uuid.uuid4().hex[:10]}@sayvors.com"
+    invite_password = f"E2e!Team-{uuid.uuid4().hex[:8]}-1"
+    # Global cleanup removes the invited user and related rows.
+    fixtures.setdefault("emails", []).append(invite_email)
+    context = _new_context(browser, viewport={"width": 1440, "height": 900})
+    page = context.new_page()
+    errors: list[str] = []
+    _attach_error_collectors(page, errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED)
+    try:
+        _login_web(
+            page,
+            web,
+            fixtures["user_email"],
+            fixtures["user_password"],
+            r"/dashboard",
+        )
+        _dismiss_first_visit_tour(page)
+
+        roles_resp = _browser_fetch(page, "GET", "/api/v1/team/roles")
+        roles = (roles_resp.get("data") or {}).get("roles", [])
+        if roles_resp["status"] != 200 or not roles:
+            raise AssertionError(f"team roles failed: {roles_resp}")
+        agent = next((r for r in roles if r.get("name") == "Agent"), roles[0])
+        invite = _browser_fetch(
+            page,
+            "POST",
+            "/api/v1/team/invites",
+            {"email": invite_email, "role_id": agent["id"]},
+        )
+        if invite["status"] != 201 or (invite.get("data") or {}).get("status") != "invited":
+            raise AssertionError(f"team invite create failed: {invite}")
+        raw_invite = f"e2e-invite-{uuid.uuid4().hex[:24]}"
+        _seed_invite_token(runtime, invite_email, raw_invite)
+
+        invite_ctx = _new_context(browser, viewport={"width": 1440, "height": 900})
+        invite_page = invite_ctx.new_page()
+        invite_errors: list[str] = []
+        _attach_error_collectors(
+            invite_page, invite_errors, allowed_console=WEB_LOGIN_CONSOLE_ALLOWED
+        )
+        try:
+            # networkidle lets BOTH preview fetches settle: reactStrictMode is
+            # on, so the effect runs twice in dev and a late second response
+            # resets the mode back to the preview after an early click.
+            invite_page.goto(
+                f"{web}/invite/{raw_invite}",
+                wait_until="networkidle",
+                timeout=60000,
+            )
+            invite_page.get_by_text(invite_email, exact=False).first.wait_for(
+                state="visible", timeout=30000
+            )
+            if "E2E Smoke Business" not in invite_page.locator("body").inner_text():
+                raise AssertionError("Invite preview did not show the workspace name")
+            invite_page.get_by_role("button", name="Accept invite").click()
+            invite_page.get_by_role("button", name="Create account & join").wait_for(
+                state="visible", timeout=15000
+            )
+            optional_inputs = invite_page.locator('input[placeholder="Optional"]')
+            optional_inputs.nth(0).fill("Invited")
+            optional_inputs.nth(1).fill("Member")
+            invite_page.locator('input[type="password"]').fill(invite_password)
+            invite_page.get_by_role("button", name="Create account & join").click()
+            invite_page.get_by_text("Welcome to the team!").wait_for(
+                state="visible", timeout=30000
+            )
+            if invite_errors:
+                raise AssertionError(
+                    "Browser errors during team invite accept:\n"
+                    + "\n".join(invite_errors[:10])
+                )
+        except Exception:
+            _save_failure_screenshot(
+                invite_page, artifacts_dir, "team-invite-accept-invitee"
+            )
+            raise
+        finally:
+            _close_context(invite_ctx)
+
+        members = _browser_fetch(page, "GET", "/api/v1/team/members")
+        member_row = next(
+            (
+                m
+                for m in (members.get("data") or {}).get("members", [])
+                if (m.get("email") or "").lower() == invite_email.lower()
+            ),
+            None,
+        )
+        if (
+            members["status"] != 200
+            or member_row is None
+            or member_row.get("status") != "active"
+        ):
+            raise AssertionError(f"Team invite was not accepted: {members}")
+
+        # The accepted member can sign in and is a non-owner in this workspace.
+        member_ctx = _new_context(browser, viewport={"width": 1440, "height": 900})
+        member_page = member_ctx.new_page()
+        try:
+            # A freshly accepted member has not done onboarding yet, so the
+            # login may land on /onboarding; both are valid web origins.
+            _login_web(
+                member_page, web, invite_email, invite_password, r"/(dashboard|onboarding)"
+            )
+            ctx_resp = _browser_fetch(member_page, "GET", "/api/v1/team/context")
+            ctx_data = ctx_resp.get("data") or {}
+            if ctx_resp["status"] != 200 or ctx_data.get("is_owner") is not False:
+                raise AssertionError(f"Accepted member context is wrong: {ctx_resp}")
+            if ctx_data.get("tenant_id") != fixtures["user_id"]:
+                raise AssertionError(
+                    f"Accepted member is not in the owner's workspace: {ctx_resp}"
+                )
+        except Exception:
+            _save_failure_screenshot(member_page, artifacts_dir, "team-invite-member-login")
+            raise
+        finally:
+            _close_context(member_ctx)
+
+        _log("team invite: preview/accept UI -> active member -> member login in workspace")
+        if errors:
+            raise AssertionError(
+                "Browser errors during team invite accept:\n" + "\n".join(errors[:10])
+            )
+    except Exception:
+        _save_failure_screenshot(page, artifacts_dir, "team-invite-accept")
         raise
     finally:
         _close_context(context)

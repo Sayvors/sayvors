@@ -76,6 +76,7 @@ CHECK_HELP = {
     "profile-settings": "avatar upload/delete, business card, style, typing, usage",
     "web-forms": "real form interaction: role builder validates and persists",
     "team-members": "invite preview/resend/revoke + member role/status/removal",
+    "team-invite-accept": "invite preview/accept UI -> active member -> member login",
     "oauth-callbacks": "Google/Meta/X OAuth callback safety redirects",
     "admin-console-flow": "admin login, overview and route smoke",
 }
