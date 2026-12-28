@@ -157,7 +157,7 @@ function PostedCard({ r, branchName, showBranch }: {
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="truncate text-[13px] font-bold text-ink dark:text-fog">
+            <span dir="auto" className="truncate text-[13px] font-bold text-ink dark:text-fog">
               {r.reviewer_name ?? ob.anon}
             </span>
             <span aria-label={fill(ob.starAria, { value: fmt(r.rating) })} className="font-bold text-amber-600">
@@ -184,7 +184,7 @@ function PostedCard({ r, branchName, showBranch }: {
         <div className="border-t border-ink/[0.06] px-4 pb-4 pt-3 dark:border-fog/[0.06]">
           {r.review_text && (
             <blockquote className="rounded-r-[8px] border-l-[3px] border-ink/15 bg-ink/[0.025] py-2.5 pl-3 pr-2 dark:border-fog/15 dark:bg-fog/[0.04]">
-              <p className="text-[13px] italic leading-6 text-ink/70 dark:text-fog/70">“{r.review_text}”</p>
+              <p dir="auto" className="text-[13px] italic leading-6 text-ink/70 dark:text-fog/70">“{r.review_text}”</p>
             </blockquote>
           )}
 
@@ -192,7 +192,7 @@ function PostedCard({ r, branchName, showBranch }: {
             <p className="mb-1.5 text-[9px] font-bold uppercase tracking-wider text-emerald-700/70 dark:text-emerald-300/70">
               {ob.replyLive}
             </p>
-            <p className="whitespace-pre-wrap text-[13px] leading-6 text-ink/85 dark:text-fog/85">
+            <p dir="auto" className="whitespace-pre-wrap text-[13px] leading-6 text-ink/85 dark:text-fog/85">
               {r.reply_text || "—"}
             </p>
           </div>
@@ -612,7 +612,7 @@ export default function OutboxPage() {
                   <span aria-label={fill(ob.starAria, { value: fmt(r.rating) })} className="font-bold text-amber-600">
                     {"★".repeat(Math.max(0, Math.min(5, r.rating)))}
                   </span>
-                  <span className="truncate font-semibold text-ink dark:text-fog">
+                  <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">
                     {r.reviewer_name ?? ob.anon}
                   </span>
                   <span className="ml-auto rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-gray-600 dark:bg-fog/[0.06] dark:text-fog/65">
@@ -620,7 +620,7 @@ export default function OutboxPage() {
                   </span>
                 </div>
                 {r.review_text && (
-                  <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">
+                  <p dir="auto" className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">
                     “{r.review_text}”
                   </p>
                 )}
@@ -666,7 +666,7 @@ export default function OutboxPage() {
                 <span aria-label={fill(ob.starAria, { value: fmt(r.rating) })} className="font-bold text-amber-600">
                   {"★".repeat(Math.max(0, Math.min(5, r.rating)))}
                 </span>
-                <span className="truncate font-semibold text-ink dark:text-fog">
+                <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">
                   {r.reviewer_name ?? ob.anon}
                 </span>
                 {reviewUrl && (
@@ -687,13 +687,13 @@ export default function OutboxPage() {
                 </span>
               </div>
               {r.review_text && (
-                <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">
+                <p dir="auto" className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">
                   “{r.review_text}”
                 </p>
               )}
               <div className="mt-2 rounded-lg bg-ink/[0.03] p-2.5 dark:bg-fog/[0.04]">
                 <p className="text-[9px] font-bold uppercase tracking-wide text-ink/65">{ob.draftLabel}</p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-ink/70 dark:text-fog/70">
+                <p dir="auto" className="mt-0.5 text-[12px] leading-relaxed text-ink/70 dark:text-fog/70">
                   {r.reply_text || "—"}
                 </p>
               </div>

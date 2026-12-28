@@ -665,11 +665,11 @@ function AttentionQueue() {
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
+                           <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
-                          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
+                          <p dir="auto" className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                         )}
                         <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/75 dark:text-violet-soft/60">
@@ -678,6 +678,7 @@ function AttentionQueue() {
                           {editingDraftId === d.id ? (
                             <>
                               <textarea
+                                dir="auto"
                                 value={editingDraftText}
                                 onChange={(e) => setEditingDraftText(e.target.value)}
                                 rows={4}
@@ -703,7 +704,7 @@ function AttentionQueue() {
                               </div>
                             </>
                           ) : (
-                            <p className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{d.reply_text}</p>
+                            <p dir="auto" className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{d.reply_text}</p>
                           )}
                         </div>
                         <div className="mt-2 flex items-center justify-end gap-2">
@@ -809,7 +810,7 @@ function AttentionQueue() {
                       <div className="flex items-center gap-2">
                         <span aria-hidden className="text-[13px]">{s.kind === "post" ? "📝" : "📸"}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12px] font-semibold text-ink dark:text-fog">{s.title}</span>
+                          <span dir="auto" className="block truncate text-[12px] font-semibold text-ink dark:text-fog">{s.title}</span>
                           <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{s.location} · {t.dashboard.attention.goesLive} {fmtWhen(s.at, locale, { today: t.dashboard.attention.todayWord, tomorrow: t.dashboard.attention.tomorrowWord })}</span>
                         </span>
                       </div>
@@ -870,17 +871,17 @@ function AttentionQueue() {
                        <div key={d.id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
+                           <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                         {d.review_text && (
-                          <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
+                          <p dir="auto" className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                         )}
                         <div className="mt-2 rounded-[8px] bg-ink/[0.03] dark:bg-fog/[0.03] p-2.5">
                           <p className="text-[9px] font-bold uppercase tracking-wide text-ink/65 dark:text-fog/65">
                             {t.dashboard.attention.failedDraftLabel}{(d.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(d.generation_attempt ?? 1)}` : ""}
                           </p>
-                          <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
+                          <p dir="auto" className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">{d.reply_text || "—"}</p>
                         </div>
                         {d.error && (
                           <p className="mt-1.5 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-red-600">
@@ -961,18 +962,18 @@ function AttentionQueue() {
                            {d.previous_rating != null && d.previous_rating !== d.rating && (
                              <span aria-label={`was ${d.previous_rating} stars`} className="text-[10px] font-medium text-ink/65 dark:text-fog/65 line-through">{d.previous_rating}★</span>
                            )}
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
+                           <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
-                           <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
+                           <p dir="auto" className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">“{d.review_text}”</p>
                          )}
                          {draft ? (
                            <div className="mt-2 rounded-[8px] bg-deep-violet/[0.05] dark:bg-violet-soft/[0.05] p-2.5">
                              <p className="text-[9px] font-bold uppercase tracking-wide text-deep-violet/75 dark:text-violet-soft/60">
                                {t.dashboard.attention.aiDraftRefreshed}{(draft.generation_attempt ?? 1) > 1 ? ` · ${t.dashboard.attention.tryN(draft.generation_attempt ?? 1)}` : ""}
                              </p>
-                             <p className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{draft.reply_text}</p>
+                             <p dir="auto" className="mt-0.5 line-clamp-3 text-[12px] leading-relaxed text-ink/80 dark:text-fog/80">{draft.reply_text}</p>
                              <div className="mt-2 flex items-center justify-end gap-2">
                                <button
                                  onClick={() => void rewriteEditedDraft(draft)}
@@ -1046,11 +1047,11 @@ function AttentionQueue() {
                        <div key={d.review_id} className="rounded-[8px] border border-ink/[0.06] dark:border-fog/[0.06] bg-white dark:bg-[#1d1636] p-3">
                          <div className="flex items-center gap-1.5 text-[11px] text-ink/65 dark:text-fog/65">
                            <span aria-label={`${d.rating} out of 5 stars`} className="font-bold text-amber-600">{"★".repeat(Math.max(0, Math.min(5, d.rating)))}</span>
-                           <span className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
+                           <span dir="auto" className="truncate font-semibold text-ink dark:text-fog">{d.reviewer_name ?? t.dashboard.attention.anonymous}</span>
                            <span className="rounded-[8px] bg-ink/[0.06] dark:bg-fog/[0.06] px-2 py-0.5 text-[10px] font-medium text-ink/65 dark:text-fog/65">{locName}</span>
                          </div>
                          {d.review_text && (
-                           <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
+                           <p dir="auto" className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink/60 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
                          )}
                          <div className="mt-2 flex items-center justify-between">
                            <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600/60">{t.dashboard.attention.unavailableOnGoogle}</span>
@@ -1071,7 +1072,7 @@ function AttentionQueue() {
               <Link href={item.href} className="group flex items-center gap-3 rounded-[8px] px-2 py-2.5 outline-none transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.02] focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:focus-visible:ring-violet-soft/40">
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${item.severity === "high" ? "bg-red-500" : "bg-amber-500"}`} aria-hidden />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{item.title}</span>
+                  <span dir="auto" className="block truncate text-[13px] font-semibold text-ink dark:text-fog">{item.title}</span>
                   <span className="block truncate text-[11px] text-ink/65 dark:text-fog/65">{item.detail}</span>
                 </span>
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className="h-3.5 w-3.5 shrink-0 text-ink/65 dark:text-fog/65 transition group-hover:translate-x-0.5 group-hover:text-deep-violet dark:group-hover:text-violet-soft">

@@ -344,7 +344,7 @@ export default function OverviewPanel() {
                             : `Rated ${edit.rating.toFixed(1)}`}
                         </span>
                       </div>
-                      <p className="mt-0.5 line-clamp-1 text-[11.5px] text-[var(--ui-ink-2)]">
+                      <p dir="auto" className="mt-0.5 line-clamp-1 text-[11.5px] text-[var(--ui-ink-2)]">
                         {edit.review_text || t.dashboard.glance.noWrittenComment}
                       </p>
                     </li>

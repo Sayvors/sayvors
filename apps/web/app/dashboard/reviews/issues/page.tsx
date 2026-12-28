@@ -298,7 +298,7 @@ export default function ReviewTicketsPage() {
                       <Chip strong={UNRESOLVED.has(i.status)}>{stLabel(i.status)}</Chip>
                       <span className="ml-auto text-[12px] text-[var(--ui-ink-2)]">{new Date(i.created_at).toLocaleDateString(dateLocale)}</span>
                     </div>
-                    <p className="mt-1.5 truncate text-[13px] text-[var(--ui-text)]">
+                    <p dir="auto" className="mt-1.5 truncate text-[13px] text-[var(--ui-text)]">
                       {i.summary || i.review_text || label(i.primary_category)}
                     </p>
                     <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
@@ -501,7 +501,7 @@ function TicketDrawer({
         {issue.review_text && (
           <div className="ui-panel mt-4 px-4 py-3">
             <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--ui-ink-2)]">{kt.reviewTitle}</div>
-            <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--ui-text)]">{issue.review_text}</p>
+            <p dir="auto" className="mt-1.5 whitespace-pre-wrap text-[13px] leading-relaxed text-[var(--ui-text)]">{issue.review_text}</p>
           </div>
         )}
 

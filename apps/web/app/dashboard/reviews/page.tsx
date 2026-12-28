@@ -1168,7 +1168,7 @@ function ReviewsInner() {
                                     </span>
                                     <div className="min-w-0 flex-1">
                                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                        <p className="truncate text-[13px] font-bold text-ink dark:text-fog">{d.reviewer_name ?? ap.anonymous}</p>
+                                        <p dir="auto" className="truncate text-[13px] font-bold text-ink dark:text-fog">{d.reviewer_name ?? ap.anonymous}</p>
                                         <GoogleStars rating={d.rating} />
                                       </div>
                                                                             <p className="mt-0.5 text-[11px] text-ink/65">
@@ -1197,7 +1197,7 @@ function ReviewsInner() {
                                   {/* Original review */}
                                   {d.review_text && (
                                     <blockquote className="mt-3 rounded-r-lg border-l-[3px] border-deep-violet/30 bg-ink/[0.025] py-2 pl-3 pr-2 dark:bg-fog/[0.04]">
-                                      <p className="line-clamp-3 text-[13px] italic leading-5 text-ink/65 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
+                                      <p dir="auto" className="line-clamp-3 text-[13px] italic leading-5 text-ink/65 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
                                     </blockquote>
                                   )}
 
@@ -1254,6 +1254,7 @@ function ReviewsInner() {
                                       </span>
                                     </div>
                                     <textarea
+                                      dir="auto"
                                       value={text}
                                       onChange={(e) => setDraftTexts((prev) => ({ ...prev, [d.id]: e.target.value }))}
                                       rows={3}
@@ -1475,7 +1476,7 @@ function ReviewsInner() {
                 <div className="flex items-start gap-3 px-4 pt-4">
                   <ReviewAvatar name={active.reviewer} photoUrl={active.reviewerPhoto} />
                   <div className="min-w-0 flex-1">
-                    <h2 className="truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
+                    <h2 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
                       <span className="inline-flex items-center gap-1">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3.5 w-3.5">
@@ -1490,7 +1491,7 @@ function ReviewsInner() {
                       <span aria-hidden className="text-[#DADCE0]">•</span>
                       <span title={active.createdAt}>{active.createdAt ? new Date(active.createdAt.length === 10 ? `${active.createdAt}T00:00:00` : active.createdAt).toLocaleDateString(dateLocale, { month: "short", day: "numeric", year: "numeric" }) : "—"}</span>
                     </div>
-                    <p className="mt-1 truncate text-[12px] leading-4 text-[#5F6368]">{active.locationName}</p>
+                    <p dir="auto" className="mt-1 truncate text-[12px] leading-4 text-[#5F6368]">{active.locationName}</p>
                   </div>
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white ring-1 ring-[#DADCE0]">
                     <Image src="/google.svg" alt="Google" width={16} height={16} className="h-4 w-4" />
@@ -1560,7 +1561,7 @@ function ReviewsInner() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-1.5 line-clamp-5 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
+                        <p dir="auto" className="mt-1.5 line-clamp-5 text-[12.5px] italic leading-[18px] text-[#6E4900] line-through decoration-[#F0D5A1]/70 decoration-1">
                           {active.previousText || dt.noComment}
                         </p>
                       </div>
@@ -1573,7 +1574,7 @@ function ReviewsInner() {
                             <span className="text-[11px] font-medium text-[#202124]">{fmtRating(active.rating)}</span>
                           </span>
                         </div>
-                        <p className="mt-1.5 line-clamp-5 text-[12.5px] leading-[18px] text-[#202124]">
+                        <p dir="auto" className="mt-1.5 line-clamp-5 text-[12.5px] leading-[18px] text-[#202124]">
                           {active.comment || dt.noComment}
                         </p>
                       </div>
@@ -1583,7 +1584,7 @@ function ReviewsInner() {
 
                 {/* Comment — clean quote, no purple */}
                 <div className="px-4 py-3">
-                  <p className="whitespace-pre-wrap break-words text-[13px] leading-6 text-[#202124]">{active.comment ? `"${active.comment}"` : <span className="italic text-[#5F6368]">{dt.noComment}</span>}</p>
+                  <p dir="auto" className="whitespace-pre-wrap break-words text-[13px] leading-6 text-[#202124]">{active.comment ? `"${active.comment}"` : <span className="italic text-[#5F6368]">{dt.noComment}</span>}</p>
                   <ReviewMedia media={active.media} />
                 </div>
 
@@ -1797,6 +1798,7 @@ function ReviewsInner() {
                       {editingResponse === active.id ? (
                         <>
                           <textarea
+                            dir="auto"
                             value={responseText}
                             onChange={(e) => setResponseText(e.target.value)}
                             rows={4}
@@ -1847,7 +1849,7 @@ function ReviewsInner() {
                           )}
                         </>
                       ) : (
-                        <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#202124]">{active.reply_text}</p>
+                        <p dir="auto" className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#202124]">{active.reply_text}</p>
                       )}
                     </div>
                   )}
@@ -1892,6 +1894,7 @@ function ReviewsInner() {
                            </label>
                            <textarea
                              id="update-reply"
+                             dir="auto"
                              value={responseText}
                              onChange={(e) => setResponseText(e.target.value)}
                              rows={4}
@@ -2329,8 +2332,8 @@ function StarInsightPage({ stars, group, total, onBack, onOpen }: { stars: numbe
         ) : (
           <div className="space-y-1.5">
             {group.map((r) => (
-              <button key={r.id} onClick={() => onOpen(r.id)} className="block w-full truncate rounded-lg px-2.5 py-2 text-left text-[12px] text-ink/70 ring-1 ring-ink/[0.05] hover:ring-deep-violet/30 dark:text-fog/70">
-                <span className="font-semibold text-ink dark:text-fog">{r.reviewer}</span> — &quot;{r.comment}&quot;
+              <button key={r.id} onClick={() => onOpen(r.id)} className="block w-full truncate rounded-lg px-2.5 py-2 text-start text-[12px] text-ink/70 ring-1 ring-ink/[0.05] hover:ring-deep-violet/30 dark:text-fog/70">
+                <span dir="auto" className="font-semibold text-ink dark:text-fog">{r.reviewer}</span> — <bdi dir="auto">&quot;{r.comment}&quot;</bdi>
               </button>
             ))}
           </div>

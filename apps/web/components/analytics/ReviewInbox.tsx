@@ -63,7 +63,7 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
       <div className="flex items-start gap-3 px-4 pt-4">
         <ReviewAvatar name={review.reviewer_name ?? "Anonymous"} photoUrl={review.reviewer_photo_url} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium leading-5 text-[var(--ui-text)]">
+          <p dir="auto" className="truncate text-[14px] font-medium leading-5 text-[var(--ui-text)]">
             {review.reviewer_name ?? "Anonymous"}
           </p>
           <p className="mt-0.5 text-[12px] leading-4 text-[var(--ui-ink-2)]">
@@ -84,7 +84,7 @@ function ReviewCard({ review, onReplied }: { review: ReviewInsight; onReplied: (
 
       {/* Comment */}
       {review.review_text && (
-        <p className="whitespace-pre-wrap break-words px-4 pt-2 text-[13px] leading-[20px] text-[var(--ui-text)]">
+        <p dir="auto" className="whitespace-pre-wrap break-words px-4 pt-2 text-[13px] leading-[20px] text-[var(--ui-text)]">
           {review.review_text}
         </p>
       )}
