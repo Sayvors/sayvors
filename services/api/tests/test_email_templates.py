@@ -21,7 +21,8 @@ def test_otp_email_has_code_arabic_heading_and_no_placeholders():
     assert "تأكيد هويتك" in html
     assert f"{BASE}/Sayvors_Icon.png" in html
     assert "{{" not in html
-    assert "EVERY LINE, ONE VOICE" in html
+    assert "EVERY LINE, ONE VOICE" not in html
+    assert templates.ARABIC_TAGLINE in html
     assert "10 minutes" in html
 
 
@@ -37,6 +38,13 @@ def test_welcome_email_escapes_the_name_and_links_the_dashboard():
     assert "أهلًا بك في Sayvors" in html
     assert f"{BASE}/dashboard" in html
     assert "{{" not in html
+    assert "in Arabic, in every dialect, on every channel" not in html
+    assert (
+        "Sayvors controls, protects and grows every branch&rsquo;s presence on Google Maps and Google reviews."
+        in html
+    )
+    assert "EVERY LINE, ONE VOICE" not in html
+    assert templates.ARABIC_TAGLINE in html
 
 
 def test_reset_email_contains_the_reset_link_and_arabic_copy():
@@ -61,6 +69,8 @@ def test_generic_shell_renders_an_english_hero_without_arabic_title():
     assert "Activate your account" in html
     assert "dir=\"ltr\"" in html
     assert "{{" not in html
+    assert "EVERY LINE, ONE VOICE" not in html
+    assert templates.ARABIC_TAGLINE not in html
 
 
 def test_service_welcome_and_reset_use_the_new_templates(monkeypatch):

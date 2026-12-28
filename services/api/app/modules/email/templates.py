@@ -31,6 +31,9 @@ NOTE_TEXT = "#5A3A38"
 
 SANS = "'Segoe UI',Helvetica,Arial,sans-serif"
 ARABIC = "'Segoe UI',Tahoma,'Noto Naskh Arabic','Geeza Pro',Arial,sans-serif"
+# Settled Arabic brand tagline. English emails carry no tagline until the
+# English one is settled.
+ARABIC_TAGLINE = "سايفورز تضبط لك حضور كل فرع على Google، وتحميه وتكبّره."
 
 
 def icon_url(frontend_url: str) -> str:
@@ -86,6 +89,14 @@ def shell(
         f'<p dir="ltr" style="font-family:{SANS};margin:10px 0 0;font-size:15px;'
         f'line-height:22px;color:#EADDF7;text-align:center;">{hero_label_en}</p>'
         if hero_label_en
+        else ""
+    )
+    # Arabic emails carry the settled Arabic tagline; English-only shells carry
+    # none until the English tagline is settled.
+    tagline_html = (
+        f'<p dir="rtl" style="font-family:{ARABIC};margin:0 0 10px;font-size:12px;'
+        f'line-height:20px;font-weight:700;color:{HERO_TO};">{ARABIC_TAGLINE}</p>'
+        if title_ar
         else ""
     )
     if title_ar:
@@ -159,7 +170,7 @@ def shell(
     <tr><td class="px" align="center" style="padding:10px 44px 34px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid {LINE};"><tr>
         <td align="center" style="padding-top:24px;">
-          <p style="font-family:{SANS};margin:0 0 10px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:3px;color:{HERO_TO};">EVERY LINE, ONE VOICE</p>
+          {tagline_html}
           <p dir="ltr" style="font-family:{SANS};margin:0 0 8px;font-size:12px;line-height:18px;color:{MUTED};">
             <a href="https://sayvors.com" style="color:{HERO_FROM};font-weight:600;">sayvors.com</a>
             &nbsp;&middot;&nbsp; <a href="{help_url}" style="color:{HERO_FROM};font-weight:600;">Help center</a>
@@ -244,7 +255,7 @@ def welcome_email(
     body = f"""
     <p dir="rtl" style="font-family:{ARABIC};margin:0 0 18px;font-size:15.5px;line-height:28px;color:{BODY};text-align:right;">
       مرحبًا {name}،<br>
-      يسعدنا انضمامك إلينا. حسابك جاهز الآن، وSayvors منصة واحدة تدير محادثات عملائك بالعربية وبلهجاتهم، على كل قناة، وبصوت علامتك التجارية.
+      يسعدنا انضمامك إلينا. حسابك جاهز الآن. سايفورز تضبط لك حضور كل فرع على خرائط Google وتقييماته، وتحميه وتكبّره.
     </p>
     {_cta("الذهاب إلى لوحة التحكم", dashboard_url, arabic=True)}
     <p dir="rtl" style="font-family:{ARABIC};margin:18px 0 8px;font-size:17px;line-height:27px;font-weight:700;color:{INK};text-align:right;">ثلاثة مسارات، منصة واحدة</p>
@@ -289,7 +300,7 @@ def welcome_email(
         <p style="font-family:{SANS};margin:0 0 9px;font-size:11px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:{HERO_TO};">Registration successful</p>
         <p style="font-family:{SANS};margin:0 0 8px;font-size:19px;line-height:27px;font-weight:700;letter-spacing:-0.2px;color:{INK};">Welcome to Sayvors, {name}</p>
         <p style="font-family:{SANS};margin:0 0 14px;font-size:14px;line-height:23px;color:{BODY};">
-          Your account is ready. Sayvors runs your customer conversations in Arabic, in every dialect, on every channel, in your brand&rsquo;s own voice.
+          Your account is ready. Sayvors controls, protects and grows every branch&rsquo;s presence on Google Maps and Google reviews.
         </p>
         <p style="font-family:{SANS};margin:0;font-size:13px;line-height:21px;color:{MUTED};">
           Need a hand? <a href="mailto:{support_email}" style="color:{HERO_FROM};font-weight:700;">{support_email}</a>
