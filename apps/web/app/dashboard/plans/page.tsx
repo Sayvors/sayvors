@@ -27,9 +27,9 @@ import { planLabel } from "@/lib/plan-gating";
 import { HIDE_PRICING, PILOT_FEATURES } from "@/lib/pilot-pricing";
 
 const PILOT_HIGHLIGHT_INDEXES: Record<string, number[]> = {
-  core: [2],
+  core: [3],
   growth: [1, 2],
-  enterprise: [2],
+  enterprise: [3],
 };
 
 function fmtCents(c: number, locale: string): string {
@@ -59,8 +59,9 @@ const PLAN_PRESENTATION: Record<
       branches: "From 3 branches",
       highlights: [
         "Branch data, hours and reviews in one place",
-        "Dialect replies with tones and approval rules",
-        "Tickets, alerts, Today Brief and reports",
+        "Dialect replies with your approval rules",
+        "Tickets, alerts and today brief",
+        "Reports",
         "Benchmarking and employee mentions included",
         "Posts & media, team roles, location setup, Google updates, Memory, Ask Sayvors, Data Bank and MCP",
       ],
@@ -70,8 +71,8 @@ const PLAN_PRESENTATION: Record<
       branches: "From 5 branches",
       highlights: [
         "Everything in Core",
-        "WhatsApp and social inbox with leads and human handoff",
-        "Review requests and campaigns",
+        "WhatsApp and social inbox with leads",
+        "Review requests after order or payment",
         "Guard alerts, including photos showing a foreign contact number",
       ],
     },
@@ -81,7 +82,8 @@ const PLAN_PRESENTATION: Record<
       highlights: [
         "Everything in Growth",
         "Full Brand Protection: fake branches, scans and evidence",
-        "Advanced integrations and API (Foodics POS, website crawler)",
+        "Advanced integrations",
+        "API",
         "Success manager and support agreement",
       ],
     },
@@ -91,10 +93,11 @@ const PLAN_PRESENTATION: Record<
       tagline: "تحكّم في كل فرع",
       branches: "من 3 فروع",
       highlights: [
-        "بيانات الفروع وساعات العمل والتقييمات في مكان واحد",
-        "ردود باللهجة المحلية مع النبرات وقواعد الموافقة",
-        "التذاكر والتنبيهات والملخص اليومي والتقارير",
-        "المقارنة المرجعية والإشارات إلى الموظفين",
+        "بيانات الفروع وساعات العمل والمراجعات في مكان واحد",
+        "ردود بلهجة المراجع مع قواعد الموافقة الخاصة بك",
+        "التذاكر والتنبيهات وملخص اليوم",
+        "التقارير",
+        "المقارنة المعيارية وذكر الموظفين مشمولة",
         "المنشورات والوسائط والفرق والمواقع وتحديثات Google والذاكرة وAsk Sayvors وبنك البيانات وMCP",
       ],
     },
@@ -102,19 +105,20 @@ const PLAN_PRESENTATION: Record<
       tagline: "شغّل كل قناة، كل يوم",
       branches: "من 5 فروع",
       highlights: [
-        "كل ما في الخطة الأساسية",
-        "واتساب وصندوق التواصل الاجتماعي مع العملاء المحتملين والتسليم البشري",
-        "طلبات التقييم والحملات",
-        "تنبيهات الحارس، بما فيها الصور التي تحتوي على رقم تواصل غريب",
+        "كل ما في باقة Core",
+        "صندوق واتساب والتواصل الاجتماعي مع العملاء المحتملين",
+        "طلبات المراجعة بعد الطلب أو الدفع",
+        "تنبيهات الحارس، بما فيها الصور التي تحمل رقم تواصل أجنبياً",
       ],
     },
     enterprise: {
       tagline: "احمِ العلامة التجارية بالكامل",
       branches: "من 20 فرعاً",
       highlights: [
-        "كل ما في خطة النمو",
-        "حماية العلامة التجارية الكاملة: الفروع المزيفة والفحوصات والأدلة",
-        "التكاملات المتقدمة وواجهة API (Foodics وزاحف الموقع)",
+        "كل ما في باقة Growth",
+        "حماية النشاط الكاملة: الفروع المزيفة والفحوصات والأدلة",
+        "تكاملات متقدمة",
+        "واجهة API",
         "مدير نجاح واتفاقية دعم",
       ],
     },
@@ -130,7 +134,7 @@ const FEATURE_GROUPS: { en: string; ar: string; keys: string[] }[] = [
   {
     en: "AI & knowledge",
     ar: "الذكاء والمعرفة",
-    keys: ["ai_replies", "assistant", "automation", "databank", "voice", "voice_replies", "social_response_style"],
+    keys: ["ai_replies", "assistant", "automation", "databank", "social_response_style"],
   },
   {
     en: "Team & insight",
@@ -145,7 +149,7 @@ const FEATURE_GROUPS: { en: string; ar: string; keys: string[] }[] = [
   {
     en: "Protection & Enterprise",
     ar: "الحماية والمؤسسات",
-    keys: ["guard", "brand_protection", "crawler", "integrations_api"],
+    keys: ["guard", "brand_protection", "integrations_api"],
   },
 ];
 
