@@ -14,7 +14,7 @@ async def main():
         r = await c.execute(text(
             "update guard_states set last_error=null, consecutive_failures=0, "
             "last_checked_at=:lc, next_check_at=:nc where tenant_id=:t"
-        ), {"t": TENANT, "lc": now - timedelta(hours=2), "nc": now + timedelta(hours=22)})
+        ), {"t": TENANT, "lc": now - timedelta(hours=2), "nc": now + timedelta(hours=10)})
         print("cleared guard states:", r.rowcount)
     from app.database import engine as eng
     await eng.dispose()
