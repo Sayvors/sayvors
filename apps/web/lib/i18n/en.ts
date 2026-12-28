@@ -5686,7 +5686,7 @@ const en = {
       eyebrow: "Plans & billing",
       title: "Choose the plan that fits your business",
       subtitle:
-        "Choose the plan that fits your business. Upgrade when you are ready.",
+        "Pick what your business needs. Upgrade when you are ready.",
       currentPlan: "Current plan",
       promoActive: "Promo active",
       aiCredit: "AI credit",
@@ -5708,6 +5708,11 @@ const en = {
       featureComparison: "Feature comparison",
       feature: "Feature",
       inPilot: "In pilot",
+      pilotFeatureNote:
+        "This feature is in pilot and isn't available on your plan yet.",
+      pilotGateTitle: "{feature} is in pilot",
+      pilotGateBody:
+        "{feature} is in pilot and isn't available on your plan yet. We'll announce it when it goes live.",
       premiumTitle: "This feature is premium",
       premiumBody: "{feature} isn't included in your current plan.",
       viewPremiumPlans: "View plans",

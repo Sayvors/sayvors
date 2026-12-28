@@ -7,6 +7,7 @@ import {
   type EntitlementDeniedDetail,
 } from "@/lib/entitlements";
 import { featureLabelFor } from "@/lib/feature-labels";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import PlanUnlockCat from "@/components/billing/PlanUnlockCat";
 
@@ -37,15 +38,18 @@ export default function UpgradePrompt() {
   if (!denial) return null;
 
   const isQuota = denial.feature === "quota";
-  const title = isQuota
-    ? plans.upgradePromptQuotaTitle
-    : plans.upgradePromptPremiumTitle;
-  const body = isQuota
-    ? plans.upgradePromptQuotaBody
-    : plans.upgradePromptPremiumBody.replace(
-        "{feature}",
-        featureLabelFor(denial.feature ?? "", locale),
-      );
+  const featureLabel = featureLabelFor(denial.feature ?? "", locale);
+  const isPilot = !isQuota && isPilotFeature(denial.feature);
+  const title = isPilot
+    ? plans.pilotGateTitle.replace("{feature}", featureLabel)
+    : isQuota
+      ? plans.upgradePromptQuotaTitle
+      : plans.upgradePromptPremiumTitle;
+  const body = isPilot
+    ? plans.pilotGateBody.replace("{feature}", featureLabel)
+    : isQuota
+      ? plans.upgradePromptQuotaBody
+      : plans.upgradePromptPremiumBody.replace("{feature}", featureLabel);
 
   return (
     <div
@@ -64,27 +68,32 @@ export default function UpgradePrompt() {
         <p className="mt-1.5 text-[13px] leading-5 text-ink/60 dark:text-fog/60">
           {body}
         </p>
-        <p className="mt-1 text-[13px] leading-5 text-ink/60 dark:text-fog/60">
-          {plans.upgradePromptUpgradeLine}
-        </p>
+        {!isPilot && (
+          <p className="mt-1 text-[13px] leading-5 text-ink/60 dark:text-fog/60">
+            {plans.upgradePromptUpgradeLine}
+          </p>
+        )}
         <div className="mt-5 flex gap-2">
+          {!isPilot && (
+            <button
+              type="button"
+              autoFocus
+              onClick={() => {
+                setDenial(null);
+                router.push("/dashboard/plans");
+              }}
+              className="h-11 flex-1 rounded-[8px] bg-deep-violet text-[13px] font-bold text-white shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_8px_16px_-8px_rgba(61,29,110,0.8)] transition active:translate-y-[2px] active:scale-[0.98] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
+            >
+              {plans.upgradePromptViewPlans}
+            </button>
+          )}
           <button
             type="button"
-            autoFocus
-            onClick={() => {
-              setDenial(null);
-              router.push("/dashboard/plans");
-            }}
-            className="h-11 flex-1 rounded-[8px] bg-deep-violet text-[13px] font-bold text-white shadow-[0_1px_0_rgba(255,255,255,0.25)_inset,0_8px_16px_-8px_rgba(61,29,110,0.8)] transition active:translate-y-[2px] active:scale-[0.98] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet"
-          >
-            {plans.upgradePromptViewPlans}
-          </button>
-          <button
-            type="button"
+            autoFocus={isPilot}
             onClick={() => setDenial(null)}
-            className="h-11 rounded-[8px] border border-ink/10 px-5 text-[13px] font-bold text-ink/70 transition hover:bg-ink/[0.04] active:translate-y-[2px] active:scale-[0.98] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/15 dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+            className={`h-11 rounded-[8px] border border-ink/10 px-5 text-[13px] font-bold text-ink/70 transition hover:bg-ink/[0.04] active:translate-y-[2px] active:scale-[0.98] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet dark:border-fog/15 dark:text-fog/70 dark:hover:bg-fog/[0.06] ${isPilot ? "flex-1" : ""}`}
           >
-            {plans.upgradePromptLater}
+            {isPilot ? plans.planGateNotNow : plans.upgradePromptLater}
           </button>
         </div>
       </div>

@@ -15,3 +15,8 @@ export const PILOT_FEATURES = new Set([
   "review_requests",
   "integrations_api",
 ]);
+
+/** Whether a plan feature is still in pilot (must not be sold as an upgrade). */
+export function isPilotFeature(feature: string | null | undefined): boolean {
+  return !!feature && PILOT_FEATURES.has(feature);
+}

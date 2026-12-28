@@ -13,4 +13,14 @@ describe("PlanRequiredCard", () => {
     expect(cat).toHaveAttribute("width", "260");
     expect(cat).toHaveAttribute("height", "306");
   });
+
+  it("labels a pilot feature without an upgrade button or cat", () => {
+    render(<PlanRequiredCard feature="leads" />);
+
+    expect(screen.getByText("In pilot")).toBeInTheDocument();
+    expect(screen.getByText("Lead pipeline")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveAttribute("data-pilot-feature", "true");
+  });
 });

@@ -18,6 +18,7 @@ import {
 } from "@/lib/plan-gating";
 import { permissionForPath, permissionHint } from "@/lib/permissions";
 import { useTeamContext } from "@/lib/use-team-context";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 import CrownIcon from "@/components/billing/CrownIcon";
 
 interface NavItem {
@@ -187,7 +188,10 @@ export default function Sidebar() {
     ...TOP_ITEMS,
     ...NAV_GROUPS.flatMap((group) => group.items),
   ];
-  const anyLocked = allItems.some((item) => isPathLocked(item.href, features));
+  const isPilotItem = (item: NavItem) => isPilotFeature(featureForPath(item.href));
+  const anyLocked = allItems.some(
+    (item) => !isPilotItem(item) && isPathLocked(item.href, features),
+  );
 
   // Shared cache with PlanGate, and only fetched when a crown is on screen.
   const { data: plans } = useQuery({
@@ -199,8 +203,10 @@ export default function Sidebar() {
   });
 
   const lockHint = (item: NavItem): string | null => {
-    if (!isPathLocked(item.href, features)) return null;
     const feature = featureForPath(item.href);
+    // Pilot features are not for sale yet: show an "In pilot" badge, not a crown.
+    if (isPilotFeature(feature)) return null;
+    if (!isPathLocked(item.href, features)) return null;
     const plan = feature ? cheapestPlanFor(plans, feature) : null;
     if (!plan) return t.nav.requiresUpgrade;
     const name = planLabel(plan.slug, t.dashboard.plans.planNames, plan.name);
@@ -336,7 +342,7 @@ export default function Sidebar() {
         >
           <div className="space-y-0.5">
             {TOP_ITEMS.map((item) => (
-              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
+              <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} pilot={isPilotItem(item)} />
             ))}
           </div>
           <ChannelsNav
@@ -405,7 +411,7 @@ export default function Sidebar() {
                       }
                     >
                       {group.items.map((item) => (
-                        <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} />
+                        <NavRow key={item.href} item={item} active={isActive(pathname, item)} rail={rail} label={labelFor(item)} hint={lockHint(item)} roleHint={roleHint(item)} pilot={isPilotItem(item)} />
                       ))}
                     </div>
                   )}
@@ -462,6 +468,7 @@ function NavRow({
   label,
   hint,
   roleHint = null,
+  pilot = false,
 }: {
   item: NavItem;
   active: boolean;
@@ -472,9 +479,13 @@ function NavRow({
   /** Role hint for a member without the permission; null when allowed.
    *  Takes display precedence: upgrading the plan would not fix a role gap. */
   roleHint?: string | null;
+  /** Feature is in pilot: badge only, never a crown/upgrade hint. */
+  pilot?: boolean;
 }) {
+  const { t } = useI18n();
   const locked = hint !== null;
   const blocked = roleHint !== null;
+  const inPilot = t.dashboard.plans.inPilot;
   const badgeHint = blocked ? roleHint : hint;
   return (
     <Link
@@ -514,6 +525,17 @@ function NavRow({
           </svg>
           <span className="sr-only"> — {roleHint}</span>
         </span>
+      ) : pilot ? (
+        rail ? (
+          <span className="absolute end-0.5 top-0.5">
+            <span aria-hidden className="block h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span className="sr-only"> - {inPilot}</span>
+          </span>
+        ) : (
+          <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+            {inPilot}
+          </span>
+        )
       ) : locked ? (
         <span
           className={rail ? "absolute end-0.5 top-0.5" : "shrink-0"}

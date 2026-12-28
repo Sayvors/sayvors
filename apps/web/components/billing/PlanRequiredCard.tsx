@@ -4,6 +4,7 @@ import Link from "next/link";
 import PlanUnlockCat from "@/components/billing/PlanUnlockCat";
 import { featureLabelFor } from "@/lib/feature-labels";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 
 /**
  * Inline plan gate for a card/panel whose data comes from a plan-gated
@@ -28,6 +29,29 @@ export default function PlanRequiredCard({
   const body = label
     ? plans.planGateBodyFallback.replace("{feature}", label)
     : plans.premiumBody.replace("{feature}", plans.premiumTitle);
+
+  // Pilot features are not for sale yet: label them "In pilot" instead of
+  // showing a plan-unlock cat and an upgrade button.
+  if (isPilotFeature(feature)) {
+    return (
+      <div
+        role="status"
+        data-plan-required={feature ?? "plan"}
+        data-pilot-feature="true"
+        className={`flex flex-col items-center justify-center gap-1.5 rounded-[8px] border border-ink/[0.08] bg-ink/[0.03] text-center text-ink dark:border-fog/[0.1] dark:bg-fog/[0.05] dark:text-fog ${
+          compact ? "px-3 py-4" : "px-4 py-5"
+        } ${className}`}
+      >
+        <span className="inline-flex shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+          {plans.inPilot}
+        </span>
+        <p className="text-[12px] font-bold leading-snug">{label}</p>
+        <p className="text-[11px] leading-relaxed text-ink/60 dark:text-fog/60">
+          {plans.pilotFeatureNote}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

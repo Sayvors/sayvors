@@ -5689,7 +5689,7 @@ const ar: Dict = {
       eyebrow: "الخطط والفوترة",
       title: "اختر الخطة المناسبة لعملك",
       subtitle:
-        "اختر الخطة المناسبة لعملك. قم بالترقية عندما تكون جاهزاً.",
+        "اختر ما يناسب عملك. قم بالترقية عندما تكون جاهزاً.",
       currentPlan: "الخطة الحالية",
       promoActive: "العرض الترويجي نشط",
       aiCredit: "رصيد الذكاء الاصطناعي",
@@ -5711,6 +5711,11 @@ const ar: Dict = {
       featureComparison: "مقارنة الميزات",
       feature: "الميزة",
       inPilot: "تجريبي",
+      pilotFeatureNote:
+        "هذه الميزة تجريبية ولا تتوفر في خطتك حالياً.",
+      pilotGateTitle: "{feature} قيد التجربة",
+      pilotGateBody:
+        "{feature} قيد التجربة ولا تتوفر في خطتك حالياً. سنعلن عنها عند إطلاقها.",
       premiumTitle: "هذه الميزة مميزة",
       premiumBody: "{feature} غير مشمولة في خطتك الحالية.",
       viewPremiumPlans: "عرض الخطط",
