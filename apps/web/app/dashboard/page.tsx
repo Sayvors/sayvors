@@ -13,6 +13,11 @@ import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
 import TodayDecisionLinks from "@/components/dashboard/TodayDecisionLinks";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import {
+  DEFAULT_TODAY_TAB,
+  resolveTodayTab,
+  type TodayTab,
+} from "@/lib/today-tabs";
 import Greeting from "@/components/dashboard/Greeting";
 
 const checklistDefs = [
@@ -1149,19 +1154,18 @@ function persistOnboarding(patch: {
   });
 }
 
-type TodayTab = "needsDecision" | "branchPulse";
-
 export default function DashboardPage() {
   const { user } = useAuth();
   const { dir, t, locale } = useI18n();
-  const [todayTab, setTodayTab] = useState<TodayTab>("needsDecision");
+  const [todayTab, setTodayTab] = useState<TodayTab>(DEFAULT_TODAY_TAB);
   const done = useSyncExternalStore(subscribeChecklist, readChecklist, getServerChecklist);
 
   useEffect(() => {
     try {
-      const raw = new URLSearchParams(window.location.search).get("tab");
-      if (raw === "branchPulse" || raw === "branch-pulse") setTodayTab("branchPulse");
-      else if (raw === "needsDecision" || raw === "needs-decision") setTodayTab("needsDecision");
+      const resolved = resolveTodayTab(
+        new URLSearchParams(window.location.search).get("tab"),
+      );
+      if (resolved) setTodayTab(resolved);
     } catch {
       /* SSR / malformed query */
     }
@@ -1171,7 +1175,7 @@ export default function DashboardPage() {
     setTodayTab(next);
     try {
       const url = new URL(window.location.href);
-      if (next === "needsDecision") url.searchParams.delete("tab");
+      if (next === DEFAULT_TODAY_TAB) url.searchParams.delete("tab");
       else url.searchParams.set("tab", next);
       window.history.replaceState({}, "", `${url.pathname}${url.search}`);
     } catch {
