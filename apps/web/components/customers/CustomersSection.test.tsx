@@ -107,6 +107,16 @@ describe("CustomersSection layout", () => {
     expect(subnav?.className).toContain("rounded-[8px]");
   });
 
+  it("gives the review requests tab a full-height scroll container", async () => {
+    state.search = "tab=reviewRequests";
+    renderSection();
+    const campaigns = await screen.findByTestId("campaigns");
+    const scroller = campaigns.parentElement?.parentElement;
+    expect(scroller?.className).toContain("h-full");
+    expect(scroller?.className).toContain("overflow-y-auto");
+    expect(scroller?.className).not.toContain("flex-1");
+  });
+
   it("gives customers & leads and feedback full-height wrappers too", async () => {
     state.search = "tab=customersLeads";
     const first = renderSection();

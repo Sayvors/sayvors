@@ -164,7 +164,7 @@ function CustomersInner() {
       );
     }
     return (
-      <div className="team-ui min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+      <div className="team-ui h-full min-h-0 overflow-y-auto p-4 sm:p-6">
         <div className="mx-auto grid w-full max-w-[1200px] gap-4">
           <CampaignsSection />
           <BulkReviewRequests channelId={null} />
