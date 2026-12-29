@@ -48,9 +48,19 @@ describe("dashboard information architecture", () => {
     ]);
     for (const section of DASHBOARD_SECTIONS) {
       expect(section.tabs.length).toBeGreaterThan(0);
-      expect(section.tabs.length).toBeLessThanOrEqual(3);
+      // Protection intentionally carries a fourth Info tab alongside the three
+      // action tabs; every other section keeps the three-tab cap.
+      if (section.key !== "protection") {
+        expect(section.tabs.length).toBeLessThanOrEqual(3);
+      }
       expect(new Set(section.tabs.map((tab) => tab.key)).size).toBe(section.tabs.length);
     }
+    expect(sectionByKey("protection").tabs.map((tab) => tab.key)).toEqual([
+      "alertsCases",
+      "branchChanges",
+      "scanningMonitoring",
+      "info",
+    ]);
     expect(SETTINGS_TABS.map((tab) => tab.key)).toEqual([
       "accountTeam",
       "connections",

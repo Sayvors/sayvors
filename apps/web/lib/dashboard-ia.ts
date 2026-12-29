@@ -29,6 +29,7 @@ export type DashboardTabKey =
   | "alertsCases"
   | "branchChanges"
   | "scanningMonitoring"
+  | "info"
   | "performance"
   | "visibility"
   | "content"
@@ -103,6 +104,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
         aliases: ["scanning", "monitoring", "brand"],
         features: ["brand_protection"],
       },
+      { key: "info", aliases: ["overview", "about"] },
     ],
   },
   {

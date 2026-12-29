@@ -611,4 +611,39 @@ describe("Guard dashboard page", () => {
       ),
     );
   });
+
+  it("keeps the embedded view in sync when the shell switches tabs", async () => {
+    const { rerender } = render(<GuardPage embedded initialTab="brand" />);
+    expect(
+      await screen.findByText(
+        "Brand protection — fake listings, websites & unauthorized edits",
+      ),
+    ).toBeInTheDocument();
+
+    // Switching Protection → Scanning & monitoring to Branch changes must
+    // remount/reset to the change-history view, not keep the brand panel.
+    rerender(<GuardPage embedded changesOnly initialTab="monitoring" />);
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          "Brand protection — fake listings, websites & unauthorized edits",
+        ),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText(/Change history/)).toBeInTheDocument();
+    expect(screen.queryByText("Monitored locations")).not.toBeInTheDocument();
+    expect(screen.queryByText("BEST USE CASE")).not.toBeInTheDocument();
+  });
+
+  it("renders only documentation in the Info view", async () => {
+    render(<GuardPage embedded docsOnly initialTab="brand" />);
+    expect(await screen.findByText("BEST USE CASE")).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Brand protection — fake listings, websites & unauthorized edits",
+      ),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Monitored locations")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Refresh" })).not.toBeInTheDocument();
+  });
 });

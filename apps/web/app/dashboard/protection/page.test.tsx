@@ -43,25 +43,44 @@ vi.mock("@/components/dashboard/SectionUpgradeCard", async () => {
   );
   return { default: actual.default };
 });
+vi.mock("@/components/dashboard/GuardAlertsCases", () => ({
+  default: () => <div data-testid="guard-alerts-cases" />,
+}));
 vi.mock("@/app/dashboard/guard/page", () => ({
-  default: (props: { embedded?: boolean; initialTab?: string; initialChannel?: string; changesOnly?: boolean }) => (
+  default: (props: {
+    embedded?: boolean;
+    initialTab?: string;
+    initialChannel?: string;
+    changesOnly?: boolean;
+    infoOnly?: boolean;
+    docsOnly?: boolean;
+  }) => (
     <div
       data-testid="guard-page"
       data-embedded={String(Boolean(props.embedded))}
       data-initial-tab={props.initialTab || ""}
       data-initial-channel={props.initialChannel || ""}
       data-changes-only={String(Boolean(props.changesOnly))}
+      data-info-only={String(Boolean(props.infoOnly))}
+      data-docs-only={String(Boolean(props.docsOnly))}
     />
   ),
 }));
 vi.mock("@/app/dashboard/guard/locations/[locationId]/page", () => ({
-  default: ({ channelId }: { channelId?: string }) => <div data-testid="guard-location">{channelId}</div>,
+  default: ({ channelId, backHref }: { channelId?: string; backHref?: string }) => (
+    <div data-testid="guard-location" data-back={backHref || ""}>
+      {channelId}
+    </div>
+  ),
 }));
 vi.mock("@/app/dashboard/guard/scans/[scanId]/page", () => ({
   default: ({ scanId }: { scanId?: string }) => <div data-testid="guard-scan">{scanId}</div>,
 }));
 vi.mock("@/app/dashboard/guard/alerts/[alertId]/report-guide/page", () => ({
-  default: ({ alertId }: { alertId?: string }) => <div data-testid="guard-alert">{alertId}</div>,
+  default: ({ alertId }: { alertId?: string }) => <div data-testid="guard-alert-guide">{alertId}</div>,
+}));
+vi.mock("@/app/dashboard/guard/alerts/[alertId]/page", () => ({
+  default: ({ alertId }: { alertId?: string }) => <div data-testid="guard-alert-detail">{alertId}</div>,
 }));
 
 import ProtectionPage from "./page";
@@ -77,18 +96,18 @@ afterEach(() => {
 });
 
 describe("Protection IA", () => {
-  it("renders alerts/cases by default as the embedded guard monitoring view", async () => {
+  it("renders alerts/cases by default as its own alerts list, not the change table", async () => {
     render(<ProtectionPage />);
-    const guard = await screen.findByTestId("guard-page");
-    expect(guard).toHaveAttribute("data-embedded", "true");
-    expect(guard).toHaveAttribute("data-initial-tab", "monitoring");
-    expect(guard).toHaveAttribute("data-changes-only", "false");
+    expect(await screen.findByTestId("guard-alerts-cases")).toBeInTheDocument();
+    expect(screen.queryByTestId("guard-page")).not.toBeInTheDocument();
   });
 
   it("routes branch-changes deep links to the branch-changes view and a specific branch", async () => {
     state.search = "tab=branchChanges&branch=loc-9";
     const { rerender } = render(<ProtectionPage />);
-    expect(await screen.findByTestId("guard-location")).toHaveTextContent("loc-9");
+    const location = await screen.findByTestId("guard-location");
+    expect(location).toHaveTextContent("loc-9");
+    expect(location).toHaveAttribute("data-back", "/dashboard/protection?tab=branchChanges");
 
     state.search = "tab=branchChanges";
     rerender(<ProtectionPage />);
@@ -112,7 +131,23 @@ describe("Protection IA", () => {
   it("routes alert report-guide deep links", async () => {
     state.search = "tab=alertsCases&alert=a-1&view=report-guide";
     render(<ProtectionPage />);
-    expect(await screen.findByTestId("guard-alert")).toHaveTextContent("a-1");
+    expect(await screen.findByTestId("guard-alert-guide")).toHaveTextContent("a-1");
+  });
+
+  it("routes alert detail deep links", async () => {
+    state.search = "tab=alertsCases&alert=a-1";
+    render(<ProtectionPage />);
+    expect(await screen.findByTestId("guard-alert-detail")).toHaveTextContent("a-1");
+  });
+
+  it("routes the Info tab to the documentation-only view", async () => {
+    state.search = "tab=info";
+    render(<ProtectionPage />);
+    const guard = await screen.findByTestId("guard-page");
+    expect(guard).toHaveAttribute("data-docs-only", "true");
+    expect(guard).toHaveAttribute("data-info-only", "false");
+    expect(guard).toHaveAttribute("data-initial-tab", "monitoring");
+    expect(screen.queryByTestId("guard-alerts-cases")).not.toBeInTheDocument();
   });
 
   it("shows an upgrade card when the protection package is not enabled", async () => {

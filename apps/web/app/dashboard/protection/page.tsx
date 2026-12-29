@@ -6,10 +6,12 @@ import LogoLoader from "@/components/LogoLoader";
 import SectionTabs from "@/components/dashboard/SectionTabs";
 import SectionUpgradeCard from "@/components/dashboard/SectionUpgradeCard";
 import { SectionForbidden, useSectionAccess } from "@/components/dashboard/SectionGate";
+import GuardAlertsCases from "@/components/dashboard/GuardAlertsCases";
 import GuardPage from "@/app/dashboard/guard/page";
 import GuardLocationPage from "@/app/dashboard/guard/locations/[locationId]/page";
 import GuardScanDetailPage from "@/app/dashboard/guard/scans/[scanId]/page";
 import GuardReportGuidePage from "@/app/dashboard/guard/alerts/[alertId]/report-guide/page";
+import GuardAlertDetailPage from "@/app/dashboard/guard/alerts/[alertId]/page";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   resolveTab,
@@ -69,18 +71,33 @@ function ProtectionInner() {
               }
             />
           </div>
+        ) : tab === "alertsCases" && alert && view === "report-guide" ? (
+          <GuardReportGuidePage
+            alertId={alert}
+            backHref="/dashboard/protection?tab=alertsCases"
+          />
+        ) : tab === "alertsCases" && alert ? (
+          <GuardAlertDetailPage alertId={alert} />
+        ) : tab === "alertsCases" ? (
+          <GuardAlertsCases />
         ) : tab === "branchChanges" && branch ? (
-          <GuardLocationPage channelId={branch} />
+          <GuardLocationPage
+            channelId={branch}
+            backHref="/dashboard/protection?tab=branchChanges"
+          />
         ) : tab === "scanningMonitoring" && scan ? (
           <GuardScanDetailPage scanId={scan} />
-        ) : tab === "alertsCases" && alert && view === "report-guide" ? (
-          <GuardReportGuidePage alertId={alert} />
+        ) : tab === "info" ? (
+          <GuardPage key="protection-info" embedded docsOnly initialTab="monitoring" />
+        ) : tab === "scanningMonitoring" ? (
+          <GuardPage key="protection-scanning" embedded initialTab="brand" />
         ) : (
           <GuardPage
+            key="protection-changes"
             embedded
-            initialTab={tab === "scanningMonitoring" ? "brand" : "monitoring"}
-            initialChannel={tab === "branchChanges" ? branch : ""}
-            changesOnly={tab === "branchChanges"}
+            initialTab="monitoring"
+            initialChannel={branch}
+            changesOnly
           />
         )}
       </div>

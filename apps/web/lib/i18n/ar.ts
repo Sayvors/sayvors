@@ -97,6 +97,7 @@ const ar: Dict = {
       alertsCases: "التنبيهات والحالات",
       branchChanges: "تغييرات الفروع",
       scanningMonitoring: "الفحص والمراقبة",
+      info: "معلومات",
       performance: "الأداء",
       visibility: "الظهور",
       content: "المحتوى",

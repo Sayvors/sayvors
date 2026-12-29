@@ -177,9 +177,11 @@ type Copy = (typeof COPY)["en"] | (typeof COPY)["ar"];
 
 export default function GuardReportGuidePage({
   alertId: alertIdProp,
+  backHref,
 }: {
   /** Set when rendered inside Protection → Alerts & cases. */
   alertId?: string;
+  backHref?: string;
 } = {}) {
   const params = useParams<{ alertId?: string }>();
   const alertId =
@@ -290,10 +292,10 @@ export default function GuardReportGuidePage({
             )}
           </div>
           <Link
-            href="/dashboard/guard#brand-protection"
+            href={backHref ?? "/dashboard/guard#brand-protection"}
             className="inline-flex h-8 items-center rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-deep-violet hover:bg-[var(--ui-sunken)]"
           >
-            ← {copy.back}
+            ← {backHref ? (locale === "ar" ? "رجوع إلى التنبيهات والحالات" : "Back to Alerts & cases") : copy.back}
           </Link>
         </div>
 
@@ -610,10 +612,10 @@ export default function GuardReportGuidePage({
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Link
-                href="/dashboard/guard#brand-protection"
+                href={backHref ?? "/dashboard/guard#brand-protection"}
                 className="inline-flex h-8 items-center rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 text-[11.5px] font-bold text-deep-violet hover:bg-[var(--ui-sunken)]"
               >
-                ← {copy.backToGuard}
+                ← {backHref ? (locale === "ar" ? "رجوع إلى التنبيهات والحالات" : "Back to Alerts & cases") : copy.backToGuard}
               </Link>
               <a
                 href={guide.form_url}

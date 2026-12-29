@@ -95,6 +95,7 @@ const en = {
       alertsCases: "Alerts & cases",
       branchChanges: "Branch changes",
       scanningMonitoring: "Scanning & monitoring",
+      info: "Info",
       performance: "Performance",
       visibility: "Visibility",
       content: "Content",
