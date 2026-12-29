@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback, type ReactNode } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/components/ThemeProvider";
@@ -13,8 +13,7 @@ import NotificationsBell from "@/components/dashboard/NotificationsBell";
 import SearchPalette from "@/components/dashboard/SearchPalette";
 import UserAvatar from "@/components/dashboard/UserAvatar";
 import { toggleChat, useChatOpen } from "@/lib/chat-store";
-import { useTeamContext } from "@/lib/use-team-context";
-import { dashboardRoleTier, roleAtLeast, sectionForPath } from "@/lib/dashboard-ia";
+import { sectionForPath } from "@/lib/dashboard-ia";
 import {
   derivePilotState,
   fetchPilotChannels,
@@ -51,15 +50,6 @@ export default function Header() {
   const [pilotSaving, setPilotSaving] = useState(false);
   const [pilotError, setPilotError] = useState<string | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState(0);
-  // Same cache entry and visibility rules as the sidebar. Unknown context
-  // fails open to owner for presentation only; the API remains the gate.
-  const { data: teamContext } = useTeamContext();
-  const roleTier = dashboardRoleTier(teamContext);
-  const showSettings = roleAtLeast(roleTier, "owner");
-  const teamPermitted = Boolean(
-    teamContext?.is_owner ||
-      (teamContext?.permissions || []).some((p) => p === "team.manage" || p === "team.view"),
-  );
 
   const refreshPilot = useCallback(async () => {
     try {
@@ -436,29 +426,6 @@ export default function Header() {
                 </button>
               </div>
 
-              {/* Workspace */}
-              <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
-                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
-                  {t.account.workspace}
-                </p>
-                {teamPermitted && (
-                  <MenuItem
-                    href="/dashboard/team"
-                    label={t.header.team}
-                    onNavigate={closeMenu}
-                    icon={<TeamIcon />}
-                  />
-                )}
-                {showSettings && (
-                  <MenuItem
-                    href="/dashboard/settings"
-                    label={t.account.settings}
-                    onNavigate={closeMenu}
-                    icon={<GearIcon />}
-                  />
-                )}
-              </div>
-
               {/* Preferences */}
               <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
                 <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
@@ -535,68 +502,6 @@ export default function Header() {
 
       {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} />}
     </header>
-  );
-}
-
-function MenuItem({
-  label,
-  href,
-  icon,
-  onNavigate,
-}: {
-  label: string;
-  href: string;
-  icon: ReactNode;
-  onNavigate?: () => void;
-}) {
-  return (
-    <Link
-      href={href}
-      onClick={onNavigate}
-      className="group flex w-full items-center gap-2.5 px-3 py-2 text-[13px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.04] hover:text-ink focus-visible:bg-deep-violet/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05] dark:hover:text-fog"
-    >
-      <span className="text-ink/65 transition group-hover:text-deep-violet dark:text-fog/65 dark:group-hover:text-violet-soft">
-        {icon}
-      </span>
-      <span className="flex-1 truncate">{label}</span>
-    </Link>
-  );
-}
-
-function TeamIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-4 w-4"
-      aria-hidden
-    >
-      <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
-      <circle cx="9" cy="7" r="4" />
-      <path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-    </svg>
-  );
-}
-
-function GearIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-4 w-4"
-      aria-hidden
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
   );
 }
 

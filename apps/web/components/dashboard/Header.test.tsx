@@ -4,11 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
-import type { WorkspaceContext } from "@/lib/permissions";
 
 const state = vi.hoisted(() => ({
   pathname: "/dashboard",
-  team: undefined as WorkspaceContext | undefined,
   locale: "en" as "en" | "ar",
   toggleChat: vi.fn(),
   toggleTheme: vi.fn(),
@@ -58,9 +56,6 @@ vi.mock("@/lib/chat-store", () => ({
   toggleChat: state.toggleChat,
   useChatOpen: () => false,
 }));
-vi.mock("@/lib/use-team-context", () => ({
-  useTeamContext: () => ({ data: state.team }),
-}));
 vi.mock("@/lib/api-rag", () => ({ apiFetch: nav.apiFetch }));
 vi.mock("@/lib/api-autopilot", () => ({
   derivePilotState: () => "none",
@@ -94,7 +89,6 @@ async function openAccountMenu() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.pathname = "/dashboard";
-  state.team = { is_owner: true, permissions: [], channel_overrides: {} };
   state.locale = "en";
   nav.apiFetch.mockResolvedValue({ pending: 2 });
   nav.fetchPilotChannels.mockResolvedValue([]);
@@ -104,8 +98,8 @@ afterEach(() => {
   cleanup();
 });
 
-describe("Header workspace menu and IA links", () => {
-  it("shows identity profile, Team and Settings to an owner with canonical destinations", async () => {
+describe("Header account menu and IA links", () => {
+  it("shows the identity profile link and preferences, without duplicate Team/Settings rows", async () => {
     render(<Header />);
     await waitFor(() =>
       expect(screen.getByRole("link", { name: /Approvals/ })).toHaveAttribute(
@@ -115,80 +109,31 @@ describe("Header workspace menu and IA links", () => {
     );
 
     const identity = await openAccountMenu();
-    expect(identity).toHaveAttribute("href", "/dashboard/settings?tab=accountTeam&view=profile");
-    expect(screen.getByRole("link", { name: en.header.team })).toHaveAttribute(
+    expect(identity).toHaveAttribute(
       "href",
-      "/dashboard/team",
+      "/dashboard/settings?tab=accountTeam&view=profile",
     );
-    expect(screen.getByRole("link", { name: en.account.settings })).toHaveAttribute(
-      "href",
-      "/dashboard/settings",
-    );
+    // Team and Settings live in the sidebar / Settings sub-tabs now.
+    expect(screen.queryByRole("link", { name: en.header.team })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en.account.settings })).not.toBeInTheDocument();
+    expect(screen.queryByText(en.account.workspace)).not.toBeInTheDocument();
     // One Help entry lives in the sidebar; the header only keeps Ask Sayvors.
     expect(screen.queryByRole("link", { name: en.account.help })).not.toBeInTheDocument();
     expect(screen.queryByTestId("search-palette")).not.toBeInTheDocument();
   });
 
-  it("hides Team and Settings rows from Staff", async () => {
-    state.team = {
-      is_owner: false,
-      permissions: ["reviews.view"],
-      role_name: "Agent",
-      channel_overrides: {},
-    };
+  it("keeps theme, language and sign out controls in the account menu", async () => {
     render(<Header />);
     await openAccountMenu();
 
-    expect(screen.getByRole("link", { name: /Nora Ali/ })).toHaveAttribute(
-      "href",
-      "/dashboard/settings?tab=accountTeam&view=profile",
-    );
-    expect(screen.queryByRole("link", { name: en.header.team })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: en.account.settings })).not.toBeInTheDocument();
-  });
+    fireEvent.click(screen.getByRole("button", { name: en.header.switchToDark }));
+    expect(state.toggleTheme).toHaveBeenCalledTimes(1);
 
-  it("shows Team but not Settings to a member with team.view", async () => {
-    state.team = {
-      is_owner: false,
-      permissions: ["team.view"],
-      role_name: "Agent",
-      channel_overrides: {},
-    };
-    render(<Header />);
-    await openAccountMenu();
-    expect(screen.getByRole("link", { name: en.header.team })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: en.account.settings })).not.toBeInTheDocument();
-  });
+    fireEvent.click(screen.getByRole("button", { name: "Arabic" }));
+    expect(state.setLocale).toHaveBeenCalledWith("ar");
 
-  it("treats team.manage / Admin roles as owner tier for Settings", async () => {
-    state.team = {
-      is_owner: false,
-      permissions: ["team.manage"],
-      role_name: "Operations",
-      channel_overrides: {},
-    };
-    const { unmount } = render(<Header />);
-    await openAccountMenu();
-    expect(screen.getByRole("link", { name: en.header.team })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: en.account.settings })).toBeInTheDocument();
-    unmount();
-
-    state.team = {
-      is_owner: false,
-      permissions: [],
-      role_name: "Admin",
-      channel_overrides: {},
-    };
-    render(<Header />);
-    await openAccountMenu();
-    expect(screen.getByRole("link", { name: en.account.settings })).toBeInTheDocument();
-  });
-
-  it("fails open while the role context is still unknown", async () => {
-    state.team = undefined;
-    render(<Header />);
-    await openAccountMenu();
-    expect(screen.getByRole("link", { name: en.account.settings })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: en.account.signOut }));
+    expect(state.logout).toHaveBeenCalledTimes(1);
   });
 });
 
