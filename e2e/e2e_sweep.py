@@ -166,9 +166,10 @@ def _check_dashboard_sweep(
                 page.wait_for_load_state("networkidle", timeout=8000)
             except Exception:  # noqa: BLE001 - slow page, still check what loaded
                 pass
-            # A short settle so a late console error is still attributed to
-            # this URL rather than the next one.
-            page.wait_for_timeout(600)
+            # A short settle so a late console error (e.g. a React render
+            # warning from a fetch-triggered re-render) is still attributed
+            # to this URL rather than the next one.
+            page.wait_for_timeout(1200)
             body_text = page.locator("body").inner_text()
             if "Application error" in body_text or "Unhandled Runtime Error" in body_text:
                 msg = f"{label} ({path}): rendered a Next.js error boundary"
