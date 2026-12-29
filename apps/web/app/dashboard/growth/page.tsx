@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import LogoLoader from "@/components/LogoLoader";
@@ -17,6 +17,7 @@ import BenchmarkComparePage from "@/app/dashboard/benchmark/compare/page";
 import LocalRankPage from "@/app/dashboard/local-rank/page";
 import PostsMediaPage from "@/app/dashboard/posts-media/page";
 import FoodicsAnalytics from "@/components/integrations/FoodicsAnalytics";
+import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   resolveTab,
@@ -29,44 +30,76 @@ const SECTION = sectionByKey("growth");
 
 function PerformancePanel({ view }: { view: string }) {
   const { t } = useI18n();
+  const [foodicsConnected, setFoodicsConnected] = useState(false);
   const [tab, setTab] = useState<"overview" | "growth" | "foodics">(
     view === "growth" ? "growth" : view === "foodics" ? "foodics" : "overview",
   );
+
+  // Foodics analytics is only offered when a live Foodics connection exists;
+  // a missing/demo/needs-reauth token must not surface an empty Foodics tab.
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch("/api/v1/integrations/foodics/analytics?days=1")
+      .then((out) => {
+        if (cancelled) return;
+        setFoodicsConnected(Boolean((out as { connected?: boolean } | null)?.connected));
+      })
+      .catch(() => {
+        if (!cancelled) setFoodicsConnected(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const effectiveTab: "overview" | "growth" | "foodics" =
+    tab === "foodics" && !foodicsConnected ? "overview" : tab;
 
   const tabButton = (key: "overview" | "growth" | "foodics", label: string) => (
     <button
       type="button"
       onClick={() => setTab(key)}
-      aria-pressed={tab === key}
-      className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
-        tab === key
-          ? "bg-deep-violet text-white"
-          : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
+      aria-pressed={effectiveTab === key}
+      className={`inline-flex min-h-8 items-center rounded-[6px] px-3 py-1 text-[11.5px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+        effectiveTab === key
+          ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+          : "text-ink/65 hover:bg-white/60 hover:text-ink/80 dark:text-fog/65 dark:hover:bg-ink/40"
       }`}
     >
       {label}
     </button>
   );
 
+  // One toolbar row shared by every view: sub-tabs on the left, the panel's
+  // own location/range controls on the right (passed as `leading`).
+  const subtabs = (
+    <div
+      aria-label={t.ia.tabs.performance}
+      className="flex flex-wrap items-center gap-1 rounded-[8px] bg-ink/[0.04] p-1 dark:bg-fog/[0.06]"
+    >
+      {tabButton("overview", t.ia.backToOverview)}
+      {tabButton("growth", t.ia.growthInsightsLink)}
+      {foodicsConnected && tabButton("foodics", t.ia.foodicsOverview)}
+    </div>
+  );
+
   return (
-    <div className="team-ui h-full min-h-0 overflow-y-auto">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-4 sm:px-6">
-        {tabButton("overview", t.ia.backToOverview)}
-        {tabButton("growth", t.ia.growthInsightsLink)}
-        {tabButton("foodics", t.ia.foodicsOverview)}
-      </div>
-      <div className="min-h-0">
-        {tab === "growth" ? (
+    <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden">
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {effectiveTab === "growth" ? (
           <PlanGate surface="/dashboard/growth">
-            <GrowthPanel />
+            <GrowthPanel leading={subtabs} />
           </PlanGate>
-        ) : tab === "foodics" ? (
-          <div className="px-4 pb-6 pt-4 sm:px-6">
+        ) : effectiveTab === "foodics" ? (
+          <div className="h-full overflow-y-auto px-4 pb-6 pt-4 sm:px-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              {subtabs}
+            </div>
             <FoodicsAnalytics />
           </div>
         ) : (
           <>
-            <OverviewPanel />
+            <OverviewPanel leading={subtabs} />
             <section
               id="interpretation"
               aria-label={t.ia.interpretationTitle}
@@ -111,18 +144,26 @@ function GrowthInner() {
 
   return (
     <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
-      <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <h1 className="text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
-          {t.ia.sections.growth}
-        </h1>
-        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-          {t.ia.subtitles?.growth ?? ""}
-        </p>
-        {tabs.length > 0 && (
-          <div className="mt-4">
-            <SectionTabs tabs={tabs} ariaLabel={t.ia.sections.growth} />
+      <div className="shrink-0 px-4 pb-3 pt-3 sm:px-6 sm:pb-4 sm:pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+              {t.ia.sections.growth}
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
+              {t.ia.subtitles?.growth ?? ""}
+            </p>
           </div>
-        )}
+          {tabs.length > 0 && (
+            <div className="min-w-0 flex-1 sm:flex-none">
+              <SectionTabs
+                tabs={tabs}
+                ariaLabel={t.ia.sections.growth}
+                className="mb-0"
+              />
+            </div>
+          )}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {tabBlocked && (

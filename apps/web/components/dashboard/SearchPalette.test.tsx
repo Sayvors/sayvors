@@ -175,8 +175,8 @@ describe("SearchPalette", () => {
     fireEvent.click(optionContaining("Foodics menu & products", "Growth · Content"));
     expect(push).toHaveBeenLastCalledWith("/dashboard/growth?tab=content&view=foodics");
 
-    await typeQuery("Foodics overview");
-    fireEvent.click(optionContaining("Foodics overview", "Growth · Performance"));
+    await typeQuery("Foodics analytics");
+    fireEvent.click(optionContaining("Foodics analytics", "Growth · Performance"));
     expect(push).toHaveBeenLastCalledWith("/dashboard/growth?tab=performance&view=foodics");
 
     await typeQuery("Olaya");

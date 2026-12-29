@@ -127,3 +127,15 @@ async def test_the_endpoint_is_tenant_scoped(client, db, user_id):
 
     assert res.status_code == 200, res.text
     assert res.json()["connected"] is True
+
+
+async def test_non_active_connection_is_not_connected(db):
+    db.add(PosConnection(
+        id="conn-needs-reauth", tenant_id="tenant-inactive", provider="foodics",
+        access_token=encrypt_token("dummy"), status="needs_reauth",
+    ))
+    await db.commit()
+
+    assert await analytics_service.analytics(db, "tenant-inactive") == {
+        "connected": False
+    }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   ctx: null as WorkspaceContext | null,
   features: undefined as Record<string, boolean> | undefined,
 }));
+const foodics = vi.hoisted(() => ({ connected: false }));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.search),
@@ -30,6 +31,9 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/api-billing", () => ({
   getEntitlements: vi.fn(async () => (state.features ? { features: state.features } : null)),
 }));
+vi.mock("@/lib/api-rag", () => ({
+  apiFetch: vi.fn(async () => ({ connected: foodics.connected })),
+}));
 vi.mock("@/components/LogoLoader", () => ({ default: () => <div data-testid="logo-loader" /> }));
 vi.mock("@/components/dashboard/SectionTabs", async () => {
   const actual = await vi.importActual<typeof import("@/components/dashboard/SectionTabs")>(
@@ -46,9 +50,17 @@ vi.mock("@/components/dashboard/SectionUpgradeCard", async () => {
 vi.mock("@/components/billing/PlanGate", () => ({
   default: ({ children }: { children?: ReactNode }) => <div data-testid="plan-gate">{children}</div>,
 }));
-vi.mock("@/components/analytics/OverviewPanel", () => ({ default: () => <div data-testid="overview-panel" /> }));
+vi.mock("@/components/analytics/OverviewPanel", () => ({
+  default: ({ leading }: { leading?: ReactNode }) => (
+    <div data-testid="overview-panel">{leading}</div>
+  ),
+}));
 vi.mock("@/components/analytics/InsightsPanel", () => ({ default: () => <div data-testid="insights-panel" /> }));
-vi.mock("@/components/analytics/GrowthPanel", () => ({ default: () => <div data-testid="growth-panel" /> }));
+vi.mock("@/components/analytics/GrowthPanel", () => ({
+  default: ({ leading }: { leading?: ReactNode }) => (
+    <div data-testid="growth-panel">{leading}</div>
+  ),
+}));
 vi.mock("@/app/dashboard/benchmark/page", () => ({ default: () => <div data-testid="benchmark-page" /> }));
 vi.mock("@/app/dashboard/benchmark/compare/page", () => ({ default: () => <div data-testid="benchmark-compare-page" /> }));
 vi.mock("@/app/dashboard/local-rank/page", () => ({ default: () => <div data-testid="local-rank-page" /> }));
@@ -61,6 +73,7 @@ beforeEach(() => {
   state.search = "tab=performance";
   state.ctx = { is_owner: true, permissions: [], role_name: "Owner", channel_overrides: {} };
   state.features = { benchmarking: true, posts: true, media: true, integrations_api: true };
+  foodics.connected = false;
 });
 
 afterEach(() => {
@@ -68,11 +81,51 @@ afterEach(() => {
 });
 
 describe("Growth IA", () => {
-  it("renders Performance by default and shows Foodics overview when view=foodics", async () => {
+  it("puts the Growth tabs on the right side of the header", async () => {
+    render(<GrowthPage />);
+    const tablist = await screen.findByRole("tablist", {
+      name: en.ia.sections.growth,
+    });
+    expect(tablist.className).toContain("mb-0");
+    expect(tablist.parentElement?.className).toContain("sm:flex-none");
+    expect(tablist.parentElement?.parentElement?.className).toContain(
+      "justify-between",
+    );
+  });
+
+  it("uses the renamed Performance sub-tabs and hides Foodics without a live connection", async () => {
     state.search = "tab=performance&view=foodics";
     render(<GrowthPage />);
-    expect(await screen.findByTestId("foodics-analytics")).toBeInTheDocument();
+
+    expect(await screen.findByTestId("overview-panel")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Overview" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Insights" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Foodics analytics" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("foodics-analytics")).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: en.ia.tabs.performance })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows Foodics analytics only when Foodics is connected and switches sub-tabs", async () => {
+    foodics.connected = true;
+    state.search = "tab=performance&view=foodics";
+    render(<GrowthPage />);
+
+    expect(await screen.findByTestId("foodics-analytics")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Foodics analytics" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Insights" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Insights" }));
+    expect(await screen.findByTestId("growth-panel")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    expect(await screen.findByTestId("overview-panel")).toBeInTheDocument();
   });
 
   it("shows the visibility sub-pages for compare and rank-grid deep links", async () => {

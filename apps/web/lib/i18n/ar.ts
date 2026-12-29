@@ -137,10 +137,10 @@ const ar: Dict = {
     openBranchProfile: "فتح الملف",
     interpretationTitle: "التفسير",
     interpretationSubtitle: "ماذا تعني أحدث مواضيع التقييمات والمنتجات والمحادثات.",
-    growthInsightsLink: "رؤى النمو",
-    foodicsOverview: "نظرة عامة على Foodics",
+    growthInsightsLink: "الرؤى",
+    foodicsOverview: "تحليلات Foodics",
     menuProducts: "القائمة والمنتجات",
-    backToOverview: "العودة إلى النظرة العامة",
+    backToOverview: "نظرة عامة",
     noMatches: "لا توجد نتائج. جرّب التقييمات أو الساعات أو المنشورات.",
     pagination: {
       perPage: "الصفوف في الصفحة",

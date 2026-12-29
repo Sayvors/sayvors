@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -177,7 +177,7 @@ function TrendChart({ points, metric, granularity }: {
   );
 }
 
-export default function GrowthPanel() {
+export default function GrowthPanel({ leading }: { leading?: ReactNode } = {}) {
   const [days, setDays] = useState<number>(30);
   const [channelId, setChannelId] = useState<string | null>(null);
   const channels = useGoogleChannels();
@@ -241,24 +241,27 @@ export default function GrowthPanel() {
 
   return (
     <div className="team-ui h-full overflow-y-auto p-4 sm:p-6">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-5 space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          {leading ? <div className="min-w-0">{leading}</div> : <span />}
+          <RangeChannelControls
+            days={days}
+            setDays={(d) => {
+              setDays(d);
+            }}
+            channelId={channelId}
+            setChannelId={(c) => {
+              setChannelId(c);
+            }}
+            channels={channels}
+          />
+        </div>
         <div>
           <h1 className="text-[20px] font-bold text-[var(--ui-text)] sm:text-[22px]">{pg.title}</h1>
           <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)] sm:text-[13px]">
             {pg.sub}
           </p>
         </div>
-        <RangeChannelControls
-          days={days}
-          setDays={(d) => {
-            setDays(d);
-          }}
-          channelId={channelId}
-          setChannelId={(c) => {
-            setChannelId(c);
-          }}
-          channels={channels}
-        />
       </div>
 
       <div className="mb-5">

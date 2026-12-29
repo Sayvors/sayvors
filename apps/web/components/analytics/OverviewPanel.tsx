@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import Link from "next/link";
@@ -94,8 +94,8 @@ function ResponseTimeCard({ responseTime }: {
   );
 }
 
-export default function OverviewPanel() {
-  const { t, locale, dir } = useI18n();
+export default function OverviewPanel({ leading }: { leading?: ReactNode } = {}) {
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [days, setDays] = useState<number>(30);
   const [channelId, setChannelId] = useState<string | null>(null);
@@ -206,7 +206,9 @@ export default function OverviewPanel() {
   return (
     <div className="h-full overflow-y-auto px-4 pb-4 sm:px-6 sm:pb-6">
       {/* Controls */}
-      <div className={`mb-5 flex flex-col gap-2 sm:flex-row sm:items-center ${dir === "rtl" ? "sm:justify-start" : "sm:justify-end"}`}>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        {leading ? <div className="min-w-0">{leading}</div> : <span />}
+        <div className="flex flex-wrap items-center gap-2">
         {channels.length > 1 && (
             <select
               value={channelId ?? ""}
@@ -236,6 +238,7 @@ export default function OverviewPanel() {
               </button>
             ))}
           </div>
+        </div>
       </div>
 
       {/* Messages & response speed — WhatsApp / IG / FB, from the rollup table.

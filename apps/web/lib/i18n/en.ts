@@ -135,10 +135,10 @@ const en = {
     openBranchProfile: "Open profile",
     interpretationTitle: "Interpretation",
     interpretationSubtitle: "What the latest review topics, products and conversations mean.",
-    growthInsightsLink: "Growth insights",
-    foodicsOverview: "Foodics overview",
+    growthInsightsLink: "Insights",
+    foodicsOverview: "Foodics analytics",
     menuProducts: "Menu & products",
-    backToOverview: "Back to overview",
+    backToOverview: "Overview",
     noMatches: "No matches. Try reviews, hours, posts.",
     pagination: {
       perPage: "Rows per page",
