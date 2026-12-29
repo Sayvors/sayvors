@@ -1,4 +1,5 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -83,6 +84,17 @@ vi.mock("@/app/dashboard/locations/page", () => ({
 
 import BranchesPage from "./page";
 
+function renderBranches() {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <BranchesPage />
+    </QueryClientProvider>,
+  );
+}
+
 beforeEach(() => {
   state.search = "tab=allBranches";
   state.ctx = { is_owner: false, permissions: [], role_name: "Branch Manager", channel_overrides: {} };
@@ -107,7 +119,7 @@ afterEach(() => {
 
 describe("Branches IA", () => {
   it("renders the Locations page for All branches inside the redesigned shell", async () => {
-    render(<BranchesPage />);
+    renderBranches();
     const locations = await screen.findByTestId("locations-page");
     expect(locations).toHaveAttribute("data-embedded", "true");
     expect(locations).toHaveAttribute("data-network-map", "false");
@@ -119,7 +131,7 @@ describe("Branches IA", () => {
   });
 
   it("puts the section tabs on the right side of the Branches header", async () => {
-    render(<BranchesPage />);
+    renderBranches();
     await screen.findByTestId("locations-page");
     const tablist = screen.getByRole("tablist", {
       name: en.ia.sections.branches,
@@ -133,7 +145,7 @@ describe("Branches IA", () => {
 
   it("shows the Needs attention panel and only problem branches", async () => {
     state.search = "tab=needsAttention";
-    render(<BranchesPage />);
+    renderBranches();
 
     expect(await screen.findByText("Malqa")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("Olaya")).not.toBeInTheDocument());
@@ -143,9 +155,41 @@ describe("Branches IA", () => {
     );
   });
 
+  it("shows the red attention dot on Needs attention only when a branch needs action", async () => {
+    renderBranches();
+    const tablist = await screen.findByRole("tablist", {
+      name: en.ia.sections.branches,
+    });
+    const tab = screen.getByRole("tab", { name: new RegExp(en.ia.tabs.needsAttention) });
+    await waitFor(() =>
+      expect(tab.querySelector("[data-testid='section-tab-dot']")).toBeInTheDocument(),
+    );
+    expect(tab).toHaveTextContent(en.ia.branchesNeedAttention);
+    expect(
+      screen.getByRole("tab", { name: en.ia.tabs.allBranches }).querySelector("[data-testid='section-tab-dot']"),
+    ).not.toBeInTheDocument();
+    expect(tablist).toBeInTheDocument();
+  });
+
+  it("hides the red dot when every branch is active and verified", async () => {
+    api.apiFetch.mockImplementation(async (url: string) =>
+      String(url).startsWith("/api/v1/locations")
+        ? [{ id: "loc-1", name: "Olaya", status: "active", is_verified: true }]
+        : {},
+    );
+    renderBranches();
+    await screen.findByTestId("locations-page");
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith("/api/v1/locations"),
+    );
+    expect(
+      screen.getByRole("tab", { name: en.ia.tabs.needsAttention }).querySelector("[data-testid='section-tab-dot']"),
+    ).not.toBeInTheDocument();
+  });
+
   it("denies staff", async () => {
     state.ctx = { is_owner: false, permissions: ["reviews.view"], role_name: "Agent", channel_overrides: {} };
-    render(<BranchesPage />);
+    renderBranches();
     expect(await screen.findByRole("heading", { name: en.permissions.title })).toBeInTheDocument();
   });
 });

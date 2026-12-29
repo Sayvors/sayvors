@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import LogoLoader from "@/components/LogoLoader";
 import SectionTabs from "@/components/dashboard/SectionTabs";
@@ -28,30 +29,36 @@ interface BranchSnapshot {
   is_verified?: boolean | null;
 }
 
-function NeedsAttentionPanel() {
-  const { t } = useI18n();
-  const [rows, setRows] = useState<BranchSnapshot[] | null>(null);
-  const [error, setError] = useState(false);
+function needsAttention(row: BranchSnapshot): boolean {
+  return row.status !== "active" || row.is_verified === false;
+}
 
-  useEffect(() => {
-    let cancelled = false;
-    apiFetch("/api/v1/locations")
-      .then((data) => {
-        if (cancelled) return;
-        const list = Array.isArray(data) ? data : [];
-        setRows(
-          (list as BranchSnapshot[]).filter(
-            (row) => row.status !== "active" || row.is_verified === false,
-          ),
-        );
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+/** Shared by the header tab dot and the Needs attention panel so the dot
+ *  and the list can never disagree about what still needs action. */
+function useAttentionBranches() {
+  const query = useQuery({
+    queryKey: ["branches", "needs-attention"],
+    staleTime: 30 * 1000,
+    queryFn: async (): Promise<BranchSnapshot[]> => {
+      const data = await apiFetch("/api/v1/locations");
+      const list = Array.isArray(data) ? data : [];
+      return (list as BranchSnapshot[]).filter(needsAttention);
+    },
+  });
+  return {
+    rows: query.data ?? null,
+    error: query.isError,
+  };
+}
+
+function NeedsAttentionPanel({
+  rows,
+  error,
+}: {
+  rows: BranchSnapshot[] | null;
+  error: boolean;
+}) {
+  const { t } = useI18n();
 
   if (error) {
     return (
@@ -251,6 +258,7 @@ function BranchesInner() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const access = useSectionAccess(SECTION);
+  const attention = useAttentionBranches();
   const tab = resolveTab(SECTION.tabs, searchParams.get("tab"), "allBranches");
 
   if (!access.roleAllowed) return <SectionForbidden />;
@@ -259,6 +267,8 @@ function BranchesInner() {
     label: t.ia.tabs[def.key],
     href: sectionHref(SECTION.href, def.key),
     active: tab === def.key,
+    dot: def.key === "needsAttention" && (attention.rows?.length ?? 0) > 0,
+    dotLabel: def.key === "needsAttention" ? t.ia.branchesNeedAttention : undefined,
   }));
 
   return (
@@ -285,7 +295,7 @@ function BranchesInner() {
       <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "needsAttention" ? (
           <div className="h-full overflow-y-auto p-4 sm:p-6">
-            <NeedsAttentionPanel />
+            <NeedsAttentionPanel rows={attention.rows} error={attention.error} />
           </div>
         ) : (
           <LocationsPage

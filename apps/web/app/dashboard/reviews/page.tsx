@@ -139,6 +139,23 @@ function ReviewsInner() {
     queryFn: () => apiFetch("/api/v1/channels?limit=100"),
     staleTime: 60_000,
   });
+  // The import period the merchant chose when connecting Google is recorded
+  // on the import session; show it so a truncated-looking list is explainable.
+  const importSessionQuery = useQuery({
+    queryKey: ["channels", "google-import-latest"],
+    queryFn: () =>
+      apiFetch("/api/v1/channels/google/import-sessions/latest").catch(() => null),
+    staleTime: 60_000,
+  });
+  const scopeDays = (
+    importSessionQuery.data as { session?: { scope_days?: number } } | null
+  )?.session?.scope_days;
+  const importPeriodLabel =
+    scopeDays === 30 ? rv.stats.scope30
+      : scopeDays === 180 ? rv.stats.scope180
+        : scopeDays === 365 ? rv.stats.scope365
+          : scopeDays === 0 ? rv.stats.scopeAll
+            : null;
   const loading = channelsListQuery.isPending;
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -946,12 +963,27 @@ function ReviewsInner() {
     const dist = [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: live.filter((r) => r.rating === s).length }));
     const avg = total ? live.reduce((a, r) => a + r.rating, 0) / total : 0;
     const replied = live.filter((r) => r.replied).length;
-    const thisMonth = live.filter((r) => r.createdAt.slice(0, 7) === "2026-09").length;
-    const lastMonth = live.filter((r) => r.createdAt.slice(0, 7) === "2026-08").length;
-    const months = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"].map((m) => ({
-      label: m.slice(5),
-      count: live.filter((r) => r.createdAt.slice(0, 7) === m).length,
-    }));
+    // Six months ending at the most recent review in the loaded set (not a
+    // hardcoded calendar window), so historical imports still show a trend.
+    const reviewMonths = live
+      .map((r) => r.createdAt.slice(0, 7))
+      .filter((m) => /^\d{4}-\d{2}$/.test(m))
+      .sort();
+    const endMonth = reviewMonths.length
+      ? reviewMonths[reviewMonths.length - 1]
+      : new Date().toISOString().slice(0, 7);
+    const [endYear, endMon] = endMonth.split("-").map(Number);
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const key = new Date(Date.UTC(endYear, endMon - 1 - (5 - i), 1))
+        .toISOString()
+        .slice(0, 7);
+      return {
+        label: key.slice(5),
+        count: live.filter((r) => r.createdAt.slice(0, 7) === key).length,
+      };
+    });
+    const thisMonth = months[5].count;
+    const lastMonth = months[4].count;
     const maxMonth = Math.max(1, ...months.map((m) => m.count));
     return { total, dist, avg, replied, responseRate: total ? Math.round((replied / total) * 100) : 0, thisMonth, lastMonth, months, maxMonth };
   }, [live]);
@@ -1527,6 +1559,11 @@ function ReviewsInner() {
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
                       <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
+                      {importPeriodLabel && (
+                        <p className="mt-1 text-[11px] font-semibold text-deep-violet dark:text-violet-soft">
+                          {fill(rv.stats.connectionPeriod, { period: importPeriodLabel })}
+                        </p>
+                      )}
                       <div className="mt-3 flex h-24 items-end gap-2">
                         {analytics.months.map((m) => (
                           <div key={m.label} className="flex flex-1 flex-col items-center gap-1">

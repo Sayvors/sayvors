@@ -51,7 +51,7 @@ export default function SectionTabs({
               <span
                 aria-hidden="true"
                 data-testid="section-tab-dot"
-                className="ms-1.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-red-500 ring-2 ring-white dark:ring-ink"
+                className="ms-1.5 inline-flex h-2 w-2 shrink-0 animate-signal rounded-full bg-red-500 ring-2 ring-white shadow-[0_0_0_3px_rgba(239,68,68,0.28)] dark:ring-ink"
               />
               {tab.dotLabel && <span className="sr-only">{tab.dotLabel}</span>}
             </>

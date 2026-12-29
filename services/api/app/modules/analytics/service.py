@@ -492,7 +492,13 @@ async def list_insights(
         await db.execute(
             select(ReviewInsight)
             .where(*filters)
-            .order_by(ReviewInsight.created_at.desc())
+            # Sort by the review's own date (newest first), not ingestion
+            # time: an initial import inserts older reviews first, which made
+            # the inbox open on the oldest review.
+            .order_by(
+                func.coalesce(ReviewInsight.review_updated_at, ReviewInsight.created_at).desc(),
+                ReviewInsight.id.desc(),
+            )
             .limit(min(limit, 200))
             .offset(offset)
         )

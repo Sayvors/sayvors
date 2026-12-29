@@ -90,6 +90,9 @@ function setupApi(reviews = makeReviews()) {
       };
     }
     if (url === "/api/v1/locations/groups") return [];
+    if (url === "/api/v1/channels/google/import-sessions/latest") {
+      return { session: { scope_days: 180 } };
+    }
     if (url.startsWith("/api/v1/analytics/reviews/insights?")) {
       if (url.includes("removed=true")) return { items: [], total: 0 };
       const offset = Number(new URL("http://x" + url).searchParams.get("offset") || 0);
@@ -230,5 +233,14 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
       "href",
       "/dashboard/customers?tab=reviewRequests",
     );
+  });
+
+  it("shows the import period chosen at connection", async () => {
+    renderReviews();
+    expect(
+      await screen.findByText(
+        en.reviews.stats.connectionPeriod.replace("{period}", en.reviews.stats.scope180),
+      ),
+    ).toBeInTheDocument();
   });
 });
