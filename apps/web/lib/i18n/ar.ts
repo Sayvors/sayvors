@@ -1609,6 +1609,12 @@ const ar: Dict = {
       pageOf: "صفحة {page} من {pages} · {n} تقييمات",
       prev: "السابق",
       next: "التالي",
+      filterRating: "التقييم",
+      filterAllRatings: "كل التقييمات",
+      searchLabel: "بحث في التقييمات",
+      searchPlaceholder: "المراجع أو النص أو الفرع…",
+      noMatches: "لا توجد تقييمات تطابق هذه العوامل.",
+      clearFilters: "مسح التصفية",
     },
     stats: {
       breakdown: "توزيع التقييمات",

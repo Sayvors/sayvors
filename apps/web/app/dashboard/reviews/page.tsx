@@ -5,23 +5,20 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApproveReply, useEditReply } from "@/lib/mutation-hooks";
 import { queryKeys } from "@/lib/query-keys";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
+import FilterBar from "@/components/shared/FilterBar";
+import TablePagination from "@/components/shared/TablePagination";
 import GoogleReviewCard, { GoogleStars, ReviewAvatar } from "@/components/reviews/GoogleReviewCard";
 import { streamReviewReply, type StreamEvent } from "@/lib/api-review-engine";
 import { approveReply, dismissReviewEdit, editReply, generateReply, regenerateReply, rejectReply, verifyPostedReplies, type ReviewInsight, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { clearAbuseFlag, flagReviewAbusive, markAbuseReported, setAbuseVerdict } from "@/lib/api-abuse";
 import { hasPermission } from "@/lib/permissions";
 import MeaningInspector from "@/components/reviews/MeaningInspector";
-import AskForReview from "@/components/dashboard/AskForReview";
-import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
 import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
-import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
-import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
-import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
-import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
@@ -58,7 +55,7 @@ type HeldOutCounts = {
   unclassified: number;
   total: number;
 };
-type View = { kind: "list" } | { kind: "detail"; id: string } | { kind: "star"; stars: number; from: "list" | "intelligence" } | { kind: "intelligence" } | { kind: "ask" };
+type View = { kind: "list" } | { kind: "detail"; id: string } | { kind: "star"; stars: number; from: "list" | "intelligence" } | { kind: "intelligence" };
 
 interface ReviewItem {
   id: string;
@@ -104,7 +101,11 @@ interface LocationOption {
   channelId?: string;
 }
 
-const PAGE_SIZE = 4;
+const DEFAULT_PAGE_SIZE = 10;
+const REVIEW_FETCH_LIMIT = 200;
+// Bounded backfill so a very large tenant can never make the page hang while
+// still keeping counts/pages accurate for normal workspaces.
+const MAX_LOADED_REVIEWS = 1000;
 
 const PRIMARY_TABS: ReviewTab[] = ["all", "need_approval", "edited"];
 const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "negative", "needs_human", "abusive", "removed"];
@@ -185,6 +186,9 @@ function ReviewsInner() {
   // can sit "failed" until then — asking Google directly closes that gap.
   const verifiedChannels = useRef<Set<string>>(new Set());
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [ratingFilter, setRatingFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [needApprovalPage, setNeedApprovalPage] = useState(1);
   const [approvingAllPending, setApprovingAllPending] = useState(false);
    const [approvingId, setApprovingId] = useState<string | null>(null);
@@ -258,11 +262,27 @@ function ReviewsInner() {
         // the Removed tab would always be empty if we only asked for the default
         // set. Both land in one list; `removed` on the item decides which tab shows
         // it, and the counts below keep the two apart.
+        const fetchAll = async (extra: string) => {
+          const first = (await apiFetch(
+            `/api/v1/analytics/reviews/insights?${base}limit=${REVIEW_FETCH_LIMIT}${extra}`,
+          )) as { items?: ReviewInsight[]; total?: number };
+          const collected: ReviewInsight[] = [...(first.items ?? [])];
+          const total = Number(first.total ?? collected.length);
+          while (collected.length < total && collected.length < MAX_LOADED_REVIEWS) {
+            const next = (await apiFetch(
+              `/api/v1/analytics/reviews/insights?${base}limit=${REVIEW_FETCH_LIMIT}&offset=${collected.length}${extra}`,
+            )) as { items?: ReviewInsight[] };
+            const batch = next.items ?? [];
+            if (batch.length === 0) break;
+            collected.push(...batch);
+          }
+          return collected;
+        };
         const [live, gone] = await Promise.all([
-          apiFetch(`/api/v1/analytics/reviews/insights?${base}limit=200`),
-          apiFetch(`/api/v1/analytics/reviews/insights?${base}limit=200&removed=true`),
+          fetchAll(""),
+          fetchAll("&removed=true"),
         ]);
-        return [...(live.items ?? []), ...(gone.items ?? [])];
+        return [...live, ...gone];
       }),
     );
     const fallback = locations.find((l) => l.id === selectedId)?.name ?? "";
@@ -420,6 +440,15 @@ function ReviewsInner() {
     if (tab === "flagged") return r.skipped;
     if (tab === "edited") return r.edited;
     return true;
+  }).filter((r) => {
+    if (ratingFilter && r.rating !== Number(ratingFilter)) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (r.reviewer || "").toLowerCase().includes(q) ||
+      (r.comment || "").toLowerCase().includes(q) ||
+      (r.locationName || "").toLowerCase().includes(q)
+    );
   });
 
   const active = view.kind === "detail" ? reviews.find((r) => r.id === view.id) ?? null : null;
@@ -927,9 +956,9 @@ function ReviewsInner() {
     return { total, dist, avg, replied, responseRate: total ? Math.round((replied / total) * 100) : 0, thisMonth, lastMonth, months, maxMonth };
   }, [live]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const visiblePending = pendingReplies.slice(0, needApprovalPage * NEED_APPROVAL_PAGE_SIZE);
 
@@ -1093,6 +1122,46 @@ function ReviewsInner() {
                           )}
                         </div>
                       </div>
+
+                    {tab !== "need_approval" && (
+                      <div className="flex flex-wrap items-end gap-2">
+                        <FilterBar
+                          ariaLabel={rv.tabs.filtersAria}
+                          groups={[
+                            {
+                              key: "rating",
+                              label: rv.list.filterRating,
+                              value: ratingFilter,
+                              onChange: (value) => {
+                                setRatingFilter(value);
+                                setPage(1);
+                              },
+                              options: [
+                                { value: "", label: rv.list.filterAllRatings },
+                                ...[5, 4, 3, 2, 1].map((stars) => ({
+                                  value: String(stars),
+                                  label: `${fmt(stars)} ★`,
+                                })),
+                              ],
+                            },
+                          ]}
+                        />
+                        <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                          {rv.list.searchLabel}
+                          <input
+                            type="search"
+                            value={searchQuery}
+                            aria-label={rv.list.searchLabel}
+                            placeholder={rv.list.searchPlaceholder}
+                            onChange={(e) => {
+                              setSearchQuery(e.target.value);
+                              setPage(1);
+                            }}
+                            className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                          />
+                        </label>
+                      </div>
+                    )}
 
                     {tab === "need_approval" ? (
                       pendingReplies.length === 0 ? (
@@ -1324,14 +1393,29 @@ function ReviewsInner() {
                     ) : filtered.length === 0 ? (
                       <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
                           <p className="text-[14px] font-medium text-ink/65">
-                            {live.length === 0 && tab === "all"
-                              ? rv.list.emptyAll
-                              : tab === "flagged"
-                                ? rv.list.emptyFlagged
-                                : tab === "edited"
-                                  ? rv.list.emptyEdited
-                                  : rv.list.emptyView}
+                            {ratingFilter || searchQuery.trim()
+                              ? rv.list.noMatches
+                              : live.length === 0 && tab === "all"
+                                ? rv.list.emptyAll
+                                : tab === "flagged"
+                                  ? rv.list.emptyFlagged
+                                  : tab === "edited"
+                                    ? rv.list.emptyEdited
+                                    : rv.list.emptyView}
                           </p>
+                          {(ratingFilter || searchQuery.trim()) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRatingFilter("");
+                                setSearchQuery("");
+                                setPage(1);
+                              }}
+                              className="mt-3 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)]"
+                            >
+                              {rv.list.clearFilters}
+                            </button>
+                          )}
                       </div>
                     ) : (
                       <>
@@ -1362,18 +1446,18 @@ function ReviewsInner() {
                              />
                           ))}
                         </div>
-                        <div className="flex items-center justify-between pt-1">
-                          <p className="text-[11px] text-ink/65">{fill(rv.list.pageOf, { page: fmt(safePage), pages: fmt(totalPages), n: fmt(filtered.length) })}</p>
-                          <div className="flex gap-1">
-                            <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage <= 1} className="btn-secondary !px-3 !py-1.5 disabled:opacity-40">{rv.list.prev}</button>
-                            {Array.from({ length: totalPages }).slice(0, 5).map((_, i) => (
-                              <button key={i} onClick={() => setPage(i + 1)}
-                                className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ${safePage === i + 1 ? "bg-deep-violet text-white" : "text-ink/65 hover:bg-ink/[0.04]"}`}>
-                                {fmt(i + 1)}
-                              </button>
-                            ))}
-                            <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage >= totalPages} className="btn-secondary !px-3 !py-1.5 disabled:opacity-40">{rv.list.next}</button>
-                          </div>
+                        <div className="pt-1">
+                          <TablePagination
+                            total={filtered.length}
+                            page={safePage}
+                            pageSize={pageSize}
+                            onPageChange={setPage}
+                            onPageSizeChange={(size) => {
+                              setPageSize(size);
+                              setPage(1);
+                            }}
+                            ariaLabel={rv.tabs.filtersAria}
+                          />
                         </div>
                       </>
                     )}
@@ -1415,16 +1499,15 @@ function ReviewsInner() {
                       <StatCard label={rv.stats.unanswered} value={fmt(counts.unanswered)} />
                       <StatCard label={rv.stats.flagged} value={fmt(counts.flagged)} />
                     </div>
-                    {/* Ask for reviews — the growth side of the same job. Lives
-                        here rather than on the dashboard: a merchant comes to
-                        this page to work their reviews, so "get more of them"
-                        belongs beside the counts that motivate it. */}
-                    <button
-                      onClick={() => setView({ kind: "ask" })}
+                    {/* Ask for reviews lives in the Review requests tab; this is
+                        a shortcut to the canonical surface instead of a
+                        duplicated copy of its components. */}
+                    <Link
+                      href="/dashboard/customers?tab=reviewRequests"
                       className="block w-full rounded-[8px] border border-ink/[0.06] bg-white p-4 text-left transition hover:border-deep-violet/25 hover:bg-deep-violet/[0.02] dark:border-fog/[0.06] dark:bg-ink"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-magenta text-white shadow-sm">
+                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                             <rect x="3" y="3" width="7" height="7" rx="1" />
                             <rect x="14" y="3" width="7" height="7" rx="1" />
@@ -1438,7 +1521,7 @@ function ReviewsInner() {
                         </div>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
-                    </button>
+                    </Link>
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
                       <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
@@ -2147,40 +2230,6 @@ function ReviewsInner() {
             />
           )}
 
-          {view.kind === "ask" && (
-            <>
-              <nav className="mb-4 flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
-                <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                <span className="font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</span>
-              </nav>
-              {/* Two ways to get more reviews: share a link with contacts, or
-                  put the QR on the counter. Both lived on the dashboard, where
-                  they competed with the numbers for the same attention. */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <AskForReview />
-                <QRCodeGenerator />
-              </div>
-              <div className="mt-4">
-                <BulkReviewRequests
-                  channelId={
-                    selectedId && selectedId !== ALL_BRANCHES
-                      ? locations.find((l) => l.id === selectedId)?.channelId ?? null
-                      : null
-                  }
-                />
-              </div>
-              <div className="mt-4">
-                <CampaignsSection />
-              </div>
-              <div className="mt-4">
-                <ReviewFeedbackPanel />
-              </div>
-              <div className="mt-4">
-                <ReviewRequestLog />
-              </div>
-            </>
-          )}
         </div>
       </div>
     </div>

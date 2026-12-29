@@ -1609,6 +1609,12 @@ const en = {
       pageOf: "Page {page} of {pages} · {n} reviews",
       prev: "Prev",
       next: "Next",
+      filterRating: "Rating",
+      filterAllRatings: "All ratings",
+      searchLabel: "Search reviews",
+      searchPlaceholder: "Reviewer, text or branch…",
+      noMatches: "No reviews match these filters.",
+      clearFilters: "Clear filters",
     },
     stats: {
       breakdown: "Rating breakdown",

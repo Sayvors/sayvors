@@ -99,14 +99,14 @@ function CustomersInner() {
   function renderInbox() {
     if (view === "reviews") {
       return (
-        <div className="team-ui min-h-0 flex-1 overflow-hidden">
+        <div className="team-ui h-full min-h-0 overflow-hidden">
           <ReviewsPage />
         </div>
       );
     }
     if (view === "customer-feedback") {
       return (
-        <div className="team-ui min-h-0 flex-1">
+        <div className="team-ui h-full min-h-0 overflow-y-auto">
           <ReviewFeedbackPanel showIntro={false} />
         </div>
       );
@@ -180,7 +180,7 @@ function CustomersInner() {
 
   function renderCustomersLeads() {
     return (
-      <div className="team-ui min-h-0 flex-1 overflow-hidden">
+      <div className="team-ui h-full min-h-0 overflow-hidden">
         <div className="flex h-full flex-col gap-3 p-4 sm:p-6">
           <div className="flex flex-wrap items-center gap-2">
             <TabLink
