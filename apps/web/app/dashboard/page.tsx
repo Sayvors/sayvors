@@ -155,163 +155,153 @@ function AttentionQueue() {
 
   useQuery({
     queryKey: ["attention", "queue"],
+    // Two parallel waves instead of seven sequential ones. Each round-trip to
+    // the API costs ~300ms of RTT on staging, so chaining per-branch status
+    // calls dominated Today's "Needs decision" load time.
     queryFn: async () => {
       const found: AttentionItem[] = [];
-      try {
-        const [overview, channelData] = await Promise.all([
-          fetchOverview(30, null).catch(() => null),
-          apiFetch("/api/v1/channels?limit=100").catch(() => null),
-        ]);
-        const rawChannels: DashboardChannel[] = (channelData?.channels ?? []).filter(
-          (c: { platform: string }) => c.platform === "google_reviews"
-        );
-        const googleChannels = dedupeBusinesses(rawChannels);
-        setChannelIds(googleChannels.map((c: { id: string }) => c.id));
-        const names: Record<string, string> = {};
-        for (const ch of channelData?.channels ?? []) {
-          if (ch?.id) names[ch.id] = ch.display_name ?? "Google location";
-        }
-        setChannelNames(names);
-        let pendingTotal = 0;
-        const pendingLists: ReviewReplyDTO[][] = await Promise.all(
-          googleChannels.map(async (c: { id: string }) => {
-            try {
-              const r = await apiFetch(`/api/v1/channels/${c.id}/reviews?status=pending_approval&limit=5`);
-              pendingTotal += r.pending ?? 0;
-              return (r.replies ?? []) as ReviewReplyDTO[];
-            } catch {
-              return [];
-            }
-          })
-        );
-        if (pendingTotal > 0) {
-          setDraftTotal(pendingTotal);
-          setDrafts(dedupeDraftsByReview(pendingLists.flat()).slice(0, 5));
-        }
-        const failedLists = await Promise.all(
-          googleChannels.map(async (c: { id: string }) => {
-            try {
-              const r = await apiFetch(`/api/v1/channels/${c.id}/reviews?status=failed&limit=100`);
-              return (r.replies ?? []) as ReviewReplyDTO[];
-            } catch {
-              return [];
-            }
-          })
-        );
-        const uniqueFailed = dedupeDraftsByReview(failedLists.flat());
-        setFailedTotal(uniqueFailed.length);
-        setFailed(uniqueFailed.slice(0, 5));
-        try {
-          const data = await apiFetch("/api/v1/analytics/reviews/insights?status=skipped&limit=20");
-          const total = data.total ?? 0;
-          setFlaggedTotal(total);
-          setFlagged((data.items ?? []).map((it: { channel_id: string; review_id: string; rating: number; review_text: string | null; reviewer_name: string | null }) => ({
-            channel_id: it.channel_id,
-            review_id: it.review_id,
-            rating: it.rating,
-            review_text: it.review_text,
-            reviewer_name: it.reviewer_name,
-          })));
-        } catch {
-          /* flagged section hidden on error */
-        }
-        try {
-          const data = await apiFetch("/api/v1/analytics/reviews/insights?edited=true&limit=50");
-          const flagged = ((data.items ?? []) as { id: string; review_id: string; channel_id: string; rating: number; review_text: string | null; reviewer_name: string | null; previous_rating: number | null; edited?: boolean }[])
-            .filter((it) => it.edited === true);
-          const topEdited = flagged.slice(0, 5).map((it) => ({
-            id: it.id,
-            review_id: it.review_id,
-            channel_id: it.channel_id,
-            rating: it.rating,
-            review_text: it.review_text,
-            reviewer_name: it.reviewer_name,
-            previous_rating: it.previous_rating,
-          }));
-          setEditedTotal(flagged.length);
-          setEdited(topEdited);
-          const channelSet = new Set(topEdited.map((it) => it.channel_id));
-          const editedReviewIds = new Set(topEdited.map((it) => it.review_id));
-          const draftMap: Record<string, ReviewReplyDTO> = {};
-          await Promise.all(
-            [...channelSet].map(async (chId) => {
+      const [overview, channelData] = await Promise.all([
+        fetchOverview(30, null).catch(() => null),
+        apiFetch("/api/v1/channels?limit=100").catch(() => null),
+      ]);
+      const rawChannels: DashboardChannel[] = (channelData?.channels ?? []).filter(
+        (c: { platform: string }) => c.platform === "google_reviews"
+      );
+      const googleChannels = dedupeBusinesses(rawChannels);
+      setChannelIds(googleChannels.map((c: { id: string }) => c.id));
+      const names: Record<string, string> = {};
+      for (const ch of channelData?.channels ?? []) {
+        if (ch?.id) names[ch.id] = ch.display_name ?? "Google location";
+      }
+      setChannelNames(names);
+      const locs = googleChannels.filter((c) => c.listing_id).slice(0, 10);
+      const locNames: Record<string, string> = {};
+      for (const c of locs) {
+        if (c.listing_id) locNames[c.listing_id] = c.display_name ?? "Location";
+      }
+
+      // One bounded parallel wave for every downstream read. The pending
+      // drafts are fetched once at limit=100 and reused for edited-review
+      // drafts instead of issuing a second per-channel review wave.
+      const [pendingResults, failedLists, skippedData, editedData, schedResults] =
+        await Promise.all([
+          Promise.all(
+            googleChannels.map(async (c: { id: string }) => {
               try {
-                const r = await apiFetch(`/api/v1/channels/${chId}/reviews?status=pending_approval&limit=100`);
-                for (const d of (r.replies ?? []) as ReviewReplyDTO[]) {
-                  if (!editedReviewIds.has(d.review_id)) continue;
-                  const prev = draftMap[d.review_id];
-                  if (!prev || (d.created_at ?? "") > (prev.created_at ?? "")) draftMap[d.review_id] = d;
-                }
+                const r = await apiFetch(
+                  `/api/v1/channels/${c.id}/reviews?status=pending_approval&limit=100`,
+                );
+                return {
+                  replies: (r.replies ?? []) as ReviewReplyDTO[],
+                  pending: Number(r.pending ?? 0),
+                };
               } catch {
-                /* queue unavailable */
+                return { replies: [] as ReviewReplyDTO[], pending: 0 };
               }
-            })
-          );
-          const drafts = topEdited.map((it) => draftMap[it.review_id]).filter(Boolean) as ReviewReplyDTO[];
-          setEditedDrafts(Object.fromEntries(drafts.map((d) => [d.review_id, d])));
-        } catch {
-          /* edited section hidden on error */
-        }
-        try {
-          // Scheduled items are keyed by the native Google location id. The
-          // dashboard never reads legacy provider listings.
-          const locs = googleChannels
-            .filter((c) => c.listing_id)
-            .slice(0, 10);
-          const locNames: Record<string, string> = {};
-          for (const c of locs) {
-            if (c.listing_id) locNames[c.listing_id] = c.display_name ?? "Location";
+            }),
+          ),
+          Promise.all(
+            googleChannels.map(async (c: { id: string }) => {
+              try {
+                const r = await apiFetch(`/api/v1/channels/${c.id}/reviews?status=failed&limit=100`);
+                return (r.replies ?? []) as ReviewReplyDTO[];
+              } catch {
+                return [] as ReviewReplyDTO[];
+              }
+            }),
+          ),
+          apiFetch("/api/v1/analytics/reviews/insights?status=skipped&limit=20").catch(() => null),
+          apiFetch("/api/v1/analytics/reviews/insights?edited=true&limit=50").catch(() => null),
+          Promise.all(
+            locs.map(async (loc) => {
+              const lid = loc.listing_id!;
+              const [postRows, mediaRows] = await Promise.all([
+                apiFetch(`/api/v1/posts?listing_id=${encodeURIComponent(lid)}`)
+                  .then((d) => (Array.isArray(d) ? (d as Record<string, unknown>[]) : []))
+                  .catch(() => [] as Record<string, unknown>[]),
+                apiFetch(`/api/v1/media?listing_id=${encodeURIComponent(lid)}`)
+                  .then((d) => {
+                    const arr = Array.isArray(d) ? d : (d as { media?: unknown }).media;
+                    return (Array.isArray(arr) ? arr : []) as Record<string, unknown>[];
+                  })
+                  .catch(() => [] as Record<string, unknown>[]),
+              ]);
+              return { postRows, mediaRows };
+            }),
+          ),
+        ]);
+
+      const allPending = dedupeDraftsByReview(pendingResults.flatMap((r) => r.replies));
+      const draftByReview = new Map(allPending.map((d) => [d.review_id, d]));
+      setDraftTotal(pendingResults.reduce((sum, r) => sum + r.pending, 0));
+      setDrafts(allPending.slice(0, 5));
+
+      const uniqueFailed = dedupeDraftsByReview(failedLists.flat());
+      setFailedTotal(uniqueFailed.length);
+      setFailed(uniqueFailed.slice(0, 5));
+
+      if (skippedData) {
+        const total = Number(skippedData.total ?? 0);
+        setFlaggedTotal(total);
+        setFlagged((skippedData.items ?? []).map((it: { channel_id: string; review_id: string; rating: number; review_text: string | null; reviewer_name: string | null }) => ({
+          channel_id: it.channel_id,
+          review_id: it.review_id,
+          rating: it.rating,
+          review_text: it.review_text,
+          reviewer_name: it.reviewer_name,
+        })));
+      }
+
+      if (editedData) {
+        const flagged = ((editedData.items ?? []) as { id: string; review_id: string; channel_id: string; rating: number; review_text: string | null; reviewer_name: string | null; previous_rating: number | null; edited?: boolean }[])
+          .filter((it) => it.edited === true);
+        const topEdited = flagged.slice(0, 5).map((it) => ({
+          id: it.id,
+          review_id: it.review_id,
+          channel_id: it.channel_id,
+          rating: it.rating,
+          review_text: it.review_text,
+          reviewer_name: it.reviewer_name,
+          previous_rating: it.previous_rating,
+        }));
+        setEditedTotal(flagged.length);
+        setEdited(topEdited);
+        const drafts = topEdited
+          .map((it) => draftByReview.get(it.review_id))
+          .filter(Boolean) as ReviewReplyDTO[];
+        setEditedDrafts(Object.fromEntries(drafts.map((d) => [d.review_id, d])));
+      }
+
+      const sched: ScheduledItem[] = [];
+      schedResults.forEach(({ postRows, mediaRows }, idx) => {
+        const lid = locs[idx].listing_id!;
+        for (const p of postRows) {
+          if (p.status === "scheduled" && typeof p.scheduled_on === "string") {
+            sched.push({
+              kind: "post", id: String(p.id ?? ""),
+              title: String(p.title || "Untitled post"),
+              location: locNames[lid] ?? "Location", at: p.scheduled_on,
+            });
           }
-          const sched: ScheduledItem[] = [];
-          await Promise.all(locs.map(async (loc) => {
-            const lid = loc.listing_id!;
-            const [postRows, mediaRows] = await Promise.all([
-              (async () => {
-                try {
-                  const d = await apiFetch(`/api/v1/posts?listing_id=${encodeURIComponent(lid)}`);
-                  return (Array.isArray(d) ? d : []) as Record<string, unknown>[];
-                } catch {
-                  return [] as Record<string, unknown>[];
-                }
-              })(),
-              (async () => {
-                try {
-                  const d = await apiFetch(`/api/v1/media?listing_id=${encodeURIComponent(lid)}`);
-                  const arr = Array.isArray(d) ? d : (d as { media?: unknown }).media;
-                  return (Array.isArray(arr) ? arr : []) as Record<string, unknown>[];
-                } catch {
-                  return [] as Record<string, unknown>[];
-                }
-              })(),
-            ]);
-            for (const p of postRows) {
-              if (p.status === "scheduled" && typeof p.scheduled_on === "string") {
-                sched.push({
-                  kind: "post", id: String(p.id ?? ""),
-                  title: String(p.title || "Untitled post"),
-                  location: locNames[lid] ?? "Location", at: p.scheduled_on,
-                });
-              }
-            }
-            for (const m of mediaRows) {
-              if (m.status === "scheduled" && typeof m.scheduled_on === "string") {
-                const caption = typeof m.caption === "string" && m.caption.trim()
-                  ? m.caption.trim()
-                  : `Photo · ${String(m.category ?? "gallery").replace(/_/g, " ")}`;
-                sched.push({
-                  kind: "photo", id: String(m.id ?? ""),
-                  title: caption, location: locNames[lid] ?? "Location",
-                  at: m.scheduled_on,
-                });
-              }
-            }
-          }));
-          sched.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-          setScheduledTotal(sched.length);
-          setScheduled(sched.slice(0, 5));
-        } catch {
-          /* scheduled row hidden on error */
         }
+        for (const m of mediaRows) {
+          if (m.status === "scheduled" && typeof m.scheduled_on === "string") {
+            const caption = typeof m.caption === "string" && m.caption.trim()
+              ? m.caption.trim()
+              : `Photo · ${String(m.category ?? "gallery").replace(/_/g, " ")}`;
+            sched.push({
+              kind: "photo", id: String(m.id ?? ""),
+              title: caption, location: locNames[lid] ?? "Location",
+              at: m.scheduled_on,
+            });
+          }
+        }
+      });
+      sched.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+      setScheduledTotal(sched.length);
+      setScheduled(sched.slice(0, 5));
+
+      try {
         const delta = overview?.period.rating_delta;
         if (typeof delta === "number" && delta < 0) {
           found.push({

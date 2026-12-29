@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -17,16 +17,16 @@ interface Signal {
  *  protection/profile-change alerts. Hidden when zero or unavailable. */
 export default function TodayDecisionLinks() {
   const { t, locale } = useI18n();
-  const [signals, setSignals] = useState<Signal[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
+  // Shared TanStack cache dedupes these reads against other dashboard widgets
+  // and avoids a second fetch when switching Today tabs.
+  const { data: signals = [] } = useQuery({
+    queryKey: ["today", "decision-links", locale],
+    staleTime: 30 * 1000,
+    queryFn: async (): Promise<Signal[]> => {
       const [ticketsRes, guardRes] = await Promise.allSettled([
         apiFetch("/api/v1/tickets/stats"),
         apiFetch("/api/v1/guard/locations?limit=200"),
       ]);
-      if (cancelled) return;
       const out: Signal[] = [];
       if (ticketsRes.status === "fulfilled") {
         const overdue = Number(ticketsRes.value?.overdue ?? 0);
@@ -53,12 +53,9 @@ export default function TodayDecisionLinks() {
           });
         }
       }
-      setSignals(out);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [t]);
+      return out;
+    },
+  });
 
   if (signals.length === 0) return null;
 
