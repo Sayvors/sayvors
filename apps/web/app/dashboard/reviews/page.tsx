@@ -972,7 +972,7 @@ function ReviewsInner() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white/80 px-4 py-3 backdrop-blur sm:px-6 sm:py-4 dark:border-fog/[0.06] dark:bg-ink/80" data-tour="reviews-header">
+      <div className="mx-4 mt-3 shrink-0 rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.06] dark:bg-ink sm:mx-6 sm:px-4 sm:py-4" data-tour="reviews-header">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div>
             <h1 className="text-[18px] font-bold text-ink dark:text-fog">{rv.header.title}</h1>
