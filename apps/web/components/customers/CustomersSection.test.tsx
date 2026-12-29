@@ -96,6 +96,17 @@ describe("CustomersSection layout", () => {
     expect(wrapper!.className).not.toContain("flex-1");
   });
 
+  it("insets the inbox sub-navigation bar from the sidebar", async () => {
+    renderSection();
+    await screen.findByTestId("reviews-page");
+    const subnav = screen
+      .getByRole("link", { name: en.ia.inboxSources.all })
+      .parentElement;
+    expect(subnav?.className).toContain("mx-4");
+    expect(subnav?.className).toContain("sm:mx-6");
+    expect(subnav?.className).toContain("rounded-[8px]");
+  });
+
   it("gives customers & leads and feedback full-height wrappers too", async () => {
     state.search = "tab=customersLeads";
     const first = renderSection();

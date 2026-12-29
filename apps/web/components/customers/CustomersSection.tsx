@@ -214,20 +214,28 @@ function CustomersInner() {
 
   return (
     <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
-      <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <h1 className="text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
-          {t.ia.sections.customers}
-        </h1>
-        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-          {t.ia.subtitles?.customers ?? ""}
-        </p>
-        <div className="mt-4 flex flex-wrap items-start gap-3">
-          <SectionTabs tabs={tabItems} ariaLabel={t.ia.sections.customers} />
+      <div className="shrink-0 px-4 pb-3 pt-3 sm:px-6 sm:pb-4 sm:pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+              {t.ia.sections.customers}
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
+              {t.ia.subtitles?.customers ?? ""}
+            </p>
+          </div>
+          <div className="min-w-0 flex-1 sm:flex-none">
+            <SectionTabs
+              tabs={tabItems}
+              ariaLabel={t.ia.sections.customers}
+              className="mb-0"
+            />
+          </div>
         </div>
       </div>
 
       {tab === "inbox" && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[var(--ui-line)] bg-[var(--ui-surface)] px-4 py-2 sm:px-6">
+        <div className="mx-4 mt-2 flex shrink-0 flex-wrap items-center gap-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-2 sm:mx-6">
           {INBOX_SOURCES.map((source) => {
             const active =
               source.view === undefined
