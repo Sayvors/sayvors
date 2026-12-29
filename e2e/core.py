@@ -1566,11 +1566,57 @@ def _wait_for_react_hydration(page) -> None:
     )
 
 
+# Reusable login sessions per (web_url, email). Each check runs in a fresh
+# browser context, so without this every one of the ~39 _login_web calls walked
+# the login form again. The cookies come from a real login; a cached session is
+# only used when it still lands on the expected page (not /login), otherwise
+# the cache entry is dropped and a real login runs.
+_SESSION_CACHE: dict[tuple[str, str], list[dict]] = {}
+
+
+def _login_target(expected_url: str) -> str:
+    if "onboarding" in expected_url and "dashboard" not in expected_url:
+        return "/onboarding"
+    return "/dashboard"
+
+
 def _login_web(page, web_url: str, email: str, password: str, expected_url: str) -> None:
+    base = web_url.rstrip("/")
+    key = (base, email.strip().lower())
+    cached = _SESSION_CACHE.get(key)
+    if cached:
+        try:
+            page.context.add_cookies(cached)
+            page.goto(
+                f"{base}{_login_target(expected_url)}",
+                wait_until="domcontentloaded",
+                timeout=60000,
+            )
+            # The URL alone is not proof: the auth guard runs client-side and
+            # may not have redirected yet. Ask the API with the cached cookie.
+            me_status = page.evaluate(
+                """async () => {
+                    try {
+                        const r = await fetch('/api/v1/auth/me', {credentials: 'include'});
+                        return r.status;
+                    } catch (_) { return 0; }
+                }"""
+            )
+            if me_status == 200 and re.search(expected_url, page.url):
+                _log(f"reused cached session for {email}")
+                return
+        except Exception:  # noqa: BLE001 - stale cache falls back to login
+            pass
+        _SESSION_CACHE.pop(key, None)
+        try:
+            page.context.clear_cookies()
+        except Exception:  # noqa: BLE001
+            pass
+
     # domcontentloaded + explicit form waits: "networkidle" is flaky against
     # a dev server that keeps compiling/polling in the background.
     page.goto(
-        f"{web_url.rstrip('/')}/login",
+        f"{base}/login",
         wait_until="domcontentloaded",
         timeout=60000,
     )
@@ -1582,12 +1628,17 @@ def _login_web(page, web_url: str, email: str, password: str, expected_url: str)
     # A cold dev-server compile of the dashboard can take a while.
     page.wait_for_url(re.compile(expected_url), timeout=120000)
     page.wait_for_load_state("domcontentloaded")
+    try:
+        _SESSION_CACHE[key] = page.context.cookies()
+    except Exception:  # noqa: BLE001 - caching is best effort
+        pass
 
 
 def _dismiss_first_visit_tour(page) -> None:
-    skip_tour = page.get_by_role("dialog", name="Welcome to Sayvors").get_by_role(
-        "button", name="Skip & exit"
-    )
+    dialog = page.get_by_role("dialog", name="Welcome to Sayvors")
+    if dialog.count() == 0:
+        return
+    skip_tour = dialog.get_by_role("button", name="Skip & exit")
     try:
         skip_tour.wait_for(state="visible", timeout=3000)
         skip_tour.click()
