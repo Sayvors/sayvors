@@ -135,6 +135,19 @@ describe("Protection IA", () => {
     expect(within(tabs[0]).queryByTestId("section-tab-dot")).not.toBeInTheDocument();
   });
 
+  it("puts the Protection tabs on the right side of the header", async () => {
+    state.search = "tab=scanningMonitoring";
+    render(<ProtectionPage />);
+    const tablist = await screen.findByRole("tablist", {
+      name: en.ia.sections.protection,
+    });
+    expect(tablist.className).toContain("mb-0");
+    expect(tablist.parentElement?.className).toContain("sm:flex-none");
+    expect(tablist.parentElement?.parentElement?.className).toContain(
+      "justify-between",
+    );
+  });
+
   it("hides the Alerts dot when there are no open alerts", async () => {
     state.search = "tab=scanningMonitoring";
     render(<ProtectionPage />);

@@ -80,18 +80,26 @@ function ProtectionInner() {
 
   return (
     <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
-      <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <h1 className="text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
-          {t.ia.sections.protection}
-        </h1>
-        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-          {t.ia.subtitles?.protection ?? ""}
-        </p>
-        {tabs.length > 0 && (
-          <div className="mt-4">
-            <SectionTabs tabs={tabs} ariaLabel={t.ia.sections.protection} />
+      <div className="shrink-0 px-4 pb-3 pt-3 sm:px-6 sm:pb-4 sm:pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+              {t.ia.sections.protection}
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
+              {t.ia.subtitles?.protection ?? ""}
+            </p>
           </div>
-        )}
+          {tabs.length > 0 && (
+            <div className="min-w-0 flex-1 sm:flex-none">
+              <SectionTabs
+                tabs={tabs}
+                ariaLabel={t.ia.sections.protection}
+                className="mb-0"
+              />
+            </div>
+          )}
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tabBlocked ? (

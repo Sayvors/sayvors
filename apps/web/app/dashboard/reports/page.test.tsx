@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/lib/i18n/en";
@@ -161,7 +161,192 @@ describe("reports page", () => {
   });
 });
 
+describe("reports generation dialog and filters", () => {
+  it("opens the generate popup and calls generate-all for all locations", async () => {
+    mockedFetch.mockImplementation(async (url: unknown, options?: unknown) => {
+      const path = String(url);
+      const method = (options as { method?: string })?.method;
+      if (path.includes("/reports?limit")) return [REPORT];
+      if (path.includes("/channels?limit")) {
+        return {
+          channels: [
+            { id: "ch-1", platform: "google_reviews", status: "active", display_name: "Jubail" },
+          ],
+        };
+      }
+      if (path === "/api/v1/reports/generate-all" && method === "POST") return { queued: 1 };
+      return {};
+    });
+    render(<ReportsPage />);
+    await screen.findByText(/Jubail · 2026-12/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate report" }));
+    const dialog = screen.getByRole("dialog", { name: "Generate report" });
+    expect(within(dialog).getByLabelText("Locations")).toHaveValue("all");
+    expect(within(dialog).getByLabelText("Month")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Language")).toHaveValue("en");
+    expect(
+      within(dialog).getByRole("checkbox", { name: /One PDF for all locations/ }),
+    ).not.toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate report" }));
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/v1/reports/generate-all",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"language":"en"'),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Generate report" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("generates for one location with chosen month and language", async () => {
+    mockedFetch.mockImplementation(async (url: unknown, options?: unknown) => {
+      const path = String(url);
+      const method = (options as { method?: string })?.method;
+      if (path.includes("/reports?limit")) return [REPORT];
+      if (path.includes("/channels?limit")) {
+        return {
+          channels: [
+            { id: "ch-1", platform: "google_reviews", status: "active", display_name: "Jubail" },
+          ],
+        };
+      }
+      if (path === "/api/v1/reports/generate" && method === "POST") return REPORT;
+      return {};
+    });
+    render(<ReportsPage />);
+    await screen.findByText(/Jubail · 2026-12/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate report" }));
+    const dialog = screen.getByRole("dialog", { name: "Generate report" });
+    fireEvent.change(within(dialog).getByLabelText("Locations"), {
+      target: { value: "ch-1" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Month"), {
+      target: { value: "2026-11" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Language"), {
+      target: { value: "ar" },
+    });
+    // Combined-PDF option only applies when all locations are selected.
+    expect(
+      within(dialog).queryByRole("checkbox", { name: /One PDF for all locations/ }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate report" }));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/v1/reports/generate",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            channel_id: "ch-1",
+            month: "2026-11",
+            language: "ar",
+          }),
+        }),
+      ),
+    );
+  });
+
+  it("generates one combined PDF from the same popup", async () => {
+    mockedFetch.mockImplementation(async (url: unknown, options?: unknown) => {
+      const path = String(url);
+      const method = (options as { method?: string })?.method;
+      if (path.includes("/reports?limit")) return [REPORT];
+      if (path.includes("/channels?limit")) {
+        return {
+          channels: [
+            { id: "ch-1", platform: "google_reviews", status: "active", display_name: "Jubail" },
+          ],
+        };
+      }
+      if (path === "/api/v1/reports/generate-portfolio" && method === "POST") return REPORT;
+      return {};
+    });
+    render(<ReportsPage />);
+    await screen.findByText(/Jubail · 2026-12/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Generate report" }));
+    const dialog = screen.getByRole("dialog", { name: "Generate report" });
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", { name: /One PDF for all locations/ }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Generate report" }));
+
+    await waitFor(() =>
+      expect(mockedFetch).toHaveBeenCalledWith(
+        "/api/v1/reports/generate-portfolio",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+  });
+
+  it("filters the report cards by location and month and clears filters", async () => {
+    const second = {
+      ...REPORT,
+      id: "rep-2",
+      channel_id: "ch-2",
+      month: "2026-11",
+      version: 1,
+      overview: null,
+    };
+    mockedFetch.mockImplementation(async (url: unknown) => {
+      const path = String(url);
+      if (path.includes("/reports?limit")) return [REPORT, second];
+      if (path.includes("/channels?limit")) {
+        return {
+          channels: [
+            { id: "ch-1", platform: "google_reviews", status: "active", display_name: "Jubail" },
+            { id: "ch-2", platform: "google_reviews", status: "active", display_name: "Riyadh" },
+          ],
+        };
+      }
+      return {};
+    });
+    render(<ReportsPage />);
+
+    expect(await screen.findByText(/Jubail · 2026-12/)).toBeInTheDocument();
+    expect(screen.getByText(/Riyadh · 2026-11/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Location"), {
+      target: { value: "ch-2" },
+    });
+    expect(screen.getByText(/Riyadh · 2026-11/)).toBeInTheDocument();
+    expect(screen.queryByText(/Jubail · 2026-12/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Month"), {
+      target: { value: "2026-12" },
+    });
+    expect(screen.getByText("No reports match these filters.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText(/Jubail · 2026-12/)).toBeInTheDocument();
+    expect(screen.getByText(/Riyadh · 2026-11/)).toBeInTheDocument();
+  });
+});
+
 describe("reports IA deep links", () => {
+  it("puts the Reports tabs on the right of the header without the Sayvors logo", async () => {
+    render(<ReportsPage />);
+    const heading = await screen.findByRole("heading", {
+      level: 1,
+      name: "Reports",
+    });
+    const header = heading.closest("header");
+    expect(header).not.toBeNull();
+    expect(header!.querySelector("img")).toBeNull();
+    expect(header!.className).toContain("justify-between");
+    expect(
+      within(header!).getByRole("tablist", { name: "Reports" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens Review topics from ?section=review-topics with its monthly-report pill active", async () => {
     window.history.replaceState(
       {},
