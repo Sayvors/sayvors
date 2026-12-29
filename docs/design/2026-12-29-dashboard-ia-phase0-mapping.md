@@ -25,7 +25,7 @@ Target spec: Final Information Architecture — six primary sections + Settings.
 | **3. Branches** | `/dashboard/branches` | `All branches` (default), `Needs attention`; branch **Profile** editor is a branch detail view, not a third top tab | Manager, Owner/Admin |
 | **4. Protection** | `/dashboard/protection` | `Alerts & cases` (default), `Branch changes`, `Scanning & monitoring` | Manager, Owner/Admin |
 | **5. Growth** | `/dashboard/growth` | `Performance` (default), `Visibility`, `Content` | Manager, Owner/Admin |
-| **6. Reports** | `/dashboard/reports` | `Monthly report` (default), `Custom reports & export`, `History & scheduling` | **Open — see §8 (proposed Manager+)** |
+| **6. Reports** | `/dashboard/reports` | `Monthly report` (default), `Custom reports & export`, `History & scheduling` | Manager, Owner/Admin |
 | **Settings** | `/dashboard/settings` | `Account & team`, `Connections`, `AI & automations`, `Plan & billing` | Owner/Admin only (existing owner/admin checks kept) |
 
 Primary navigation replaces the current 23 sidebar destinations. Channel sub-items (`Channels` + Inbox + WhatsApp/Instagram/Facebook/etc.) leave the sidebar; global search becomes the cross-section finder.
@@ -80,7 +80,7 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 | `/dashboard/tickets` | Unified ticket queue, SLA, acknowledge/resolve/dismiss | **Customers → Inbox → ticket status/escalation/assignee/due-date attributes inside a conversation**; no separate section. Old route redirects to filtered list: `has_ticket=open` / `ticket_status=open|all|resolved|dismissed|overdue`, preserve severity/branch filters. | S/M/O; ticket assignment still requires `ticket_assignment` permission | `ticket_assignment` API gate; no route gate | ↪ `/dashboard/customers?tab=inbox&has_ticket=open` |
 | `/dashboard/outbox` | Sending history (pending/posted/failed/flagged) | **Customers → Inbox → view `outbox` / sending history** (or Review requests sent history; pick one home during Phase 2 — see open items); map tabs to `outbox_status`. | S/M/O | — | ↪ `/dashboard/customers?tab=inbox&view=outbox&outbox_status=…` |
 | `/dashboard/channels/inbox`, `/dashboard/inbox` | Unified inbox | **Customers → Inbox** (all channels: Google reviews, WhatsApp, social comments, mentions, feedback; channel/branch/status/priority/assignee filters). | S/M/O | `social_inbox` route gate | `/dashboard/inbox` currently redirects; point both to `/dashboard/customers?tab=inbox`. |
-| `/dashboard/issues` (hidden legacy), `/dashboard/reviews/issues` | Review issues / topic problems | **Reports → Monthly report → section `review-topics`** (spec: review topics are report sections) or Growth/Performance interpretation panel for live view; keep route redirect and data. | Reports role (see §8) | `reports` / `reviews` API gates | ↪ `/dashboard/reports?tab=monthly&section=review-topics` (proposed; confirm if live issues stay in Growth). |
+| `/dashboard/issues` (hidden legacy), `/dashboard/reviews/issues` | Review issues / topic problems | **Reports → Monthly report → section `review-topics`**; live interpretation stays inside **Growth → Performance → Interpretation panel** (existing `InsightsPanel`). Keep route redirect and data. | M/O | `reports` / `reviews` API gates | ↪ `/dashboard/reports?tab=monthly&section=review-topics` |
 | `/dashboard/reviews/playground` | AI reply playground/test | **Settings → AI & automations → subview `playground`** (AI reply style/testing); preserve all behavior. | O (if owner/admin setting) or M? preserve existing route access if any | `reviews`/`ai_replies` | ↪ `/dashboard/settings?tab=ai-automations&view=playground` |
 
 ### 4.2 Customers
@@ -90,7 +90,7 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 | `/dashboard/customers` | All contacts table + profile side panel | **Customers → Customers & leads → view `contacts`** (customer records); preserve side panel. | S/M/O | — | ↪ `/dashboard/customers?tab=customers-leads&view=contacts` (new section URL noted as collision — final URL naming decision in Phase 1; see §8). |
 | `/dashboard/leads` | Lead pipeline board (WhatsApp/IG/Messenger) | **Customers → Customers & leads → view `pipeline`**; follow-up/escalation settings remain Settings → AI & automations. | S/M/O (leads actions keep existing permissions) | `leads` route gate | ↪ `/dashboard/customers?tab=customers-leads&view=pipeline` |
 | `/dashboard/channels/inbox` etc. | see above | **Customers → Inbox** | S/M/O | `social_inbox` | Existing deep links preserved with channel/filter mapping. |
-| Review requests (currently in Reviews/Campaigns + `CampaignsSection`, plus ReviewRequestLog/AskForReview/BulkReviewRequests/QR components) | Sending/follow-up/funnel | **Customers → Review requests** tab: sending, follow-up, sent → clicked → reviewed funnel; reuse existing review-request components/endpoints. | S/M/O | `review_requests` feature catalog; verify API/UI gate | Old links/bookmarks in Reviews map to `?tab=review-requests`. |
+| Review requests (currently in Reviews: `CampaignsSection`, `ReviewRequestLog`, `AskForReview`, `BulkReviewRequests`, `QRCodeGenerator`) | Sending/follow-up/funnel + review-request campaigns | **Customers → Review requests** tab: sending, follow-up, campaigns, sent → clicked → reviewed funnel; reuse existing components/endpoints. `CampaignsSection` belongs here (it is review-request campaigns, not marketing campaigns). | S/M/O | `review_requests` feature catalog; existing PlanRequiredCard behavior preserved | Old links/bookmarks in Reviews map to `?tab=review-requests`. |
 | Outbox | Sending history | Inbox view `outbox` or Review requests sent-history (choose one in Phase 2; recommended: **Inbox → view `outbox`** so all sending channels stay together). | S/M/O | — | Preserve pending/posted/failed/flagged filters. |
 
 ### 4.3 Branches
@@ -120,24 +120,24 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 | Old route | Current surface | New section / tab / filter | Role | Package | Redirect / notes |
 |---|---|---|---|---|---|
 | `/dashboard/analytics` | Analytics shell tabs `overview`, `insights`, `growth`, `staff` | **Growth → Performance**: `overview`→Performance overview; `insights` + AI summary merged into one interpretation panel inside Performance; `growth`→Performance conversion/growth section; `staff`→**Reports → Monthly report → employee mentions** (per spec; `analytics/staff/[id]` becomes employee detail under Reports or contextual drill-down; see §8). | M/O | `analytics` feature API gate; `growth` route gate for GrowthPanel | ↪ `/dashboard/growth?tab=performance&view=overview|insights|growth`; staff→`/dashboard/reports?tab=monthly&section=employee-mentions`. |
-| `/dashboard/analytics/staff/[id]` | Employee profile (reviews attributed, mentions analysis) | **Reports → Monthly report → Employee mentions → employee detail** (or retained contextual drawer) | M/O | analytics API | ↪ `/dashboard/reports?tab=monthly&section=employee-mentions&staff=[id]` (proposed; confirm). |
+| `/dashboard/analytics/staff/[id]` | Employee profile (reviews attributed, mentions analysis) | **Reports → Monthly report → Employee mentions → employee detail/drawer** (preserve staff id) | M/O | analytics API | ↪ `/dashboard/reports?tab=monthly&section=employee-mentions&staff=[id]` |
 | `/dashboard/benchmark` | Benchmark home (saved businesses, own locations, heatmap, focused keywords, themes, AI summary) | **Growth → Visibility** (`?tab=visibility`): local rank, AI-answer visibility, competitors, benchmarking. Reuse Benchmark components inside Visibility; remove separate top-level destination. | M/O; existing `benchmark.view` permission | `benchmarking` route gate; external peers `benchmark_external` | ↪ `/dashboard/growth?tab=visibility&view=benchmark` |
 | `/dashboard/benchmark/compare` | Compare report/evidence/period table | **Growth → Visibility → Compare** (`?tab=visibility&view=compare`); preserve subjects query params. | M/O | `benchmarking` (+ `benchmark_external` for peers) | ↪ `/dashboard/growth?tab=visibility&view=compare&…` |
 | `/dashboard/benchmark/[id]` | Legacy detail redirect to compare | **Growth → Visibility → Compare** with `main=saved:[id]` (keep redirect chain). | M/O | `benchmarking` | ↪ `/dashboard/growth?tab=visibility&view=compare&main=saved:[id]` |
 | `/dashboard/local-rank` | Rank grid / history / competitor overlay | **Growth → Visibility → Rank grid** (`?tab=visibility&view=rank-grid`); reuse component and pay-per-search limits. | M/O | no existing route gate (verify `benchmarking`/`analytics` API) | ↪ `/dashboard/growth?tab=visibility&view=rank-grid` |
-| `/dashboard/ai-visibility` | **Currently hidden redirect to `/dashboard`** (no live page) | Proposed **Growth → Visibility → AI-answer visibility** (`?tab=visibility&view=ai-visibility`) if feature exists; otherwise keep route redirect and list as retired/hidden. | M/O | — | Decision needed: surface vs keep hidden; do not silently drop. |
-| `/dashboard/posts-media` | Posts & Media tabs `posts`, `google` (Live on Google), `recommend` (Recommended); compose, published posts, Google library, recommendations | **Growth → Content** (`?tab=content`): tabs/views `posts`, `google`, `recommend`; add campaigns/content calendar mapping from existing components (CampaignsSection currently on Reviews; see §8). | M/O | `posts` / `media` / `scheduling` feature catalog; no route gate | ↪ `/dashboard/growth?tab=content&view=posts|google|recommend` |
+| `/dashboard/ai-visibility` | **Currently hidden redirect to `/dashboard`** (no live page) | Old route redirects to **Growth → Visibility**; no fake placeholder page until a real AI-answer visibility feature exists. | M/O | — | ↪ `/dashboard/growth?tab=visibility`; feature listed as missing in §8. |
+| `/dashboard/posts-media` | Posts & Media tabs `posts`, `google` (Live on Google), `recommend` (Recommended); compose, published posts, Google library, recommendations | **Growth → Content** (`?tab=content`): views `posts`, `google`, `recommend`; scheduled posts/calendar view is a presentation over existing scheduled posts data (no duplicate review-request campaigns). Marketing campaigns/content calendar beyond scheduled posts do not exist today — see §8 gap list. | M/O | `posts` / `media` / `scheduling` feature catalog; no route gate | ↪ `/dashboard/growth?tab=content&view=posts|google|recommend` |
 | `/dashboard/posts`, `/dashboard/media`, `/dashboard/channels/publish` | Legacy redirects to `/dashboard/posts-media` | **Growth → Content** | M/O | — | Redirect chain → `/dashboard/growth?tab=content&view=posts` |
 | `/dashboard/growth` | Currently redirects to `/dashboard/analytics?tab=growth` | Repurpose as the **Growth section** route (`/dashboard/growth?tab=performance` default). | M/O | `growth` route gate (existing surface path stays matched) | New section landing; old redirect semantics updated. |
-| `/dashboard/channels/foodics` | Foodics hub tabs: overview (analytics), branches mapping, products, menu, settings | **Settings → Connections → Foodics** for connection/settings; **Growth → Performance / Content** for analytics/menu/products (decision needed; see §8); preserve all tabs/components without deleting data. | O for Settings; M for Growth views | `integrations_api` route gate | ↪ via per-tab mapping to `/dashboard/settings?tab=connections&channel=foodics` or Growth views; confirm target for products/menu. |
+| `/dashboard/channels/foodics` | Foodics hub tabs: overview (analytics), branches mapping, products, menu, settings | Connections/settings + branch mapping → **Settings → Connections → Foodics**; overview → **Growth → Performance**; products/menu → **Growth → Content → Menu & products**; preserve all tabs/components without deleting data. | O for Settings; M for Growth views | `integrations_api` route gate | Per-tab redirects to sections above; see §5. |
 
 ### 4.6 Reports
 
 | Old route | Current surface | New section / tab / filter | Role | Package | Redirect / notes |
 |---|---|---|---|---|---|
-| `/dashboard/reports` | Monthly location reports: generate, preview, download, delete; generate all; portfolio PDF; archive/history list; preview dialog | **Reports → Monthly report** (default) and **Reports → History & scheduling** (existing archive list/sent status; scheduling UI new—see §8). Keep preview/download/delete/generate endpoints unchanged. | **Open — proposed M/O** (was package-gated reports) | `reports` route gate | Keep `/dashboard/reports` as Reports home; optional `?tab=monthly|history`. |
-| Report sections: review topics, employee mentions, branch performance, protection outcomes, review-request impact | Existing across Analytics (`InsightsPanel`, `StaffPanel`, topics), customer feedback, protection/guard data, review requests/campaigns | **Reports → Monthly report** sections (reuse existing report PDF sections + analytics components as report sections); remove separate nav pages (e.g. `/reviews/issues`, analytics staff/mentions). | M/O | `reports` (+ feature-specific data access) | Map old routes to `?tab=monthly&section=…`; no new backend features, only composition. |
-| Custom reports & export / export | Not a current standalone page; current reports page supports PDF/HTML download per generated report and portfolio PDF | **Reports → Custom reports & export** — new tab composed over existing report generation/export endpoints; if no custom builder exists, list as missing feature (not invented). | M/O | `reports` | Decide scope before Phase 2; existing download/portfolio behavior must remain. |
+| `/dashboard/reports` | Monthly location reports: generate, preview, download, delete; generate all; portfolio PDF; archive/history list; preview dialog | **Reports → Monthly report** (default) and **Reports → History & scheduling** (existing archive list/sent status; scheduling UI is a gap — see §8). Keep preview/download/delete/generate endpoints unchanged. | M/O | `reports` route gate | Keep `/dashboard/reports` as Reports home; optional `?tab=monthly|history`. |
+| Report sections: review topics, employee mentions, branch performance, protection outcomes, review-request impact | Existing across Analytics (`InsightsPanel`, `StaffPanel`, topics), customer feedback, protection/guard data, review requests/campaigns | **Reports → Monthly report** sections (reuse existing report PDF sections + analytics components as report sections); remove separate nav pages (`/reviews/issues`, `/issues`, analytics staff/mentions). | M/O | `reports` (+ feature-specific data access) | Map old routes to `?tab=monthly&section=…`; no new backend features, only composition. |
+| Custom reports & export / export | Not a current standalone page; current reports page supports PDF/HTML download per generated report and portfolio PDF | **Reports → Custom reports & export** = export center over existing monthly report capabilities (per-report PDF/HTML download, portfolio PDF, credit/email status); no fake custom builder. A true custom report builder is a missing feature, listed in §8. | M/O | `reports` | Existing download/portfolio behavior must remain unchanged. |
 
 ### 4.7 Settings
 
@@ -150,8 +150,8 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 | `/dashboard/memory` | Memory (statuses, pending etc.) | **Settings → AI & automations → Brand knowledge** (internal feature name memory; remove user-facing “Memory” label); preserve tabs/filters as subviews. | O | — (verify feature key) | ↪ `/dashboard/settings?tab=ai-automations&view=memory` |
 | `/dashboard/databank`, `/dashboard/databank/new` | Databank knowledge base (files/website/text ingest, sources, documents) | **Settings → AI & automations → Brand knowledge / Knowledge base** (remove user-facing “Databank” label); preserve ingest, edit, regenerate, delete. | O | `databank` route gate (+ `crawler` for website crawl) | ↪ `/dashboard/settings?tab=ai-automations&view=databank` |
 | `/dashboard/business-intake` | Business intake view (`focus`/`q` params; brand knowledge onboarding) | **Settings → AI & automations → Business intake / Brand knowledge** (preserve query focus; contextual link from onboarding can still open it). | O | — | ↪ `/dashboard/settings?tab=ai-automations&view=business-intake` |
-| `/dashboard/templates` | Redirect to WhatsApp templates | **Settings → AI & automations → Reply/message templates** or **Settings → Connections → WhatsApp templates** (pick one; see §8); keep old redirect chain. | O | — | Old route currently `/dashboard/channels/whatsapp?tab=templates`; confirm final target. |
-| `/dashboard/catalog` | Redirect to WhatsApp catalog | **Settings → Connections → WhatsApp → Catalog** (or Growth > Content if product catalog is treated as content; decision needed). | O | `social_inbox` / `integrations_api` as API enforces | Current redirect to `/dashboard/channels/whatsapp?tab=catalog`; keep behavior until decision. |
+| `/dashboard/templates` | Redirect to WhatsApp templates | **Settings → Connections → WhatsApp → Templates** (WhatsApp message templates are channel assets). Generic reply templates live separately in **Settings → AI & automations → Reply templates**. Keep old redirect chain. | O | `social_inbox` | Old route → `/dashboard/settings?tab=connections&channel=whatsapp&view=templates`. |
+| `/dashboard/catalog` | Redirect to WhatsApp catalog | **Settings → Connections → WhatsApp → Catalog** (channel-specific product catalog, kept with WhatsApp assets; not Growth Content). | O | `social_inbox` / `integrations_api` as API enforces | Old route → `/dashboard/settings?tab=connections&channel=whatsapp&view=catalog`. |
 | `/dashboard/channels/[slug]/settings` | Channel-specific settings (auto-reply/AI/automation/token settings) | Split: **Settings → Connections** for connection/config; **Settings → AI & automations** for reply style/approval/automation per channel; **Customers → Inbox** for channel inbox view. | O for settings; existing channel permissions | channel/feature gates | Need per-field split table in Phase 2; do not lose any toggle. |
 | `/dashboard/channels` | Connections hub: Google section, messaging channels, Foodics, Meta/X connect/disconnect | **Settings → Connections** (Google, WhatsApp, Instagram, Facebook, X, Foodics, payment/POS, API/MCP). | O (or existing connect permission behavior) | `social_inbox` for social channels, `integrations_api` for Foodics; route itself currently ungated? verify | ↪ `/dashboard/settings?tab=connections` |
 | `/dashboard/channels/whatsapp` | Tabs `profile`, `numbers`, `settings`, `catalog`, `templates` | **Settings → Connections → WhatsApp** for profile/numbers/settings/connect; **Settings → AI & automations** for message reply AI/automation if present; templates/catalog mapping as above (see §8). | O | `social_inbox` | Old paths `/templates`→`?tab=templates`, `/catalog`→`?tab=catalog` preserved via redirects. |
@@ -183,26 +183,26 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 
 | Hub / tab | Old route | Proposed target |
 |---|---|---|
-| WhatsApp profile/numbers/settings | `/dashboard/channels/whatsapp?tab=…` | Settings → Connections → WhatsApp |
-| WhatsApp templates | `/dashboard/channels/whatsapp?tab=templates` | Settings → AI & automations (templates) **or** Connections → WhatsApp (decide; see §8) |
-| WhatsApp catalog | `/dashboard/channels/whatsapp?tab=catalog` | Settings → Connections → WhatsApp → Catalog (or Growth → Content; decide) |
+| WhatsApp profile/numbers/settings | `/dashboard/channels/whatsapp?tab=…` | Settings → Connections → WhatsApp → Profile / Numbers / Settings |
+| WhatsApp templates | `/dashboard/channels/whatsapp?tab=templates` | Settings → Connections → WhatsApp → Templates (reply templates live separately under AI & automations) |
+| WhatsApp catalog | `/dashboard/channels/whatsapp?tab=catalog` | Settings → Connections → WhatsApp → Catalog |
 | WhatsApp connect | `/dashboard/channels/whatsapp/connect` | Settings → Connections → WhatsApp connect flow |
-| Instagram profile/settings | `/dashboard/channels/instagram` | Settings → Connections → Instagram |
-| Instagram audience | `/dashboard/channels/instagram` | Growth → Performance/Visibility audience view (decide) |
+| Instagram profile/settings | `/dashboard/channels/instagram` | Settings → Connections → Instagram → Profile / Settings |
+| Instagram audience | `/dashboard/channels/instagram` | Growth → Performance → Audience view (channel=instagram) |
 | Instagram leads | `/dashboard/channels/instagram` | Customers → Customers & leads → pipeline (filter channel=instagram) |
-| Instagram posts | `/dashboard/channels/instagram` | Growth → Content (or Customers → Inbox? existing hub shows IG posts) — confirm subview behavior |
+| Instagram posts | `/dashboard/channels/instagram` | Growth → Content → Instagram posts |
 | Instagram comments | `/dashboard/channels/instagram` | Customers → Inbox → channel=instagram&view=comments |
-| Facebook profile/settings | `/dashboard/channels/facebook` | Settings → Connections → Facebook |
+| Facebook profile/settings | `/dashboard/channels/facebook` | Settings → Connections → Facebook → Profile / Settings |
 | Facebook messages | `/dashboard/channels/facebook` | Customers → Inbox → channel=facebook |
-| Facebook posts | `/dashboard/channels/facebook` | Growth → Content |
+| Facebook posts | `/dashboard/channels/facebook` | Growth → Content → Facebook posts |
 | Facebook comments | `/dashboard/channels/facebook` | Customers → Inbox → channel=facebook&view=comments |
-| X Overview | `/dashboard/channels/x` | Growth → Performance (X analytics) |
-| X Mentions | `/dashboard/channels/x` | Customers → Inbox → channel=x&view=mentions (and/or Today Needs decision) |
-| X Settings | `/dashboard/channels/x` | Settings → Connections → X |
-| Foodics overview | `/dashboard/channels/foodics` | Growth → Performance (POS items/metrics) — decide |
-| Foodics branches | `/dashboard/channels/foodics` | Branches → All branches mapping — decide |
-| Foodics products/menu | `/dashboard/channels/foodics` | Growth → Content or Branches profile — decide |
-| Foodics settings | `/dashboard/channels/foodics` | Settings → Connections → Foodics |
+| X Overview | `/dashboard/channels/x` | Growth → Performance → X analytics view |
+| X Mentions | `/dashboard/channels/x` | Customers → Inbox → channel=x&view=mentions (actionable items also surface in Today → Needs decision) |
+| X Settings | `/dashboard/channels/x` | Settings → Connections → X (auto-reply rules link to Settings → AI & automations) |
+| Foodics overview | `/dashboard/channels/foodics` | Growth → Performance → Foodics overview (POS metrics) |
+| Foodics branches | `/dashboard/channels/foodics` | Settings → Connections → Foodics → Branches (link Foodics branches to Sayvors branches) |
+| Foodics products/menu | `/dashboard/channels/foodics` | Growth → Content → Menu & products |
+| Foodics settings | `/dashboard/channels/foodics` | Settings → Connections → Foodics → Settings |
 
 ## 6. Role visibility matrix
 
@@ -215,7 +215,7 @@ Legend: **Role** = target UI visibility per spec (`S` Staff, `M` Manager, `O` Ow
 | Branches | — | ✓ | ✓ |
 | Protection | — | ✓ | ✓ |
 | Growth | — | ✓ | ✓ |
-| Reports | ? (decide) | ? (decide) | ✓ (proposed) |
+| Reports | — | ✓ | ✓ |
 | Settings | — | — | ✓ |
 | Help / Ask Sayvors / Notifications | ✓ | ✓ | ✓ |
 
@@ -255,26 +255,36 @@ New section routes must carry equivalent permissions for each tab/action, and ol
 
 ### 7.2 Catalog features that apply to new tabs/sections but currently have no route-level gate
 
-Keep API enforcement unchanged; **confirm which of these should hide tabs vs show the contextual upgrade card** before Phase 2:
+Keep API enforcement unchanged. Applying the §8 package visibility decision to these catalog features:
 `brand_protection` (Protection brand tab/actions), `review_requests` (Customers → Review requests), `ticket_assignment` (Inbox ticket assignment), `analytics` (Growth performance), `posts`/`media`/`scheduling` (Growth content), `reviews`/`ai_replies` (Customers Inbox replies), `benchmark_external` (Visibility competitor peers), `crawler` (Brand knowledge website crawl), `databank`, `growth`, `leads`, `guard`, `reports`, `verifications`, `integrations_api`, `social_inbox`.
 
-Policy proposed for Phase 2: if a whole tab is outside the package, do not show the tab in nav; if the section is mixed, show one contextual upgrade card inside the section (not a crown on every row). API `PlanGate`/`PlanRequiredCard` checks stay.
+Phase 2 policy: if a whole tab/section is outside the package, hide it from navigation/tabs; if the section is mixed, show one contextual upgrade card inside the section (not a crown on every row). A deep link to a hidden tab opens the parent section with that one upgrade card; API `PlanGate`/`PlanRequiredCard` checks stay the enforcement point.
 
-## 8. Open items / cannot-map-yet (must resolve before/while building; do not silently drop)
+## 8. Resolved decisions + remaining implementation gaps
 
-1. **Reports role visibility** — spec does not state whether Staff/Manager see Reports. Proposed: Manager + Owner/Admin, package `reports`. Confirm.
-2. **New Reports tabs** — `Custom reports & export` and `History & scheduling` have no standalone current pages. Existing capabilities: monthly generate/preview/download/delete, generate all, portfolio PDF, archive/history list, `sent_at`/emailed status. Decide whether new tabs are compositions of those or future features (do not invent behavior).
-3. **Review topics / Review issues placement** — `/reviews/issues`, `/issues` (hidden legacy) could be Reports section (`review-topics`) or Growth Performance live interpretation panel. Spec says report sections; choose and redirect both.
-4. **Employee mentions / Staff analytics** — `/dashboard/analytics?tab=staff` and `/analytics/staff/[id]` move to Reports section or stay Growth Performance drill-down? Spec lists employee mentions under report sections; confirm.
-5. **Campaigns & content calendar** — `CampaignsSection` currently renders inside Reviews page (review-request campaigns); Growth → Content includes campaigns/media/calendar. Decide whether review-request campaigns stay Customers → Review requests and what becomes Growth → Content campaigns/calendar (no new feature).
-6. **Channel hub subviews lacking direct IA homes** — WhatsApp catalog/templates, Instagram audience/posts/comments, Facebook posts/comments, X overview analytics, Foodics overview/branches/products/menu. Proposed targets in §5; all need product confirmation so no existing feature disappears.
-7. **Duplicates** — spec says move Duplicates to Protection; no standalone `/dashboard/duplicates` route found in current route scan. Verify where duplicate branches logic lives (Locations/Guard components) and map it.
-8. **Branch profile sections** — photos, posts, questions, action links, temporary closure exist across Locations/Google media/posts; confirm exact source components before composing the single Profile editor.
-9. **`ai-visibility`** — currently a redirect to `/dashboard` with no live page/feature. Confirm keep hidden/redirected or surface under Growth → Visibility; list explicitly either way.
-10. **Legacy string links with no route** — `/dashboard/leadership`, `/dashboard/benchmarking`, `/dashboard/connect`, `/dashboard/leads-archive` appear in code/tests but no page route exists. Determine whether they are real links, tests/fixtures, or legacy names; redirect only real links.
-11. **Verification home** — spec allows Settings or action-only alert; proposed Settings → Connections with old route redirect, plus contextual alert. Confirm.
-12. **Global search scope** — must index every section, tab, branch, customer, ticket, feature, setting. Need data-source inventory for tabs/settings/features before Phase 1 shell work.
-13. **Package visibility policy** — spec says features outside package do not appear in navigation + one contextual upgrade card; confirm behavior for deep links to hidden tabs (redirect to section with upgrade card vs 404/upgrade page) while keeping API enforcement.
+Decided for best UX; all preserve existing behavior and gates.
+
+1. **Reports visibility** — **Manager + Owner/Admin**, package `reports`. Staff do not see Reports (Staff = Today + Customers).
+2. **Reports tabs** — `Monthly report` is the full existing monthly report generator/archive flow; `History & scheduling` shows the existing archive/versions + emailed/sent status and the automatic monthly cadence. `Custom reports & export` is an **export center** over existing capabilities (per-report PDF/HTML, portfolio PDF, archive download). A real custom report builder and user-configurable scheduling do not exist today; they are listed as missing features below, not stubbed.
+3. **Review topics / Review issues** — `/dashboard/reviews/issues` and `/dashboard/issues` redirect to **Reports → Monthly report → `review-topics`**. The live topic/AI interpretation stays inside **Growth → Performance → Interpretation panel** using existing `InsightsPanel`; no separate page.
+4. **Employee mentions / Staff analytics** — `/dashboard/analytics?tab=staff` and `/dashboard/analytics/staff/[id]` move to **Reports → Monthly report → `employee-mentions`**; employee profile opens as contextual drill-down/drawer with the staff id preserved in the query.
+5. **Campaigns** — `CampaignsSection` is **review-request campaigns** and moves with them into **Customers → Review requests**. They are not duplicated into Growth. Growth → Content contains Posts, Live on Google, Recommended, media/composer, and scheduled posts; a calendar view of scheduled posts can be a presentation of existing scheduled posts. Marketing campaigns/content calendar beyond that are missing features (below).
+6. **Channel hub subviews** — targets fixed in §5: channel assets/profile/settings live in **Settings → Connections** (WhatsApp templates/catalog stay with WhatsApp); social inbox/messages/comments/mentions live in **Customers → Inbox**; social posts and Foodics menu/products live in **Growth → Content**; audience and Foodics overview live in **Growth → Performance**; Foodics branch mapping lives under **Settings → Connections → Foodics**.
+7. **Duplicates** — home is **Protection → Scanning & monitoring**. No standalone route exists today; Phase 2 finds the existing duplicate-check components and embeds them there (no behavior change).
+8. **Branch Profile editor** — built from existing pieces: Locations tab sections + Google media gallery/photos + posts + Google questions + services + action links + temporary closure components wherever they currently live. No new data model; Phase 2 does component-level source mapping before composing.
+9. **`ai-visibility`** — there is no live page/feature today (it redirects to `/dashboard`). Old route will redirect to **Growth → Visibility**; do not render a fake page until a real AI visibility feature exists. It is listed as missing below, not dropped.
+10. **Legacy string links** — `/dashboard/leadership`, `/dashboard/benchmarking`, `/dashboard/connect`, `/dashboard/leads-archive` are not registered routes (appear only in code/tests strings). Phase 1 checks whether any live link uses them; redirect only real links.
+11. **Verification** — home is **Settings → Connections → Verification**; old route redirects there. Action-required verification appears as a contextual alert in Today/Protection with a link.
+12. **Global search** — Phase 1 builds one search index/registry over: six sections + Settings tabs, every branch, customer, ticket, feature entry and setting anchor. Header search routes to the new section/tab/filter.
+13. **Package visibility policy** — features outside the package are hidden from navigation/tabs; a deep link to a hidden tab opens the parent section with **one contextual upgrade card**; API entitlement checks remain the enforcement point. No crown on every nav row.
+
+### Remaining missing features (not implemented today; do not fake in UI)
+
+- Custom report builder (only export/download of generated reports exists).
+- User-configurable report scheduling UI (existing backend cadence/sent status only).
+- Marketing campaigns dashboard and full content calendar beyond scheduled posts.
+- Live AI visibility page (route currently hidden).
+- Possibly parts of the branch Profile editor not currently exposed as a single surface (photos/posts/questions/action links/temporary closure must be composed from existing components during Phase 2).
 
 ## 9. Phase 0 exit checklist
 
@@ -282,6 +292,6 @@ Policy proposed for Phase 2: if a whole tab is outside the package, do not show 
 - [x] Inventory current sidebar entries, hub tabs, key filters/query params.
 - [x] Map every route to target section/tab/filter with role/package notes.
 - [x] List open decisions/unmapped items without dropping features.
-- [ ] Product decisions on §8 items (needed before Phase 1/2 routes are finalized).
+- [x] Recommendations adopted for all §8 items (see §8 resolved decisions).
 - [x] Baseline commit recorded: `f6a1544d`.
 - [x] No code/UI/API/DB changes made; nothing pushed.
