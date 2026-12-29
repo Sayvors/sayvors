@@ -1546,7 +1546,10 @@ def _wait_for_react_hydration(page) -> None:
             const hydrated = (el) => !!el && Object.keys(el).some(
                 (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
             );
-            if (!hydrated(input) || !hydrated(submit)) return false;
+            if (!hydrated(submit)) return false;
+            // Some pages (e.g. the onboarding welcome step) have no input yet.
+            if (!input) return true;
+            if (!hydrated(input)) return false;
             const form = input.closest('form');
             if (form) {
                 const key = Object.keys(form).find(
