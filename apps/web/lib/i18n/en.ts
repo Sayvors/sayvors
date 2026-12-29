@@ -1778,6 +1778,7 @@ const en = {
       sub: "Everything Sayvors knows about your business, grouped by what it applies to.",
       tabs: {
         account: "Account",
+        accountData: "Account data",
         google: "Google locations",
         social: "Social channels",
         leads: "Lead automation",

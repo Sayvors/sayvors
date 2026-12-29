@@ -27,7 +27,13 @@ import {
   type UsageItem,
 } from "@/lib/api-profile";
 
-export default function ProfilePage() {
+export default function ProfilePage({
+  embedded = false,
+}: {
+  /** Rendered inside Settings → Account & team: drop the page chrome and
+   *  its own scroll container so the Settings page scrolls. */
+  embedded?: boolean;
+} = {}) {
   const { t, setLocale } = useI18n();
   const pf = t.profile;
   const { refreshAuth } = useAuth();
@@ -162,8 +168,14 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="h-full overflow-y-auto">
-        <div className="flex min-h-[60vh] items-center justify-center p-6">
+      <div className={embedded ? "" : "h-full overflow-y-auto"}>
+        <div
+          className={
+            embedded
+              ? "flex min-h-[240px] items-center justify-center p-6"
+              : "flex min-h-[60vh] items-center justify-center p-6"
+          }
+        >
           <LogoLoader size={56} label={pf.loadingLabel} showText />
         </div>
       </div>
@@ -172,8 +184,14 @@ export default function ProfilePage() {
 
   if (error || !profile) {
     return (
-      <div className="h-full overflow-y-auto">
-        <div className="w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
+      <div className={embedded ? "" : "h-full overflow-y-auto"}>
+        <div
+          className={
+            embedded
+              ? "w-full"
+              : "w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6"
+          }
+        >
           <div
             role="alert"
             className="rounded-[8px] bg-white p-8 text-center shadow-[0_18px_44px_-30px_rgba(61,29,110,0.45)] ring-1 ring-red-200 dark:bg-[#1b1530]"
@@ -196,13 +214,27 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="w-full space-y-5 px-4 py-4 sm:px-6 sm:py-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className={embedded ? "" : "h-full overflow-y-auto"}>
+      <div
+        className={
+          embedded
+            ? "w-full space-y-4"
+            : "w-full space-y-5 px-4 py-4 sm:px-6 sm:py-6"
+        }
+      >
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <Breadcrumbs items={[{ label: pf.crumbsDash, href: "/dashboard" }, { label: pf.crumbsAcct }]} />
-            <h1 className="mt-2 text-[26px] font-black tracking-tight text-ink dark:text-fog sm:text-[30px]">
-              {pf.title}
+            {!embedded && (
+              <Breadcrumbs items={[{ label: pf.crumbsDash, href: "/dashboard" }, { label: pf.crumbsAcct }]} />
+            )}
+            <h1
+              className={
+                embedded
+                  ? "text-[18px] font-bold tracking-tight text-ink dark:text-fog sm:text-[20px]"
+                  : "mt-2 text-[26px] font-black tracking-tight text-ink dark:text-fog sm:text-[30px]"
+              }
+            >
+              {embedded ? t.nav.profile : pf.title}
             </h1>
             <p className="mt-0.5 max-w-xl text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
               {pf.sub}

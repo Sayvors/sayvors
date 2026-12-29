@@ -64,7 +64,9 @@ vi.mock("@/components/billing/PlanGate", () => ({
   ),
 }));
 vi.mock("@/app/dashboard/channels/page", () => ({
-  default: () => <div data-testid="channels-page" />,
+  default: ({ embedded }: { embedded?: boolean }) => (
+    <div data-testid="channels-page" data-embedded={String(Boolean(embedded))} />
+  ),
 }));
 vi.mock("@/components/channels/whatsapp/WhatsAppHub", () => ({
   WhatsAppHubSuspense: () => <div data-testid="whatsapp-hub" />,
@@ -100,10 +102,14 @@ vi.mock("@/app/dashboard/verification/page", () => ({
   default: () => <div data-testid="verification-page" />,
 }));
 vi.mock("@/app/dashboard/profile/page", () => ({
-  default: () => <div data-testid="profile-page" />,
+  default: ({ embedded }: { embedded?: boolean }) => (
+    <div data-testid="profile-page" data-embedded={String(Boolean(embedded))} />
+  ),
 }));
 vi.mock("@/app/dashboard/team/page", () => ({
-  default: () => <div data-testid="team-page" />,
+  default: ({ embedded }: { embedded?: boolean }) => (
+    <div data-testid="team-page" data-embedded={String(Boolean(embedded))} />
+  ),
 }));
 vi.mock("@/app/dashboard/memory/page", () => ({
   default: () => <div data-testid="memory-page" />,
@@ -273,6 +279,77 @@ describe("Settings access gate", () => {
 });
 
 describe("Settings IA routing", () => {
+  it("keeps account data, channel data deletion and privacy together on Account data", async () => {
+    renderSettings("/dashboard/settings?tab=accountTeam");
+    expect(await screen.findByRole("tab", { name: en.reviews.settings.tabs.accountData })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText("Business country")).toBeInTheDocument();
+    expect(await screen.findByText(en.reviews.settings.danger.title)).toBeInTheDocument();
+    expect(await screen.findByText(en.reviews.settings.privacy.title)).toBeInTheDocument();
+    expect(screen.queryByTestId("channels-page")).not.toBeInTheDocument();
+  });
+
+  it("does not show account data, deletion or privacy on Profile or Team", async () => {
+    const profile = renderSettings("/dashboard/settings?tab=accountTeam&view=profile");
+    expect(await screen.findByTestId("profile-page")).toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.danger.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.privacy.title)).not.toBeInTheDocument();
+    expect(screen.queryByText("Business country")).not.toBeInTheDocument();
+    profile.unmount();
+
+    renderSettings("/dashboard/settings?tab=accountTeam&view=members");
+    expect(await screen.findByTestId("team-page")).toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.danger.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.privacy.title)).not.toBeInTheDocument();
+  });
+
+  it("embeds channels in Connections and keeps MCP on its own sub-tab", async () => {
+    const first = renderSettings("/dashboard/settings?tab=connections");
+    const channels = await screen.findByTestId("channels-page");
+    expect(channels).toHaveAttribute("data-embedded", "true");
+    expect(screen.queryByTestId("mcp-connections")).not.toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.danger.title)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.reviews.settings.privacy.title)).not.toBeInTheDocument();
+    first.unmount();
+
+    renderSettings("/dashboard/settings?tab=connections&view=api");
+    expect(await screen.findByTestId("mcp-connections")).toBeInTheDocument();
+    expect(screen.queryByTestId("channels-page")).not.toBeInTheDocument();
+  });
+
+  it("renders Profile and Team embedded under the Account & team sub-tabs", async () => {
+    const profile = renderSettings("/dashboard/settings?tab=accountTeam&view=profile");
+    expect(await screen.findByTestId("profile-page")).toHaveAttribute(
+      "data-embedded",
+      "true",
+    );
+    expect(
+      screen.getByRole("tablist", { name: en.ia.tabs.accountTeam }),
+    ).toBeInTheDocument();
+    profile.unmount();
+
+    renderSettings("/dashboard/settings?tab=accountTeam&view=members");
+    expect(await screen.findByTestId("team-page")).toHaveAttribute(
+      "data-embedded",
+      "true",
+    );
+  });
+
+  it("puts the Settings tabs on the right side of an inset header", async () => {
+    renderSettings("/dashboard/settings");
+    const tablist = await screen.findByRole("tablist", {
+      name: en.reviews.settings.tabs.sectionsAria,
+    });
+    expect(tablist.className).toContain("sm:flex-none");
+    expect(tablist.parentElement?.className).toContain("justify-between");
+    const header = tablist.parentElement?.parentElement;
+    expect(header?.className).toContain("mx-4");
+    expect(header?.className).toContain("sm:mx-6");
+    expect(header?.className).toContain("rounded-[8px]");
+  });
+
   it("maps legacy tab aliases and opens the matching sub-view", async () => {
     renderSettings("/dashboard/settings?tab=billing&view=plans");
 

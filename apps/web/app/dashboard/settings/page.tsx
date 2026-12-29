@@ -776,47 +776,51 @@ export default function SettingsPage() {
     <div className="h-full overflow-y-auto">
       {/* Sticky header: the location selector and save state stay reachable
           while scrolling a page this long. */}
-      <div className="sticky top-0 z-10 border-b border-ink/[0.06] bg-white/95 px-4 py-4 backdrop-blur-sm sm:px-6 dark:border-fog/[0.06] dark:bg-ink/95">
+      <div className="sticky top-2 z-10 mx-4 rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.06] dark:bg-ink sm:mx-6 sm:px-4 sm:py-4">
         <Breadcrumbs items={[{ label: st.crumbs }]} />
-        <div className="mt-2">
-          <h1 className="text-[20px] font-bold text-ink dark:text-fog">{st.title}</h1>
-          <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
-            {st.sub}
-          </p>
-        </div>
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h1 className="text-[18px] font-bold text-ink dark:text-fog sm:text-[20px]">
+              {st.title}
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[13px] text-ink/65 dark:text-fog/65 sm:block">
+              {st.sub}
+            </p>
+          </div>
 
-        {/* Domain tabs. The Google tab only appears when a Google Business
-            Profile is actually connected -- offering a location picker to a
-            tenant who has none is the confusion this replaces. */}
-        <nav
-          role="tablist"
-          aria-label={st.tabs.sectionsAria}
-          className="mt-4 flex flex-wrap gap-1"
-        >
-          {(
-            [
-              { key: "accountTeam", label: t.ia.tabs.accountTeam },
-              { key: "connections", label: t.ia.tabs.connections },
-              { key: "aiAutomations", label: t.ia.tabs.aiAutomations },
-              { key: "planBilling", label: t.ia.tabs.planBilling },
-            ] as const
-          ).map((tb) => (
-            <button
-              key={tb.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === tb.key}
-              onClick={() => navigateSettings(tb.key)}
-              className={`rounded-[8px] border px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] ${
-                tab === tb.key
-                  ? "border-ink/15 bg-ink/[0.06] text-ink dark:border-fog/20 dark:bg-fog/[0.08] dark:text-fog"
-                  : "border-transparent text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
-              }`}
-            >
-              {tb.label}
-            </button>
-          ))}
-        </nav>
+          {/* Domain tabs. The Google tab only appears when a Google Business
+              Profile is actually connected -- offering a location picker to a
+              tenant who has none is the confusion this replaces. */}
+          <nav
+            role="tablist"
+            aria-label={st.tabs.sectionsAria}
+            className="flex min-w-0 flex-1 flex-wrap gap-1 sm:flex-none"
+          >
+            {(
+              [
+                { key: "accountTeam", label: t.ia.tabs.accountTeam },
+                { key: "connections", label: t.ia.tabs.connections },
+                { key: "aiAutomations", label: t.ia.tabs.aiAutomations },
+                { key: "planBilling", label: t.ia.tabs.planBilling },
+              ] as const
+            ).map((tb) => (
+              <button
+                key={tb.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === tb.key}
+                onClick={() => navigateSettings(tb.key)}
+                className={`rounded-[8px] border px-2.5 py-1 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] sm:px-3 sm:py-1.5 sm:text-[12px] ${
+                  tab === tb.key
+                    ? "border-ink/15 bg-ink/[0.06] text-ink dark:border-fog/20 dark:bg-fog/[0.08] dark:text-fog"
+                    : "border-transparent text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
+                }`}
+              >
+                {tb.label}
+              </button>
+            ))}
+          </nav>
+        </div>
       </div>
 
       <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
@@ -923,21 +927,26 @@ export default function SettingsPage() {
       ) : (
         <>
           {tab === "accountTeam" && (
-            <div className="flex flex-wrap gap-1.5">
+            <div
+              role="tablist"
+              aria-label={t.ia.tabs.accountTeam}
+              className="inline-flex flex-wrap gap-1 rounded-[8px] bg-ink/[0.04] p-1 dark:bg-fog/[0.06]"
+            >
               {[
-                { key: "", label: st.tabs.account },
+                { key: "", label: st.tabs.accountData },
                 { key: "profile", label: t.nav.profile },
                 { key: "members", label: t.header.team },
               ].map((item) => (
                 <button
                   key={item.key || "default"}
                   type="button"
+                  role="tab"
+                  aria-selected={subView === item.key}
                   onClick={() => navigateSettings("accountTeam", item.key)}
-                  aria-pressed={subView === item.key}
-                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                  className={`min-h-8 rounded-[6px] px-3 py-1 text-[11.5px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 sm:min-h-9 sm:px-3.5 sm:text-[12px] ${
                     subView === item.key
-                      ? "bg-deep-violet text-white"
-                      : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
+                      ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+                      : "text-ink/65 hover:bg-white/60 hover:text-ink/80 dark:text-fog/65 dark:hover:bg-ink/40"
                   }`}
                 >
                   {item.label}
@@ -947,12 +956,12 @@ export default function SettingsPage() {
           )}
           {tab === "accountTeam" && subView === "profile" && (
             <Suspense fallback={<LogoLoader size={24} />}>
-              <ProfilePage />
+              <ProfilePage embedded />
             </Suspense>
           )}
           {tab === "accountTeam" && subView === "members" && (
             <Suspense fallback={<LogoLoader size={24} />}>
-              <TeamPage />
+              <TeamPage embedded />
             </Suspense>
           )}
           {tab === "accountTeam" && subView !== "profile" && subView !== "members" && (
@@ -1098,10 +1107,43 @@ export default function SettingsPage() {
             </Suspense>
           )}
 
+          {/* Connections sub-navigation: channels and AI connections (MCP) */}
+          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
+            <div
+              role="tablist"
+              aria-label={t.ia.tabs.connections}
+              className="inline-flex flex-wrap gap-1 rounded-[8px] bg-ink/[0.04] p-1 dark:bg-fog/[0.06]"
+            >
+              {[
+                { key: "", label: t.nav.channels, active: subView !== "api" },
+                { key: "api", label: t.ia.features.apiMcp, active: subView === "api" },
+              ].map((item) => (
+                <button
+                  key={item.key || "channels"}
+                  type="button"
+                  role="tab"
+                  aria-selected={item.active}
+                  onClick={() => navigateSettings("connections", item.key)}
+                  className={`min-h-8 rounded-[6px] px-3 py-1 text-[11.5px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 sm:min-h-9 sm:px-3.5 sm:text-[12px] ${
+                    item.active
+                      ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+                      : "text-ink/65 hover:bg-white/60 hover:text-ink/80 dark:text-fog/65 dark:hover:bg-ink/40"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Connections hub: one place for Google, WhatsApp, social, Foodics and API/MCP */}
           {tab === "connections" && isAdmin && !channelParam && (
             <Suspense fallback={<LogoLoader size={24} />}>
-              {subView === "verification" ? <VerificationPage /> : <ChannelsPage />}
+              {subView === "verification" ? (
+                <VerificationPage />
+              ) : subView !== "api" ? (
+                <ChannelsPage embedded />
+              ) : null}
             </Suspense>
           )}
           {tab === "connections" && isAdmin && channelParam === "whatsapp" && (
@@ -1558,39 +1600,9 @@ export default function SettingsPage() {
           </>
           )}
 
-          {/* ── Social channels ───────────────────────────────────────── */}
-          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
-            <Section
-              eyebrow={st.social.eyebrow}
-              title={st.social.title}
-              subtitle={st.social.sub}
-            >
-              {metaConnections.length === 0 ? (
-                <p className="text-[12px] text-ink/65 dark:text-fog/65">
-                  {st.social.empty}
-                </p>
-              ) : (
-                <ul className="divide-y divide-ink/[0.06] dark:divide-fog/[0.06]">
-                  {metaConnections.map((c) => (
-                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-ink dark:text-fog">
-                          {PROVIDER_LABELS[c.provider] ?? c.provider}
-                        </p>
-                        <p className="text-[11px] text-ink/65 dark:text-fog/65">
-                          {fill(st.social.connectedOn, { date: new Date(c.created_at).toLocaleDateString(dateLocale) })} · {c.status}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          )}
-
           {/* ── Lead automation ────────────────────────────────────────── */}
           {tab === "aiAutomations" && (!subView || subView === "lead-automation") && <LeadSettingsSection />}
-          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
+          {tab === "connections" && isAdmin && !channelParam && subView === "api" && (
             <div className="space-y-4">
               <McpConnections />
             </div>
@@ -1599,7 +1611,7 @@ export default function SettingsPage() {
       {/* Danger zone — the only place a disconnect also deletes data. The
           channels-page dialog intentionally disconnects without wiping.
           Lives under Social channels because it destroys channel data. */}
-      {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
+      {tab === "accountTeam" && subView !== "profile" && subView !== "members" && (
       <Section
         tone="danger"
         eyebrow={st.danger.eyebrow}
@@ -1643,7 +1655,8 @@ export default function SettingsPage() {
       </Section>
       )}
 
-      {/* ── Data & privacy (GDPR) — merged with danger zone ─────── */}
+      {/* ── Data & privacy (GDPR) — under Account & team → Account data ─────── */}
+      {tab === "accountTeam" && subView !== "profile" && subView !== "members" && (
       <Section
         tone="danger"
         eyebrow={st.privacy.eyebrow}
@@ -1729,6 +1742,7 @@ export default function SettingsPage() {
           )}
         </div>
       </Section>
+      )}
 
 
 

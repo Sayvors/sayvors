@@ -1780,6 +1780,7 @@ const ar: Dict = {
       sub: "كل ما تعرفه Sayvors عن نشاطك، مجمّعاً حسب ما ينطبق عليه.",
       tabs: {
         account: "الحساب",
+        accountData: "بيانات الحساب",
         google: "مواقع Google",
         social: "قنوات التواصل",
         leads: "أتمتة العملاء",
