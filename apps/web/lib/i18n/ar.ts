@@ -279,6 +279,7 @@ const ar: Dict = {
     },
     profileContent: {
       title: "محتوى ملف الفرع",
+      selectBranch: "اختر فرعاً لعرض صوره ومنشوراته وأسئلة Google.",
       photos: "الصور والوسائط",
       posts: "المنشورات",
       questions: "أسئلة Google",

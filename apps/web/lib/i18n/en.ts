@@ -277,6 +277,7 @@ const en = {
     },
     profileContent: {
       title: "Branch profile content",
+      selectBranch: "Select a branch to see its photos, posts and Google questions.",
       photos: "Photos & media",
       posts: "Posts",
       questions: "Google questions",

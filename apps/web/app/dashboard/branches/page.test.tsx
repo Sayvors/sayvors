@@ -57,10 +57,21 @@ vi.mock("@/components/dashboard/GoogleQuestionsCard", () => ({
 vi.mock("@/app/dashboard/locations/page", () => ({
   default: ({
     extras,
+    embedded,
+    showNetworkMap,
+    extraTab,
   }: {
     extras?: (ctx: { selectedId: string | null; isBulk: boolean; setActiveTab: (t: string) => void }) => ReactNode;
+    embedded?: boolean;
+    showNetworkMap?: boolean;
+    extraTab?: { key: string; label: string } | null;
   }) => (
-    <div data-testid="locations-page">
+    <div
+      data-testid="locations-page"
+      data-embedded={String(Boolean(embedded))}
+      data-network-map={String(showNetworkMap ?? true)}
+      data-extra-tab={extraTab?.key ?? ""}
+    >
       <div data-testid="extras-single">
         {extras?.({ selectedId: "loc-1", isBulk: false, setActiveTab: vi.fn() })}
       </div>
@@ -95,13 +106,29 @@ afterEach(() => {
 });
 
 describe("Branches IA", () => {
-  it("renders the Locations page for All branches", async () => {
+  it("renders the Locations page for All branches inside the redesigned shell", async () => {
     render(<BranchesPage />);
-    expect(await screen.findByTestId("locations-page")).toBeInTheDocument();
+    const locations = await screen.findByTestId("locations-page");
+    expect(locations).toHaveAttribute("data-embedded", "true");
+    expect(locations).toHaveAttribute("data-network-map", "false");
+    expect(locations).toHaveAttribute("data-extra-tab", "profile-content");
     // Extras render only for a single selected branch, not bulk / no selection.
     expect(screen.getByTestId("extras-single").querySelector("[data-testid='google-live-gallery']")).toBeInTheDocument();
-    expect(screen.getByTestId("extras-bulk")).toBeEmptyDOMElement();
-    expect(screen.getByTestId("extras-none")).toBeEmptyDOMElement();
+    expect(screen.getByTestId("extras-bulk")).toHaveTextContent(en.ia.profileContent.selectBranch);
+    expect(screen.getByTestId("extras-none")).toHaveTextContent(en.ia.profileContent.selectBranch);
+  });
+
+  it("puts the section tabs on the right side of the Branches header", async () => {
+    render(<BranchesPage />);
+    await screen.findByTestId("locations-page");
+    const tablist = screen.getByRole("tablist", {
+      name: en.ia.sections.branches,
+    });
+    expect(tablist.className).toContain("mb-0");
+    expect(tablist.parentElement?.className).toContain("sm:flex-none");
+    expect(tablist.parentElement?.parentElement?.className).toContain(
+      "justify-between",
+    );
   });
 
   it("shows the Needs attention panel and only problem branches", async () => {

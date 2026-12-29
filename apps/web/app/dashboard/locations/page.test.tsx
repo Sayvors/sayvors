@@ -172,6 +172,42 @@ beforeEach(() => {
   });
 });
 
+describe("Branches embedding", () => {
+  it("drops duplicate Locations chrome/tips/map when embedded", async () => {
+    render(
+      <LocationsPage
+        embedded
+        showNetworkMap={false}
+        extraTab={{ key: "profile-content", label: "Profile content" }}
+        extras={({ selectedId }) => (
+          <div data-testid="profile-extra">{selectedId}</div>
+        )}
+      />,
+    );
+    await screen.findByRole("tab", { name: "Profile content" });
+
+    expect(
+      screen.queryByRole("heading", { name: "Locations" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Keep your profile verified"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Google connected"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("tab", { name: "Profile content" }),
+    ).toBeInTheDocument();
+
+    // Extras live in their own tab, not under every profile edit tab.
+    expect(screen.queryByTestId("profile-extra")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Profile content" }));
+    expect(screen.getByTestId("profile-extra")).toHaveTextContent("branch-1");
+    // Edit tabs and the profile edit card are hidden while on the extras tab.
+    expect(screen.queryByText(/Edit your location's core information/)).not.toBeInTheDocument();
+  });
+});
+
 describe("bulk location Google pending state", () => {
   it("shows pending sections and the branches waiting on Google", async () => {
     render(<LocationsPage />);

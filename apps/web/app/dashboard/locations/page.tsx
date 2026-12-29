@@ -1037,7 +1037,17 @@ export type LocationsExtras =
 
 export default function LocationsPage({
   extras,
-}: { extras?: LocationsExtras } = {}) {
+  embedded = false,
+  showNetworkMap = true,
+  extraTab = null,
+}: {
+  extras?: LocationsExtras;
+  /** Rendered inside Branches: drop the duplicate Locations header/tips. */
+  embedded?: boolean;
+  showNetworkMap?: boolean;
+  /** Optional extra tab (e.g. Photos & posts) that renders `extras`. */
+  extraTab?: { key: string; label: string } | null;
+} = {}) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { t } = useI18n();
@@ -1688,7 +1698,7 @@ const bulk: BulkScope | null = isBulk
     }, [fullProfile, selectedId]);
 
 
-   const tabs = [
+  const tabs = [
     { key: "details", label: copy.tabDetails },
     { key: "categories", label: copy.tabCategories },
     { key: "hours", label: copy.tabHours },
@@ -1698,7 +1708,12 @@ const bulk: BulkScope | null = isBulk
     { key: "attributes", label: copy.tabAttributes },
     { key: "description", label: copy.tabDescription },
     { key: "services", label: copy.tabServices },
+    ...(extraTab && !isBulk ? [extraTab] : []),
   ];
+  const isExtrasTab = Boolean(extraTab && !isBulk && activeTab === extraTab.key);
+  useEffect(() => {
+    if (extraTab && isBulk && activeTab === extraTab.key) setActiveTab("details");
+  }, [extraTab, isBulk, activeTab]);
 
   // Visual grouping only: profile fields, then hours, then reach. The keys and
   // handlers are untouched; this only decides the order the buttons appear in.
@@ -1706,6 +1721,7 @@ const bulk: BulkScope | null = isBulk
     ["details", "categories", "description", "attributes"],
     ["hours", "special-hours", "more-hours"],
     ["service-area", "services"],
+    ...(extraTab ? [[extraTab.key]] : []),
   ];
 
   // Google's review queue: the sections the merchant changed that are not
@@ -1841,8 +1857,9 @@ const bulk: BulkScope | null = isBulk
 
   return (
     <div className="h-full space-y-5 overflow-y-auto p-4 sm:p-6">
-      {/* Header */}
+      {/* Header — the Branches section already supplies the title/subtitle. */}
       <div className="flex flex-col gap-3">
+        {!embedded && (
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-2">
             <h1 className="text-[20px] font-bold tracking-tight text-ink dark:text-fog">{copy.title}</h1>
@@ -1863,6 +1880,12 @@ const bulk: BulkScope | null = isBulk
             </p>
           )}
         </div>
+        )}
+        {embedded && hasExpired && (
+          <p className="rounded-[8px] border border-amber-500/20 bg-amber-50 px-3.5 py-2 text-[12px] text-amber-800 dark:border-amber-400/20 dark:bg-amber-900/20 dark:text-amber-200">
+            {copy.reconnectGoogle}
+          </p>
+        )}
 
         {/* Branch switcher + actions. Same values and handlers as before:
             this pass only changes the surface. */}
@@ -1955,15 +1978,16 @@ const bulk: BulkScope | null = isBulk
       </div>
 
       {/* Multi-location hint */}
-      {locations.length > 0 && !isBulk && (
+      {!embedded && locations.length > 0 && !isBulk && (
         <p className="rounded-[8px] border border-ink/[0.06] bg-white/60 p-3 text-[12px] text-ink/65 dark:border-fog/[0.06] dark:bg-ink/60 dark:text-fog/65">
           {copy.multiLocationHint}
         </p>
       )}
 
       {/* Verification help: short tips, not an essay. Remount per branch so the
-          card opens fresh (expanded only while that branch is unverified). */}
-      {!isBulk && selectedLocation && (
+          card opens fresh (expanded only while that branch is unverified).
+          Inside Branches this lives on the Verification settings page. */}
+      {!embedded && !isBulk && selectedLocation && (
         <VerificationGuide
           key={selectedLocation.id}
           verified={selectedLocation.is_verified === true}
@@ -2090,7 +2114,7 @@ const bulk: BulkScope | null = isBulk
       ) : (
         <>
           {/* Google's real edit status — refreshed on the server's cadence */}
-          {!isBulk && selectedId && (
+          {!isExtrasTab && !isBulk && selectedId && (
             <GoogleStatusBar
               data={statusQuery.data}
               checking={checking}
@@ -2098,7 +2122,7 @@ const bulk: BulkScope | null = isBulk
               copy={copy}
             />
           )}
-          {selectedId && (
+          {!isExtrasTab && selectedId && (
             <PendingChanges
               items={pendingChanges}
               copy={copy}
@@ -2146,7 +2170,7 @@ const bulk: BulkScope | null = isBulk
               ))}
             </div>
           </div>
-          {!isBulk && locations.length > 1 && (
+          {!embedded && !isBulk && locations.length > 1 && (
             <p className="rounded-[8px] border border-deep-violet/15 bg-deep-violet/[0.04] px-3.5 py-2 text-[12px] text-ink/65 dark:text-fog/65">
               ?? {copy.bulkTipBefore}{" "}
               <button
@@ -2160,6 +2184,7 @@ const bulk: BulkScope | null = isBulk
           )}
 
           {/* Tab content */}
+          {!isExtrasTab && (
           <div className="rounded-[12px] border border-ink/[0.07] bg-white p-4 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none sm:p-6">
             {activeTab === "details" && (
               <DetailsTab
@@ -2401,7 +2426,9 @@ const bulk: BulkScope | null = isBulk
               </div>
             )}
           </div>
+          )}
 
+          {showNetworkMap && (
           <div className="mt-6">
             <HQNetworkMap
               locations={mapLocations}
@@ -2431,10 +2458,18 @@ const bulk: BulkScope | null = isBulk
               }}
             />
           </div>
+          )}
 
-          {typeof extras === "function"
+          {isExtrasTab && (
+            <div className="rounded-[12px] border border-ink/[0.07] bg-white p-4 shadow-[0_18px_40px_-32px_rgba(61,29,110,0.45)] dark:border-fog/[0.07] dark:bg-[#1d1636] dark:shadow-none sm:p-6">
+              {typeof extras === "function"
+                ? extras({ selectedId, isBulk, setActiveTab })
+                : extras}
+            </div>
+          )}
+          {!extraTab && (typeof extras === "function"
             ? extras({ selectedId, isBulk, setActiveTab })
-            : extras}
+            : extras)}
 
         </>
       )}

@@ -205,11 +205,7 @@ function BranchProfileContent({
   }, [branchId]);
 
   return (
-    <section className="mt-6 space-y-5 border-t border-ink/[0.07] pt-6 dark:border-fog/[0.07]">
-      <h2 className="text-[15px] font-bold text-ink dark:text-fog">
-        {t.ia.profileContent.title}
-      </h2>
-
+    <section className="space-y-5">
       <div>
         <h3 className="mb-2 text-[11px] font-bold uppercase tracking-[0.12em] text-ink/60 dark:text-fog/60">
           {t.ia.profileContent.photos}
@@ -267,15 +263,23 @@ function BranchesInner() {
 
   return (
     <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
-      <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
-        <h1 className="text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
-          {t.ia.sections.branches}
-        </h1>
-        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-          {t.ia.subtitles?.branches ?? ""}
-        </p>
-        <div className="mt-4">
-          <SectionTabs tabs={tabs} ariaLabel={t.ia.sections.branches} />
+      <div className="shrink-0 px-4 pb-3 pt-3 sm:px-6 sm:pb-4 sm:pt-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0">
+            <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+              {t.ia.sections.branches}
+            </h1>
+            <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
+              {t.ia.subtitles?.branches ?? ""}
+            </p>
+          </div>
+          <div className="min-w-0 flex-1 sm:flex-none">
+            <SectionTabs
+              tabs={tabs}
+              ariaLabel={t.ia.sections.branches}
+              className="mb-0"
+            />
+          </div>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
@@ -285,13 +289,23 @@ function BranchesInner() {
           </div>
         ) : (
           <LocationsPage
+            embedded
+            showNetworkMap={false}
+            extraTab={{
+              key: "profile-content",
+              label: t.ia.profileContent.title,
+            }}
             extras={({ selectedId, isBulk, setActiveTab }) =>
               selectedId && !isBulk ? (
                 <BranchProfileContent
                   branchId={selectedId}
                   onOpenSpecialHours={() => setActiveTab("special-hours")}
                 />
-              ) : null
+              ) : (
+                <p className="text-[12px] text-[var(--ui-ink-2)]">
+                  {t.ia.profileContent.selectBranch}
+                </p>
+              )
             }
           />
         )}
