@@ -403,7 +403,7 @@ export default function ReportsPage() {
 
   if (!access.packageAllowed) {
     return (
-      <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
+      <div className="team-ui h-full scroll-smooth overflow-y-auto p-4 pb-24 sm:p-6">
         <div className="w-full">
           <header className="min-w-0">
             <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{copy.title}</h1>
@@ -421,7 +421,7 @@ export default function ReportsPage() {
 
   if (tab === "monthlyReport" && reportSection !== "overview") {
     return (
-      <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
+      <div className="team-ui h-full scroll-smooth overflow-y-auto p-4 pb-24 sm:p-6">
         <div className="w-full">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -487,7 +487,7 @@ export default function ReportsPage() {
   // backend): export links + archive/history and the current monthly cadence.
   if (tab !== "monthlyReport") {
     return (
-      <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
+      <div className="team-ui h-full scroll-smooth overflow-y-auto p-4 pb-24 sm:p-6">
         <div className="w-full">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -637,7 +637,7 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="team-ui h-full overflow-y-auto p-4 pb-24 sm:p-6">
+    <div className="team-ui h-full scroll-smooth overflow-y-auto p-4 pb-24 sm:p-6">
       <div className="w-full">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -744,53 +744,55 @@ export default function ReportsPage() {
             </button>
           </div>
         ) : (
-          <ul className="mt-2 grid gap-3 sm:grid-cols-2">
+          <ul className="mt-3 grid gap-2.5">
             {filteredVisible.map((r) => (
               <li
                 key={r.id}
-                className="flex flex-col overflow-hidden rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)]"
+                className="group flex flex-col gap-3 rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3 transition duration-200 hover:border-deep-violet/25 hover:shadow-[0_14px_30px_-24px_rgba(61,29,110,0.45)] sm:flex-row sm:items-center"
               >
                 {/* Page 1 as the card's face: a real render, or a branded placeholder. */}
                 <button
                   type="button"
                   onClick={() => setViewing(r)}
                   aria-label={`${copy.preview}: ${nameOf(r.channel_id)} ${r.month}`}
-                  className={`group relative block aspect-[3/4] max-h-[260px] w-full overflow-hidden bg-[var(--ui-sunken)] ${FOCUS}`}
+                  className={`relative block h-40 w-full shrink-0 overflow-hidden rounded-[8px] bg-[var(--ui-sunken)] sm:h-32 sm:w-24 ${FOCUS}`}
                 >
                   {r.status === "ready" ? (
                     <img
                       src={`/api/v1/reports/${encodeURIComponent(r.id)}/preview`}
                       alt=""
-                      className="h-full w-full object-cover object-top transition group-hover:opacity-90"
+                      className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.02] group-hover:opacity-90"
                       onError={(e) => {
                         (e.currentTarget as HTMLImageElement).style.display = "none";
                       }}
                     />
                   ) : null}
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-[var(--ui-ink-2)]">
-                    <Image src="/Sayvors_Icon.png" alt="" width={34} height={34} className="rounded-[8px] opacity-70" />
+                    <Image src="/Sayvors_Icon.png" alt="" width={28} height={28} className="rounded-[8px] opacity-70" />
                     <span className="text-[10px] font-bold uppercase tracking-wide">
                       {r.month}
                     </span>
                   </span>
-                  <span className="absolute start-2 top-2 rounded-full bg-[var(--ui-ink)] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-on-ink)]">
+                  <span className="absolute start-1.5 top-1.5 rounded-full bg-[var(--ui-ink)] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[var(--ui-on-ink)]">
                     {copy.version.replace("{n}", String(r.version))}
-                  </span>
-                  <span className="absolute end-2 top-2 flex items-center gap-1 rounded-full bg-white/95 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-text)] dark:bg-ink/95 dark:text-fog">
-                    <GoogleBusinessLogo size={11} /> Google
                   </span>
                 </button>
 
-                <div className="flex flex-1 flex-col p-3">
-                  <p className="truncate text-[13px] font-bold text-[var(--ui-text)]">
+                <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
+                  <p className="truncate text-[13.5px] font-bold text-[var(--ui-text)]">
                     {nameOf(r.channel_id)} · {r.month}
                   </p>
-                  <p className="mt-0.5 text-[10.5px] text-[var(--ui-ink-2)]">
-                    {r.has_pdf ? copy.pdf : copy.html} · {size(r.size_bytes)}
-                    {r.sent_at ? ` · ${copy.emailed}` : ""}
+                  <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-[var(--ui-ink-2)]">
+                    <span>
+                      {r.has_pdf ? copy.pdf : copy.html} · {size(r.size_bytes)}
+                      {r.sent_at ? ` · ${copy.emailed}` : ""}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-ink/[0.04] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[var(--ui-ink-2)] dark:bg-fog/[0.06]">
+                      <GoogleBusinessLogo size={10} /> Google
+                    </span>
                   </p>
                   {r.overview && (
-                    <p className="mt-1.5 flex flex-wrap gap-1">
+                    <p className="flex flex-wrap gap-1">
                       {r.overview.health != null && (
                         <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-[9.5px] font-semibold text-deep-violet">
                           {copy.health} {r.overview.health}/100
@@ -808,7 +810,7 @@ export default function ReportsPage() {
                       )}
                     </p>
                   )}
-                  <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
                     <button
                       type="button"
                       onClick={() => setViewing(r)}
