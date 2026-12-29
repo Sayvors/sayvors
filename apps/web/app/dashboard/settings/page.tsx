@@ -1107,16 +1107,25 @@ export default function SettingsPage() {
             </Suspense>
           )}
 
-          {/* Connections sub-navigation: channels and AI connections (MCP) */}
-          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
+          {/* Connections sub-navigation: channels, API/MCP and Google verification */}
+          {tab === "connections" && isAdmin && !channelParam && (
             <div
               role="tablist"
               aria-label={t.ia.tabs.connections}
               className="inline-flex flex-wrap gap-1 rounded-[8px] bg-ink/[0.04] p-1 dark:bg-fog/[0.06]"
             >
               {[
-                { key: "", label: t.nav.channels, active: subView !== "api" },
+                {
+                  key: "",
+                  label: t.nav.channels,
+                  active: subView !== "api" && subView !== "verification",
+                },
                 { key: "api", label: t.ia.features.apiMcp, active: subView === "api" },
+                {
+                  key: "verification",
+                  label: t.ia.features.verification,
+                  active: subView === "verification",
+                },
               ].map((item) => (
                 <button
                   key={item.key || "channels"}
@@ -1140,7 +1149,7 @@ export default function SettingsPage() {
           {tab === "connections" && isAdmin && !channelParam && (
             <Suspense fallback={<LogoLoader size={24} />}>
               {subView === "verification" ? (
-                <VerificationPage />
+                <VerificationPage embedded />
               ) : subView !== "api" ? (
                 <ChannelsPage embedded />
               ) : null}

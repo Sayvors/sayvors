@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -363,10 +363,29 @@ describe("Settings IA routing", () => {
     expect(await screen.findByTestId("plans-page")).toBeInTheDocument();
   });
 
-  it("renders Connections → Verification directly from the new IA URL", async () => {
+  it("exposes Verification as a Connections sub-tab and renders it from the new IA URL", async () => {
     renderSettings("/dashboard/settings?tab=connections&view=verification");
     expect(await screen.findByTestId("verification-page")).toBeInTheDocument();
     expect(screen.queryByTestId("channels-page")).toBeNull();
+    const subTabs = screen.getByRole("tablist", { name: en.ia.tabs.connections });
+    expect(
+      within(subTabs)
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual([
+      en.nav.channels,
+      en.ia.features.apiMcp,
+      en.ia.features.verification,
+    ]);
+    expect(
+      within(subTabs).getByRole("tab", { name: en.ia.features.verification }),
+    ).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(
+      within(subTabs).getByRole("tab", { name: en.nav.channels }),
+    );
+    expect(await screen.findByTestId("channels-page")).toBeInTheDocument();
+    expect(screen.queryByTestId("verification-page")).toBeNull();
   });
 
   it("embeds Foodics in Settings with branches/settings only, defaulting to the connection", async () => {
