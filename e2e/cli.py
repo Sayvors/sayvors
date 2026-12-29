@@ -36,6 +36,7 @@ from .e2e_surfaces import (
     _check_api_ready,
     _check_web_feature_surfaces,
 )
+from .e2e_sweep import _check_dashboard_sweep
 from .e2e_auth import (
     _check_web_auth_flow,
     _check_web_onboarding_flow,
@@ -123,7 +124,7 @@ from .core import (
 )
 
 SUITE_CHECKS = {
-    "surfaces": ["api-readyz", "web-feature-surfaces"],
+    "surfaces": ["api-readyz", "web-feature-surfaces", "dashboard-sweep"],
     "auth": [
         "web-auth-flow",
         "web-onboarding-flow",
@@ -348,6 +349,15 @@ def main() -> int:
                     "web-feature-surfaces",
                     lambda: _check_web_feature_surfaces(
                         browser, args.web_url, fixtures, artifacts_dir
+                    ),
+                ),
+                (
+                    "dashboard-sweep",
+                    lambda: _check_dashboard_sweep(
+                        browser,
+                        args.web_url,
+                        fixtures,
+                        artifacts_dir,
                     ),
                 ),
                 (

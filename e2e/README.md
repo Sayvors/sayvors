@@ -52,7 +52,7 @@ Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
 
 | Flag | Checks |
 |---|---|
-| `--surfaces` | api-readyz, web-feature-surfaces |
+| `--surfaces` | api-readyz, web-feature-surfaces, dashboard-sweep |
 | `--auth` | web-auth-flow, web-onboarding-flow, auth-lifecycle-flow, oauth-callbacks |
 | `--admin` | admin-console-flow |
 | `--mcp` | mcp-oauth-flow, mcp-pat-tokens, mcp-read-tools |

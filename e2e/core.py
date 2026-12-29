@@ -45,6 +45,7 @@ CHECK_HELP = {
     "api-readyz": "API /readyz + public MCP/OAuth discovery + docs + unauth MCP 401",
     "web-auth-flow": "dashboard redirect, invalid login, login, reload, sign out",
     "web-feature-surfaces": "authenticated API contracts + tenant route smoke",
+    "dashboard-sweep": "every dashboard page, tab, view and filter renders cleanly",
     "web-onboarding-flow": "new-user onboarding completion (onboarded=true)",
     "auth-lifecycle-flow": "signup -> OTP -> forgot/reset password -> login",
     "tenant-feature-mutations": "onboarding, intake, billing, MCP approvals, invite, inbox",
@@ -1500,7 +1501,7 @@ def _attach_error_collectors(page, errors: list[str], allowed_console: list[str]
         text = str(exc)
         if any(token in text for token in KNOWN_DEV_PAGE_ERRORS):
             return
-        errors.append(f"pageerror: {text}")
+        errors.append(f"pageerror @ {page.url}: {text}")
 
     def _console(msg):
         if msg.type != "error":
@@ -1508,7 +1509,7 @@ def _attach_error_collectors(page, errors: list[str], allowed_console: list[str]
         text = msg.text
         if any(token in text for token in allowed_console):
             return
-        errors.append(f"console.error: {text}")
+        errors.append(f"console.error @ {page.url}: {text}")
 
     page.on("pageerror", _page_error)
     page.on("console", _console)
