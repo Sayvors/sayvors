@@ -109,6 +109,7 @@ const ar: Dict = {
       aiAutomations: "الذكاء الاصطناعي والأتمتة",
       planBilling: "الخطة والفوترة",
     },
+    openAlerts: "تنبيهات مفتوحة",
     upgradeTitle: "متاح في خطة أعلى",
     upgradeBody: "قم بالترقية لفتح هذا القسم لمساحة عملك.",
     seePlans: "عرض الخطط",

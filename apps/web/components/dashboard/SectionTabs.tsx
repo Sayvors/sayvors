@@ -7,6 +7,10 @@ export interface SectionTabItem {
   label: string;
   href: string;
   active?: boolean;
+  /** Red attention dot (e.g. open alerts). */
+  dot?: boolean;
+  /** Screen-reader text for the attention dot. */
+  dotLabel?: string;
 }
 
 /**
@@ -42,6 +46,16 @@ export default function SectionTabs({
           }`}
         >
           {tab.label}
+          {tab.dot && (
+            <>
+              <span
+                aria-hidden="true"
+                data-testid="section-tab-dot"
+                className="ms-1.5 inline-flex h-2 w-2 shrink-0 rounded-full bg-red-500 ring-2 ring-white dark:ring-ink"
+              />
+              {tab.dotLabel && <span className="sr-only">{tab.dotLabel}</span>}
+            </>
+          )}
         </Link>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +9,10 @@ const state = vi.hoisted(() => ({
   search: "tab=alertsCases",
   ctx: null as WorkspaceContext | null,
   features: undefined as Record<string, boolean> | undefined,
+}));
+const api = vi.hoisted(() => ({
+  openAlertsTotal: 0,
+  apiFetch: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -30,6 +34,7 @@ vi.mock("@/lib/permissions", () => ({
 vi.mock("@/lib/api-billing", () => ({
   getEntitlements: vi.fn(async () => (state.features ? { features: state.features } : null)),
 }));
+vi.mock("@/lib/api-rag", () => ({ apiFetch: api.apiFetch }));
 vi.mock("@/components/LogoLoader", () => ({ default: () => <div data-testid="logo-loader" /> }));
 vi.mock("@/components/dashboard/SectionTabs", async () => {
   const actual = await vi.importActual<typeof import("@/components/dashboard/SectionTabs")>(
@@ -93,6 +98,14 @@ beforeEach(() => {
   state.search = "tab=alertsCases";
   state.ctx = { is_owner: true, permissions: [], role_name: "Owner", channel_overrides: {} };
   state.features = { guard: true, brand_protection: true };
+  api.openAlertsTotal = 0;
+  api.apiFetch.mockReset();
+  api.apiFetch.mockImplementation(async (url: string) => {
+    if (String(url).startsWith("/api/v1/guard/alerts")) {
+      return { items: [], total: api.openAlertsTotal };
+    }
+    return {};
+  });
 });
 
 afterEach(() => {
@@ -100,6 +113,48 @@ afterEach(() => {
 });
 
 describe("Protection IA", () => {
+  it("orders tabs Scanning & monitoring, Branch changes, Alerts & cases, Info and dots Alerts when open alerts exist", async () => {
+    api.openAlertsTotal = 2;
+    state.search = "tab=scanningMonitoring";
+    render(<ProtectionPage />);
+
+    const tabs = await screen.findAllByRole("tab");
+    expect(
+      tabs.map((tab) => tab.textContent?.replace(en.ia.openAlerts, "").trim()),
+    ).toEqual([
+      en.ia.tabs.scanningMonitoring,
+      en.ia.tabs.branchChanges,
+      en.ia.tabs.alertsCases,
+      en.ia.tabs.info,
+    ]);
+    const alertsTab = tabs[2];
+    await waitFor(() =>
+      expect(within(alertsTab).getByTestId("section-tab-dot")).toBeInTheDocument(),
+    );
+    expect(within(alertsTab).getByText(en.ia.openAlerts)).toBeInTheDocument();
+    expect(within(tabs[0]).queryByTestId("section-tab-dot")).not.toBeInTheDocument();
+  });
+
+  it("hides the Alerts dot when there are no open alerts", async () => {
+    state.search = "tab=scanningMonitoring";
+    render(<ProtectionPage />);
+    const tabs = await screen.findAllByRole("tab");
+    expect(screen.queryByTestId("section-tab-dot")).not.toBeInTheDocument();
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      en.ia.tabs.scanningMonitoring,
+      en.ia.tabs.branchChanges,
+      en.ia.tabs.alertsCases,
+      en.ia.tabs.info,
+    ]);
+  });
+
+  it("defaults to Scanning & monitoring", async () => {
+    state.search = "";
+    render(<ProtectionPage />);
+    const guard = await screen.findByTestId("guard-page");
+    expect(guard).toHaveAttribute("data-initial-tab", "brand");
+    expect(guard).not.toHaveAttribute("data-changes-only", "true");
+  });
   it("renders alerts/cases by default as its own alerts list, not the change table", async () => {
     render(<ProtectionPage />);
     expect(await screen.findByTestId("guard-alerts-cases")).toBeInTheDocument();

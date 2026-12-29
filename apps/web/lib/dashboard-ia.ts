@@ -97,13 +97,13 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     minRole: "manager",
     featuresAny: ["guard", "brand_protection"],
     tabs: [
-      { key: "alertsCases", aliases: ["alerts", "cases"], features: ["guard"] },
-      { key: "branchChanges", aliases: ["changes", "branch-changes"], features: ["guard"] },
       {
         key: "scanningMonitoring",
         aliases: ["scanning", "monitoring", "brand"],
         features: ["brand_protection"],
       },
+      { key: "branchChanges", aliases: ["changes", "branch-changes"], features: ["guard"] },
+      { key: "alertsCases", aliases: ["alerts", "cases"], features: ["guard"] },
       { key: "info", aliases: ["overview", "about"] },
     ],
   },

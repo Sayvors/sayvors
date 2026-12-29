@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import FilterBar from "@/components/shared/FilterBar";
 import TablePagination from "@/components/shared/TablePagination";
 import { apiFetch } from "@/lib/api-rag";
+import { notifyGuardAlertsChanged } from "@/lib/guard-alerts-events";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardAlertRow {
@@ -250,6 +251,7 @@ export default function GuardAlertsCases() {
       queryClient.invalidateQueries({ queryKey: ["guard", "brand"] }),
       queryClient.invalidateQueries({ queryKey: ["guard", "brand-alerts"] }),
     ]);
+    notifyGuardAlertsChanged();
   };
 
   const bulkStatus = async (status: "REPORTED" | "RESOLVED") => {

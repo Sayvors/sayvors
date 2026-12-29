@@ -56,9 +56,9 @@ describe("dashboard information architecture", () => {
       expect(new Set(section.tabs.map((tab) => tab.key)).size).toBe(section.tabs.length);
     }
     expect(sectionByKey("protection").tabs.map((tab) => tab.key)).toEqual([
-      "alertsCases",
-      "branchChanges",
       "scanningMonitoring",
+      "branchChanges",
+      "alertsCases",
       "info",
     ]);
     expect(SETTINGS_TABS.map((tab) => tab.key)).toEqual([

@@ -107,6 +107,7 @@ const en = {
       aiAutomations: "AI & automations",
       planBilling: "Plan & billing",
     },
+    openAlerts: "Open alerts",
     upgradeTitle: "Available on a higher plan",
     upgradeBody: "Upgrade to unlock this section for your workspace.",
     seePlans: "See plans",

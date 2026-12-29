@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ar from "@/lib/i18n/ar";
 import en from "@/lib/i18n/en";
+import { GUARD_ALERTS_CHANGED_EVENT } from "@/lib/guard-alerts-events";
 
 const state = vi.hoisted(() => ({
   locale: "en" as "en" | "ar",
@@ -140,6 +141,8 @@ describe("GuardAlertsCases", () => {
   });
 
   it("bulk-marks selected open alerts as reported", async () => {
+    const changed = vi.fn();
+    window.addEventListener(GUARD_ALERTS_CHANGED_EVENT, changed);
     renderAlerts();
     await screen.findByText("Sayvors Fake Branch");
 
@@ -157,6 +160,8 @@ describe("GuardAlertsCases", () => {
       ),
     );
     expect(await screen.findByText("1 alert(s) marked reported.")).toBeInTheDocument();
+    expect(changed).toHaveBeenCalled();
+    window.removeEventListener(GUARD_ALERTS_CHANGED_EVENT, changed);
     // Refetches the list after the mutation.
     expect(
       api.apiFetch.mock.calls.filter(([url]) =>

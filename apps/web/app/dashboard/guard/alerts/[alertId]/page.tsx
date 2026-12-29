@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
 import { formatGuardValue, isEmptyGuardValue } from "@/lib/guard-format";
+import { notifyGuardAlertsChanged } from "@/lib/guard-alerts-events";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 interface GuardAlertRow {
@@ -228,6 +229,7 @@ export default function GuardAlertDetailPage({
       queryClient.invalidateQueries({ queryKey: ["guard", "brand"] }),
       queryClient.invalidateQueries({ queryKey: ["guard", "brand-alerts"] }),
     ]);
+    notifyGuardAlertsChanged();
     await query.refetch();
   };
 

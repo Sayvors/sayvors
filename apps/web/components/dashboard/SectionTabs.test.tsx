@@ -47,6 +47,34 @@ describe("SectionTabs", () => {
     expect(tabs[1]).toHaveAttribute("aria-selected", "false");
   });
 
+  it("renders a red attention dot and screen-reader label when requested", () => {
+    render(
+      <SectionTabs
+        ariaLabel="Protection"
+        tabs={[
+          { ...TABS[0], label: "Scanning", key: "scanning" },
+          {
+            ...TABS[1],
+            label: "Alerts & cases",
+            key: "alerts",
+            active: true,
+            dot: true,
+            dotLabel: "Open alerts",
+          },
+        ]}
+      />,
+    );
+    const alertsTab = screen.getByRole("tab", { name: /Alerts & cases/ });
+    expect(alertsTab).toHaveAttribute("aria-selected", "true");
+    expect(alertsTab.querySelector('[data-testid="section-tab-dot"]')).not.toBeNull();
+    expect(alertsTab).toHaveTextContent("Open alerts");
+    expect(
+      screen
+        .getByRole("tab", { name: /Scanning/ })
+        .querySelector('[data-testid="section-tab-dot"]'),
+    ).toBeNull();
+  });
+
   it("accepts a custom margin class so a compact header can drop the bottom gap", () => {
     render(
       <SectionTabs tabs={TABS} ariaLabel="Customers" className="mb-0 sm:mb-4" />,

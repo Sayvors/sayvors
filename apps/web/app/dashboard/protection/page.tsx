@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import LogoLoader from "@/components/LogoLoader";
 import SectionTabs from "@/components/dashboard/SectionTabs";
@@ -12,6 +12,8 @@ import GuardLocationPage from "@/app/dashboard/guard/locations/[locationId]/page
 import GuardScanDetailPage from "@/app/dashboard/guard/scans/[scanId]/page";
 import GuardReportGuidePage from "@/app/dashboard/guard/alerts/[alertId]/report-guide/page";
 import GuardAlertDetailPage from "@/app/dashboard/guard/alerts/[alertId]/page";
+import { apiFetch } from "@/lib/api-rag";
+import { GUARD_ALERTS_CHANGED_EVENT } from "@/lib/guard-alerts-events";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import {
   resolveTab,
@@ -36,11 +38,42 @@ function ProtectionInner() {
   const scan = searchParams.get("scan") || "";
   const alert = searchParams.get("alert") || "";
   const view = searchParams.get("view") || "";
+
+  // Red dot on Alerts & cases while at least one alert is still OPEN.
+  const [hasOpenAlerts, setHasOpenAlerts] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const data = (await apiFetch("/api/v1/guard/alerts?status=OPEN&limit=1")) as {
+          total?: number;
+          items?: unknown[];
+        };
+        if (!active) return;
+        const total = Number(
+          data?.total ?? (Array.isArray(data?.items) ? data.items.length : 0),
+        );
+        setHasOpenAlerts(total > 0);
+      } catch {
+        if (active) setHasOpenAlerts(false);
+      }
+    };
+    void load();
+    const onChange = () => void load();
+    window.addEventListener(GUARD_ALERTS_CHANGED_EVENT, onChange);
+    return () => {
+      active = false;
+      window.removeEventListener(GUARD_ALERTS_CHANGED_EVENT, onChange);
+    };
+  }, [tab]);
+
   const tabs = visibleDefs.map((def) => ({
     key: def.key,
     label: t.ia.tabs[def.key],
     href: sectionHref(SECTION.href, def.key),
     active: tab === def.key,
+    dot: def.key === "alertsCases" && hasOpenAlerts,
+    dotLabel: t.ia.openAlerts,
   }));
 
   if (!access.roleAllowed) return <SectionForbidden />;
