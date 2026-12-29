@@ -751,10 +751,17 @@ function alertChanges(alert: GuardAlertRow): Array<Record<string, unknown>> {
     .slice(0, 5);
 }
 
-export default function GuardLocationPage() {
+export default function GuardLocationPage({
+  channelId,
+}: {
+  /** Set when rendered inside Protection → Branch changes. */
+  channelId?: string;
+} = {}) {
   const params = useParams<{ locationId: string }>();
   const rawId = params?.locationId;
-  const channelRef = decodeURIComponent(Array.isArray(rawId) ? rawId[0] : rawId || "");
+  const channelRef = decodeURIComponent(
+    channelId || (Array.isArray(rawId) ? rawId[0] : rawId || ""),
+  );
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const localizedOpenStatus = (value: string): string => {

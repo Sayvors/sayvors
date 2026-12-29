@@ -1,9 +1,8 @@
 /**
- * Page-level guidance shared by the dashboard strip and the Help hub.
+ * Section-level guidance for the Help hub and any contextual guide surface.
  *
- * `pageGuideFor` uses the longest matching prefix, so nested routes inherit the
- * closest guide (channels/inbox over channels, locations/new over locations).
- * `/dashboard` itself is exact; otherwise every dashboard route would match it.
+ * The dashboard IA has six primary sections + Settings; `pageGuideFor` matches
+ * on those routes (longest prefix wins) so a section link opens one guide.
  */
 
 export interface PageGuideCopy {
@@ -22,111 +21,15 @@ export interface PageGuideEntry {
 export const PAGE_GUIDES: PageGuideEntry[] = [
   {
     path: "/dashboard",
-    anchor: "guide-dashboard",
+    anchor: "guide-today",
     exact: true,
     en: {
-      title: "Dashboard",
-      body: "Your business at a glance — reviews, leads, posts, and what needs attention.",
+      title: "Today",
+      body: "What needs a decision now and how your branches are performing.",
     },
     ar: {
-      title: "لوحة التحكم",
-      body: "نظرة سريعة على نشاطك — التقييمات والعملاء والمنشورات وما يحتاج انتباهك.",
-    },
-  },
-  {
-    path: "/dashboard/analytics",
-    anchor: "guide-analytics",
-    en: {
-      title: "Analytics",
-      body: "See how reviews, leads, and posts trend; compare date ranges.",
-    },
-    ar: {
-      title: "التحليلات",
-      body: "اتجاهات التقييمات والعملاء والمنشورات؛ قارن الفترات من محدد التاريخ.",
-    },
-  },
-  {
-    path: "/dashboard/benchmark",
-    anchor: "guide-benchmark",
-    en: {
-      title: "Benchmark",
-      body: "Compare your locations with peers using public review data; deep research uses AI credit.",
-    },
-    ar: {
-      title: "المقارنة المرجعية",
-      body: "قارن مواقعك بالمنافسين من بيانات التقييمات العامة؛ البحث العميق يستهلك رصيد AI.",
-    },
-  },
-  {
-    path: "/dashboard/channels/inbox",
-    anchor: "guide-inbox",
-    en: {
-      title: "Inbox",
-      body: "Reply to messages; AI drafts wait for your approval before sending.",
-    },
-    ar: {
-      title: "الرسائل",
-      body: "رُد على الرسائل؛ مسودات AI تنتظر موافقتك قبل الإرسال.",
-    },
-  },
-  {
-    path: "/dashboard/channels",
-    anchor: "guide-channels",
-    en: {
-      title: "Channels",
-      body: "Connect Google, WhatsApp, Instagram, or Facebook; each channel has its own permissions.",
-    },
-    ar: {
-      title: "القنوات",
-      body: "اربط Google وWhatsApp وInstagram وFacebook؛ لكل قناة صلاحياتها.",
-    },
-  },
-  {
-    path: "/dashboard/locations/new",
-    anchor: "guide-create-location",
-    en: {
-      title: "Create a location",
-      body: "Duplicate check, address, map pin, then Google verification.",
-    },
-    ar: {
-      title: "إنشاء موقع",
-      body: "فحص التكرار، العنوان، الدبوس، ثم التحقق من Google.",
-    },
-  },
-  {
-    path: "/dashboard/locations",
-    anchor: "guide-locations",
-    en: {
-      title: "Locations",
-      body: "Manage Google locations, profile fields, groups, and verification.",
-    },
-    ar: {
-      title: "المواقع",
-      body: "أدر مواقع Google وملفاتها ومجموعاتها والتحقق.",
-    },
-  },
-  {
-    path: "/dashboard/verification",
-    anchor: "guide-verification",
-    en: {
-      title: "Verification",
-      body: "See Google's eligible verification methods and each location's state.",
-    },
-    ar: {
-      title: "التحقق",
-      body: "اطلع على طرق التحقق المؤهلة من Google وحالة كل موقع.",
-    },
-  },
-  {
-    path: "/dashboard/posts-media",
-    anchor: "guide-posts",
-    en: {
-      title: "Posts & Media",
-      body: "Draft, schedule, and publish Google posts; media lives here too.",
-    },
-    ar: {
-      title: "المنشورات والوسائط",
-      body: "اكتب المنشورات وجدولها وانشرها على Google؛ الوسائط هنا أيضاً.",
+      title: "اليوم",
+      body: "ما يحتاج قراراً الآن وكيف تؤدي فروعك.",
     },
   },
   {
@@ -134,83 +37,59 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     anchor: "guide-customers",
     en: {
       title: "Customers",
-      body: "Everyone who messaged or reviewed you, with lead status.",
+      body: "Inbox, review requests, customer records and leads in one place.",
     },
     ar: {
       title: "العملاء",
-      body: "كل من راسلك أو قيّمك، مع حالة العميل المحتمل.",
+      body: "صندوق الوارد وطلبات التقييم وسجلات العملاء والمحتملين في مكان واحد.",
     },
   },
   {
-    path: "/dashboard/reviews",
-    anchor: "guide-reviews",
+    path: "/dashboard/branches",
+    anchor: "guide-branches",
     en: {
-      title: "Reviews",
-      body: "Read reviews, draft AI replies, approve, and publish to Google.",
+      title: "Branches",
+      body: "Every branch profile, hours, services and what needs attention.",
     },
     ar: {
-      title: "التقييمات",
-      body: "اقرأ التقييمات، واطلب مسودة AI، ووافق ثم انشر على Google.",
+      title: "الفروع",
+      body: "ملف كل فرع وساعات العمل والخدمات وما يحتاج انتباهك.",
     },
   },
   {
-    path: "/dashboard/databank",
-    anchor: "guide-databank",
+    path: "/dashboard/protection",
+    anchor: "guide-protection",
     en: {
-      title: "Databank",
-      body: "Upload business knowledge so AI answers from your facts.",
+      title: "Protection",
+      body: "Alerts, branch changes and monitoring for fake listings and brand misuse.",
     },
     ar: {
-      title: "بنك المعرفة",
-      body: "ارفع معرفة نشاطك ليجيب AI من حقائقك.",
+      title: "الحماية",
+      body: "التنبيهات وتغييرات الفروع ومراقبة القوائم المزيفة وإساءة استخدام العلامة.",
     },
   },
   {
-    path: "/dashboard/memory",
-    anchor: "guide-memory",
+    path: "/dashboard/growth",
+    anchor: "guide-growth",
     en: {
-      title: "Memory",
-      body: "Review lessons the AI learned from conversations.",
+      title: "Growth",
+      body: "Performance, visibility and content for every branch.",
     },
     ar: {
-      title: "الذاكرة",
-      body: "راجع الدروس التي تعلّمها AI من المحادثات.",
+      title: "النمو",
+      body: "الأداء والظهور والمحتوى لكل فرع.",
     },
   },
   {
-    path: "/dashboard/billing",
-    anchor: "guide-billing",
+    path: "/dashboard/reports",
+    anchor: "guide-reports",
     en: {
-      title: "Billing",
-      body: "AI credit, top-ups, plan, and usage.",
+      title: "Reports",
+      body: "Monthly reports, exports and report history.",
     },
     ar: {
-      title: "الفوترة",
-      body: "رصيد AI والشحن والخطة والاستخدام.",
-    },
-  },
-  {
-    path: "/dashboard/usage",
-    anchor: "guide-usage",
-    en: {
-      title: "Usage",
-      body: "Token, message, and AI usage over time.",
-    },
-    ar: {
-      title: "الاستخدام",
-      body: "استهلاك الرموز والرسائل وAI عبر الوقت.",
-    },
-  },
-  {
-    path: "/dashboard/team",
-    anchor: "guide-team",
-    en: {
-      title: "Team",
-      body: "Invite teammates and set permissions.",
-    },
-    ar: {
-      title: "الفريق",
-      body: "ادعُ زملاءك واضبط صلاحياتهم.",
+      title: "التقارير",
+      body: "التقارير الشهرية والتصدير وسجل التقارير.",
     },
   },
   {
@@ -218,59 +97,11 @@ export const PAGE_GUIDES: PageGuideEntry[] = [
     anchor: "guide-settings",
     en: {
       title: "Settings",
-      body: "Workspace preferences, language, and account settings.",
+      body: "Account, connections, AI behaviour and billing.",
     },
     ar: {
       title: "الإعدادات",
-      body: "تفضيلات مساحة العمل واللغة وإعدادات الحساب.",
-    },
-  },
-  {
-    path: "/dashboard/profile",
-    anchor: "guide-profile",
-    en: {
-      title: "Profile",
-      body: "Your profile, photo, and account security.",
-    },
-    ar: {
-      title: "الملف الشخصي",
-      body: "ملفك الشخصي وصورتك وأمان الحساب.",
-    },
-  },
-  {
-    path: "/dashboard/plans",
-    anchor: "guide-plans",
-    en: {
-      title: "Plans",
-      body: "Compare plans, limits, and features.",
-    },
-    ar: {
-      title: "الخطط",
-      body: "قارن الخطط والحدود والميزات.",
-    },
-  },
-  {
-    path: "/dashboard/outbox",
-    anchor: "guide-outbox",
-    en: {
-      title: "Outbox",
-      body: "Outgoing email and message delivery status.",
-    },
-    ar: {
-      title: "الصادر",
-      body: "البريد والرسائل الصادرة وحالة التسليم.",
-    },
-  },
-  {
-    path: "/dashboard/issues",
-    anchor: "guide-issues",
-    en: {
-      title: "Issues",
-      body: "Open issues and tasks that need a human.",
-    },
-    ar: {
-      title: "المشكلات",
-      body: "المشكلات والمهام التي تحتاج تدخلاً.",
+      body: "الحساب والاتصالات وسلوك الذكاء الاصطناعي والفوترة.",
     },
   },
 ];

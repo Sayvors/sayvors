@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,7 +44,9 @@ const CATEGORY_FILTERS: { value: string; label: string }[] = [
   { value: "ADDITIONAL", label: "Additional" },
 ];
 
-export default function GoogleLiveGallery() {
+export default function GoogleLiveGallery({
+  initialBranchId,
+}: { initialBranchId?: string } = {}) {
   const { t } = useI18n();
   const gl = t.googleLive ?? {
     removeTitleOne: "Remove this photo from Google?",
@@ -67,6 +69,7 @@ export default function GoogleLiveGallery() {
   const queryClient = useQueryClient();
   const { groups } = useLocationGroups();
   const [selectedId, setSelectedId] = useState<string>(ALL_BRANCHES);
+  const branchAppliedRef = useRef(false);
   const [category, setCategory] = useState<string>("");
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -97,6 +100,14 @@ export default function GoogleLiveGallery() {
   useEffect(() => {
     if (!loading && locations.length > 0 && !selectedId) setSelectedId(ALL_BRANCHES);
   }, [loading, locations.length, selectedId]);
+
+  // Branch profile context: open on the selected branch's Google gallery.
+  useEffect(() => {
+    if (branchAppliedRef.current || !initialBranchId || loading) return;
+    branchAppliedRef.current = true;
+    const match = locations.find((loc) => loc.id === initialBranchId);
+    if (match) setSelectedId(match.channelId);
+  }, [initialBranchId, loading, locations]);
 
   const selectedGroupId = parseGroupValue(selectedId);
   const selectedGroup = selectedGroupId ? groups.find((g) => g.id === selectedGroupId) ?? null : null;
@@ -223,7 +234,7 @@ export default function GoogleLiveGallery() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-deep-violet/10 text-[24px]">📍</div>
         <h3 className="mt-4 text-[17px] font-bold text-ink">No Google locations connected</h3>
         <p className="mt-1 text-[13px] text-ink/65">Connect a Google Business Profile location to see live photos.</p>
-        <Link href="/dashboard/channels" className="mt-5 inline-flex rounded-[8px] bg-deep-violet px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)] transition hover:bg-deep-violet/90">Connect Google</Link>
+        <Link href="/dashboard/settings?tab=connections" className="mt-5 inline-flex rounded-[8px] bg-deep-violet px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)] transition hover:bg-deep-violet/90">Connect Google</Link>
       </div>
     );
   }

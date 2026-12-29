@@ -203,9 +203,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   );
 }
 
-export default function StaffProfile() {
+export default function StaffProfile({ staffId }: { staffId?: string } = {}) {
   const params = useParams<{ id: string }>();
-  const id = typeof params?.id === "string" ? params.id : "";
+  const id = staffId || (typeof params?.id === "string" ? params.id : "");
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [branches, setBranches] = useState<{ id: string; name: string }[]>([]);
@@ -357,7 +357,7 @@ export default function StaffProfile() {
             {error}
           </p>
         )}
-        <Link href="/dashboard/analytics?tab=staff" className="mt-3 inline-block text-[12px] font-semibold text-[var(--ui-ink-2)] underline">
+        <Link href="/dashboard/reports?tab=monthlyReport&section=employee-mentions" className="mt-3 inline-block text-[12px] font-semibold text-[var(--ui-ink-2)] underline">
           ← Back to staff
         </Link>
       </div>
@@ -375,7 +375,7 @@ export default function StaffProfile() {
       <div className="w-full space-y-5 px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
-            href="/dashboard/analytics?tab=staff"
+            href="/dashboard/reports?tab=monthlyReport&section=employee-mentions"
             className="text-[12px] font-semibold text-[var(--ui-ink-2)] transition hover:text-[var(--ui-text)]"
           >
             ← Back to staff

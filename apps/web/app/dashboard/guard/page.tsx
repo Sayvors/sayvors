@@ -432,7 +432,19 @@ function preview(value: unknown, empty: string): string {
 
 type GuardTab = "monitoring" | "brand";
 
-export default function GuardPage() {
+export default function GuardPage({
+  initialTab = "monitoring",
+  initialChannel = "",
+  embedded = false,
+  changesOnly = false,
+}: {
+  initialTab?: GuardTab;
+  /** Branch/channel selected from a section deep link. */
+  initialChannel?: string;
+  embedded?: boolean;
+  /** Protection → Branch changes focuses the panel on change history. */
+  changesOnly?: boolean;
+} = {}) {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const changeFieldLabel = (field: string | undefined, fallback: string): string => {
@@ -458,8 +470,8 @@ export default function GuardPage() {
     return labels[field || ""] || fallback;
   };
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<GuardTab>("monitoring");
-  const [selectedChannel, setSelectedChannel] = useState<string>("");
+  const [tab, setTab] = useState<GuardTab>(initialTab);
+  const [selectedChannel, setSelectedChannel] = useState<string>(initialChannel);
   const [selectedChanges, setSelectedChanges] = useState<Set<string>>(new Set());
   const [perfDays, setPerfDays] = useState(30);
   const [perfMetric, setPerfMetric] = useState<GuardPerformanceMetric>("impressions_maps");
@@ -732,6 +744,7 @@ export default function GuardPage() {
           </button>
         </div>
 
+        {!embedded && (
         <div
           role="tablist"
           aria-label={copy.tabsAria}
@@ -770,6 +783,7 @@ export default function GuardPage() {
             </button>
           )}
         </div>
+        )}
 
         {tab === "brand" && brandAllowed ? (
           <div
@@ -787,7 +801,7 @@ export default function GuardPage() {
             aria-labelledby="guard-tab-monitoring"
             className="space-y-4"
           >
-        {mode && (
+        {!changesOnly && mode && (
           <section
             aria-label={copy.guardMode}
             className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -1016,6 +1030,7 @@ export default function GuardPage() {
               )}
             </section>
 
+            {!changesOnly && (
             <section
               id="guard-performance"
               className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -1121,6 +1136,7 @@ export default function GuardPage() {
                 </div>
               )}
             </section>
+            )}
 
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1289,6 +1305,7 @@ export default function GuardPage() {
               )}
             </section>
 
+            {!changesOnly && (
             <section
               id="competitor-changes"
               className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -1372,9 +1389,11 @@ export default function GuardPage() {
                 </div>
               )}
             </section>
+            )}
           </>
         )}
 
+        {!changesOnly && (
         <section
           aria-labelledby="guard-guide-title"
           className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
@@ -1487,6 +1506,7 @@ export default function GuardPage() {
             </div>
           </div>
         </section>
+        )}
           </div>
         )}
       </div>

@@ -186,7 +186,7 @@ export default function FoodicsAnalytics({ days = 30 }: { days?: number }) {
       <div className="rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-8 text-center">
         <p className="text-[13px] font-semibold text-[var(--ui-text)]">{copy.notConnected}</p>
         <Link
-          href="/dashboard/channels/foodics"
+          href="/dashboard/settings?tab=connections&channel=foodics&view=settings"
           className="mt-3 inline-block rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white"
         >
           {copy.connect}

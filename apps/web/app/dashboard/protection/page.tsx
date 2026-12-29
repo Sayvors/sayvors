@@ -1,0 +1,103 @@
+"use client";
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import LogoLoader from "@/components/LogoLoader";
+import SectionTabs from "@/components/dashboard/SectionTabs";
+import SectionUpgradeCard from "@/components/dashboard/SectionUpgradeCard";
+import { SectionForbidden, useSectionAccess } from "@/components/dashboard/SectionGate";
+import GuardPage from "@/app/dashboard/guard/page";
+import GuardLocationPage from "@/app/dashboard/guard/locations/[locationId]/page";
+import GuardScanDetailPage from "@/app/dashboard/guard/scans/[scanId]/page";
+import GuardReportGuidePage from "@/app/dashboard/guard/alerts/[alertId]/report-guide/page";
+import { useI18n } from "@/lib/i18n/I18nProvider";
+import {
+  resolveTab,
+  sectionByKey,
+  sectionHref,
+  visibleTabsFor,
+} from "@/lib/dashboard-ia";
+
+const SECTION = sectionByKey("protection");
+
+function ProtectionInner() {
+  const { t } = useI18n();
+  const searchParams = useSearchParams();
+  const access = useSectionAccess(SECTION);
+  const visibleDefs = visibleTabsFor(SECTION, access.features);
+  const defaultTab = visibleDefs[0]?.key ?? "alertsCases";
+  const tab = resolveTab(SECTION.tabs, searchParams.get("tab"), defaultTab);
+  const tabDef = SECTION.tabs.find((def) => def.key === tab);
+  const tabBlocked =
+    !access.packageAllowed || !tabDef || !access.tabAllowed(tabDef.features);
+  const branch = searchParams.get("branch") || "";
+  const scan = searchParams.get("scan") || "";
+  const alert = searchParams.get("alert") || "";
+  const view = searchParams.get("view") || "";
+  const tabs = visibleDefs.map((def) => ({
+    key: def.key,
+    label: t.ia.tabs[def.key],
+    href: sectionHref(SECTION.href, def.key),
+    active: tab === def.key,
+  }));
+
+  if (!access.roleAllowed) return <SectionForbidden />;
+
+  return (
+    <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
+      <div className="shrink-0 px-4 pt-4 sm:px-6 sm:pt-6">
+        <h1 className="text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+          {t.ia.sections.protection}
+        </h1>
+        <p className="mt-0.5 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
+          {t.ia.subtitles?.protection ?? ""}
+        </p>
+        {tabs.length > 0 && (
+          <div className="mt-4">
+            <SectionTabs tabs={tabs} ariaLabel={t.ia.sections.protection} />
+          </div>
+        )}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {tabBlocked ? (
+          <div className="p-6">
+            <SectionUpgradeCard
+              sectionLabel={
+                access.packageAllowed
+                  ? t.ia.tabs[tab]
+                  : t.ia.sections.protection
+              }
+            />
+          </div>
+        ) : tab === "branchChanges" && branch ? (
+          <GuardLocationPage channelId={branch} />
+        ) : tab === "scanningMonitoring" && scan ? (
+          <GuardScanDetailPage scanId={scan} />
+        ) : tab === "alertsCases" && alert && view === "report-guide" ? (
+          <GuardReportGuidePage alertId={alert} />
+        ) : (
+          <GuardPage
+            embedded
+            initialTab={tab === "scanningMonitoring" ? "brand" : "monitoring"}
+            initialChannel={tab === "branchChanges" ? branch : ""}
+            changesOnly={tab === "branchChanges"}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ProtectionPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-full items-center justify-center">
+          <LogoLoader size={32} />
+        </div>
+      }
+    >
+      <ProtectionInner />
+    </Suspense>
+  );
+}

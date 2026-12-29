@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
 import Breadcrumbs from "@/components/Breadcrumbs";
@@ -20,6 +20,47 @@ import {
 } from "@/lib/api-account";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import { useTeamContext } from "@/lib/use-team-context";
+import { dashboardRoleTier } from "@/lib/dashboard-ia";
+import { SectionForbidden } from "@/components/dashboard/SectionGate";
+import PlanGate from "@/components/billing/PlanGate";
+import ChannelsPage from "@/app/dashboard/channels/page";
+import { WhatsAppHubSuspense } from "@/components/channels/whatsapp/WhatsAppHub";
+import InstagramHub from "@/components/channels/instagram/InstagramHub";
+import FacebookHub from "@/components/channels/facebook/FacebookHub";
+import XHub from "@/components/channels/x/XHub";
+import FoodicsPage, { type FoodicsTab } from "@/app/dashboard/channels/foodics/page";
+import VerificationPage from "@/app/dashboard/verification/page";
+import ProfilePage from "@/app/dashboard/profile/page";
+import TeamPage from "@/app/dashboard/team/page";
+import MemoryPage from "@/app/dashboard/memory/page";
+import DatabankPage from "@/app/dashboard/databank/page";
+import DatabankNewPage from "@/app/dashboard/databank/new/page";
+import BusinessIntakeView from "@/app/dashboard/business-intake/BusinessIntakeView";
+import ReviewsPlaygroundPage from "@/app/dashboard/reviews/playground/page";
+import BillingPage from "@/app/dashboard/billing/page";
+import UsagePage from "@/app/dashboard/usage/page";
+import PlansPage from "@/app/dashboard/plans/page";
+import CreditPage from "@/app/dashboard/billing/credit/page";
+import TopupPage from "@/app/dashboard/billing/topup/page";
+
+type SettingsTab = "accountTeam" | "connections" | "aiAutomations" | "planBilling";
+// Foodics analytics/menu live in Growth; Settings owns the connection and
+// branch mapping surface only.
+const SETTINGS_FOODICS_TABS: FoodicsTab[] = ["branches", "settings"];
+
+const SETTINGS_TAB_ALIASES: Record<string, SettingsTab> = {
+  account: "accountTeam",
+  accountTeam: "accountTeam",
+  google: "aiAutomations",
+  social: "connections",
+  leads: "aiAutomations",
+  aiAutomations: "aiAutomations",
+  connections: "connections",
+  planBilling: "planBilling",
+  billing: "planBilling",
+  plans: "planBilling",
+  usage: "planBilling",
+};
 
 function fill(s: string, vars: Record<string, string | number>): string {
   return Object.entries(vars).reduce(
@@ -191,12 +232,20 @@ function VariesBadge() {
   );
 }
 
-export default function SettingsPage() {  const queryClient = useQueryClient();
+export default function SettingsPage() {
+  const queryClient = useQueryClient();
   const { t, locale } = useI18n();
-  // MCP credentials are workspace-owner-only; hide the Connections tab from
-  // team members because every connection/consent endpoint rejects them.
+  // Settings is the owner/admin surface from the dashboard IA. Non-owners may
+  // still open their own profile or the team directory (team.view), but never
+  // the connection, automation or billing tabs.
   const { data: teamContext } = useTeamContext();
-  const isOwner = teamContext?.is_owner === true;
+  const isAdmin = dashboardRoleTier(teamContext) === "owner";
+  const canViewTeam = Boolean(
+    teamContext?.is_owner ||
+      (teamContext?.permissions || []).some(
+        (p) => p === "team.view" || p === "team.manage",
+      ),
+  );
   const st = t.reviews.settings;
   const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
@@ -232,11 +281,49 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   const isBulk = selectedId === ALL;
   const bulkBranches = isBulk ? channels.map((c) => ({ id: c.id, name: c.display_name || st.locationFallback })) : [];
 
-  // Settings are grouped by what they actually govern. A tenant that only
-  // connected WhatsApp has no Google locations at all, so "all branches" is
-  // meaningless to them -- the Google tab hides itself instead of showing an
-  // empty location picker, and account-wide rules never sit under one.
-  const [tab, setTab] = useState<"account" | "google" | "social" | "leads" | "connections">("account");
+  const [tab, setTab] = useState<SettingsTab>("accountTeam");
+  const [subView, setSubView] = useState<string>("");
+  const [channelParam, setChannelParam] = useState<string>("");
+  const [paramsReady, setParamsReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawTab = params.get("tab");
+      if (rawTab && SETTINGS_TAB_ALIASES[rawTab]) {
+        setTab(SETTINGS_TAB_ALIASES[rawTab]);
+      }
+      setSubView(params.get("view") || "");
+      setChannelParam(params.get("channel") || "");
+    } catch {
+      /* SSR / malformed query */
+    } finally {
+      setParamsReady(true);
+    }
+  }, []);
+
+  const navigateSettings = (
+    nextTab: SettingsTab,
+    nextView?: string,
+    nextChannel?: string,
+  ) => {
+    setTab(nextTab);
+    setSubView(nextView || "");
+    if (nextChannel !== undefined) setChannelParam(nextChannel);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("tab");
+      url.searchParams.delete("view");
+      url.searchParams.delete("channel");
+      if (nextTab !== "accountTeam") url.searchParams.set("tab", nextTab);
+      if (nextView) url.searchParams.set("view", nextView);
+      const channel = nextChannel !== undefined ? nextChannel : channelParam;
+      if (channel && nextTab === "connections") url.searchParams.set("channel", channel);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+    } catch {
+      /* non-browser */
+    }
+  };
 
   const [tones, setTones] = useState<ToneOpt[]>(FALLBACK_TONES);
 
@@ -645,6 +732,46 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
   const countryName = COUNTRIES.find((c) => c.code === savedCountry)?.name ?? savedCountry ?? st.unset;
   const selectedName = channels.find((c) => c.id === selectedId)?.display_name ?? st.locationWord;
 
+  // Settings is an owner/admin surface. Unknown context (loading/failed)
+  // fails open; the API still enforces every settings endpoint. Members keep
+  // their own profile and the team directory when their role grants team.view.
+  if (teamContext && !isAdmin) {
+    if (!paramsReady) {
+      return (
+        <div className="flex h-full items-center justify-center p-6">
+          <LogoLoader size={28} />
+        </div>
+      );
+    }
+    if (subView === "profile") {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center p-6">
+              <LogoLoader size={28} />
+            </div>
+          }
+        >
+          <ProfilePage />
+        </Suspense>
+      );
+    }
+    if (canViewTeam && subView === "members") {
+      return (
+        <Suspense
+          fallback={
+            <div className="flex h-full items-center justify-center p-6">
+              <LogoLoader size={28} />
+            </div>
+          }
+        >
+          <TeamPage />
+        </Suspense>
+      );
+    }
+    return <SectionForbidden />;
+  }
+
   return (
     <div className="h-full overflow-y-auto">
       {/* Sticky header: the location selector and save state stay reachable
@@ -661,44 +788,34 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
         {/* Domain tabs. The Google tab only appears when a Google Business
             Profile is actually connected -- offering a location picker to a
             tenant who has none is the confusion this replaces. */}
-        <nav className="mt-4 flex flex-wrap gap-1" aria-label={st.tabs.sectionsAria}>
+        <nav
+          role="tablist"
+          aria-label={st.tabs.sectionsAria}
+          className="mt-4 flex flex-wrap gap-1"
+        >
           {(
             [
-              { key: "account", label: st.tabs.account, count: null },
-              {
-                key: "google",
-                label: st.tabs.google,
-                count: channels.length > 0 ? channels.length : null,
-                hide: channels.length === 0,
-              },
-              {
-                key: "social",
-                label: st.tabs.social,
-                count: metaConnections.length > 0 ? metaConnections.length : null,
-              },
-              { key: "leads", label: st.tabs.leads, count: null },
-              { key: "connections", label: st.tabs.connections, count: null, hide: !isOwner },
+              { key: "accountTeam", label: t.ia.tabs.accountTeam },
+              { key: "connections", label: t.ia.tabs.connections },
+              { key: "aiAutomations", label: t.ia.tabs.aiAutomations },
+              { key: "planBilling", label: t.ia.tabs.planBilling },
             ] as const
-          )
-            .filter((tb) => !("hide" in tb) || !tb.hide)
-            .map((tb) => (
-              <button
-                key={tb.key}
-                type="button"
-                onClick={() => setTab(tb.key)}
-                aria-current={tab === tb.key ? "page" : undefined}
-                className={`rounded-[8px] border px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] ${
-                  tab === tb.key
-                    ? "border-ink/15 bg-ink/[0.06] text-ink dark:border-fog/20 dark:bg-fog/[0.08] dark:text-fog"
-                    : "border-transparent text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
-                }`}
-              >
-                {tb.label}
-                {"count" in tb && tb.count ? (
-                  <span className="ml-1.5 tabular-nums opacity-70">{fmt(tb.count)}</span>
-                ) : null}
-              </button>
-            ))}
+          ).map((tb) => (
+            <button
+              key={tb.key}
+              type="button"
+              role="tab"
+              aria-selected={tab === tb.key}
+              onClick={() => navigateSettings(tb.key)}
+              className={`rounded-[8px] border px-3 py-1.5 text-[12px] font-semibold transition focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ui-ink)] ${
+                tab === tb.key
+                  ? "border-ink/15 bg-ink/[0.06] text-ink dark:border-fog/20 dark:bg-fog/[0.08] dark:text-fog"
+                  : "border-transparent text-ink/65 hover:bg-ink/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.06]"
+              }`}
+            >
+              {tb.label}
+            </button>
+          ))}
         </nav>
       </div>
 
@@ -728,7 +845,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
           tab only: it describes per-location saves, and lead/account settings
           are account-wide, so leaving it above every tab told people their
           lead cadence was about to be written to two branches. */}
-      {tab === "google" && isBulk && channels.length > 0 && (
+      {tab === "aiAutomations" && isBulk && channels.length > 0 && (
         <div className="rounded-[8px] border-2 border-amber-300 bg-amber-50 p-3 text-[12.5px] dark:border-amber-500/40 dark:bg-amber-500/[0.08]">
           <p className="font-bold text-amber-800 dark:text-amber-200">
             {fill(st.bulkAll, { n: fmt(channels.length), names: channels.map((c) => c.display_name || st.locationFallback).join(", ") })}
@@ -740,7 +857,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
       )}
 
       {/* Bulk retry — re-runs the same save for failed branches only */}
-      {tab === "google" && lastBulkFail && (
+      {tab === "aiAutomations" && lastBulkFail && (
         <div className="flex items-center justify-between gap-3 rounded-[8px] border border-red-200 bg-red-50 p-3 text-[13px] text-red-700">
           <span>
             {fill(st.bulkFail, { label: lastBulkFail.label, names: lastBulkFail.failed.map((f) => f.name).join(", ") })}
@@ -805,7 +922,40 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
         </div>
       ) : (
         <>
-          {tab === "account" && (
+          {tab === "accountTeam" && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "", label: st.tabs.account },
+                { key: "profile", label: t.nav.profile },
+                { key: "members", label: t.header.team },
+              ].map((item) => (
+                <button
+                  key={item.key || "default"}
+                  type="button"
+                  onClick={() => navigateSettings("accountTeam", item.key)}
+                  aria-pressed={subView === item.key}
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                    subView === item.key
+                      ? "bg-deep-violet text-white"
+                      : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "accountTeam" && subView === "profile" && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <ProfilePage />
+            </Suspense>
+          )}
+          {tab === "accountTeam" && subView === "members" && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <TeamPage />
+            </Suspense>
+          )}
+          {tab === "accountTeam" && subView !== "profile" && subView !== "members" && (
             <>
               <Section
                 eyebrow={st.account.eyebrow}
@@ -899,7 +1049,136 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
           )}
 
           {/* ── Google Business Profile only ─────────────────────────── */}
-          {tab === "google" && (
+          {tab === "aiAutomations" && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "", label: st.tabs.google, view: "" },
+                { key: "lead-automation", label: st.tabs.leads, view: "lead-automation" },
+                { key: "memory", label: t.ia.features.memory, view: "memory" },
+                { key: "databank", label: t.ia.features.databank, view: "databank" },
+                { key: "business-intake", label: t.ia.features.businessIntake, view: "business-intake" },
+                { key: "playground", label: t.ia.features.playground, view: "playground" },
+              ].map((item) => (
+                <button
+                  key={item.key || "default"}
+                  type="button"
+                  onClick={() => navigateSettings("aiAutomations", item.view)}
+                  aria-pressed={subView === item.key || (item.key === "" && !subView)}
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                    subView === item.key || (item.key === "" && !subView)
+                      ? "bg-deep-violet text-white"
+                      : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "aiAutomations" && subView === "memory" && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <MemoryPage />
+            </Suspense>
+          )}
+          {tab === "aiAutomations" && (subView === "databank" || subView === "databank-new") && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <PlanGate surface="/dashboard/databank">
+                {subView === "databank-new" ? <DatabankNewPage /> : <DatabankPage />}
+              </PlanGate>
+            </Suspense>
+          )}
+          {tab === "aiAutomations" && subView === "business-intake" && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <BusinessIntakeView />
+            </Suspense>
+          )}
+          {tab === "aiAutomations" && subView === "playground" && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              <ReviewsPlaygroundPage />
+            </Suspense>
+          )}
+
+          {/* Connections hub: one place for Google, WhatsApp, social, Foodics and API/MCP */}
+          {tab === "connections" && isAdmin && !channelParam && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              {subView === "verification" ? <VerificationPage /> : <ChannelsPage />}
+            </Suspense>
+          )}
+          {tab === "connections" && isAdmin && channelParam === "whatsapp" && (
+            <div className="overflow-hidden rounded-[12px] border border-ink/[0.07]">
+              <WhatsAppHubSuspense />
+            </div>
+          )}
+          {tab === "connections" && isAdmin && channelParam === "instagram" && (
+            <div className="overflow-hidden rounded-[12px] border border-ink/[0.07]">
+              <InstagramHub />
+            </div>
+          )}
+          {tab === "connections" && isAdmin && channelParam === "facebook" && (
+            <div className="overflow-hidden rounded-[12px] border border-ink/[0.07]">
+              <FacebookHub />
+            </div>
+          )}
+          {tab === "connections" && isAdmin && channelParam === "x" && (
+            <div className="overflow-hidden rounded-[12px] border border-ink/[0.07]">
+              <XHub />
+            </div>
+          )}
+          {tab === "connections" && isAdmin && channelParam === "foodics" && (
+            <PlanGate surface="/dashboard/channels/foodics">
+              <div className="overflow-hidden rounded-[12px] border border-ink/[0.07]">
+                <FoodicsPage
+                  embedded
+                  availableTabs={SETTINGS_FOODICS_TABS}
+                  initialTab={subView === "branches" ? "branches" : "settings"}
+                />
+              </div>
+            </PlanGate>
+          )}
+
+          {/* Plan & billing: plan, usage, invoices and AI credit in one owner place */}
+          {tab === "planBilling" && isAdmin && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { key: "billing", label: t.nav.billing },
+                { key: "usage", label: t.nav.usage },
+                { key: "plans", label: t.nav.plans },
+                { key: "credit", label: t.ia.features.credit },
+                { key: "topup", label: t.ia.features.topup },
+              ].map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => navigateSettings("planBilling", item.key)}
+                  aria-pressed={subView === item.key}
+                  className={`rounded-full px-3 py-1 text-[11.5px] font-semibold transition ${
+                    subView === item.key
+                      ? "bg-deep-violet text-white"
+                      : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08]"
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {tab === "planBilling" && isAdmin && (
+            <Suspense fallback={<LogoLoader size={24} />}>
+              {subView === "usage" ? (
+                <UsagePage />
+              ) : subView === "plans" ? (
+                <PlansPage />
+              ) : subView === "credit" ? (
+                <CreditPage />
+              ) : subView === "topup" ? (
+                <TopupPage />
+              ) : (
+                <BillingPage />
+              )}
+            </Suspense>
+          )}
+
+          {tab === "aiAutomations" && (!subView || subView === "lead-automation") && (
             <>
               {/* The location picker lives HERE, not in the page header: it
                   only ever governed Google-scoped settings, so putting it up
@@ -939,7 +1218,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
             </>
           )}
 
-          {tab === "google" && (selectedId ? (
+          {tab === "aiAutomations" && (!subView || subView === "lead-automation") && (selectedId ? (
             <>
               <Section
                 eyebrow={st.lang.eyebrow}
@@ -1280,7 +1559,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
           )}
 
           {/* ── Social channels ───────────────────────────────────────── */}
-          {tab === "social" && (
+          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
             <Section
               eyebrow={st.social.eyebrow}
               title={st.social.title}
@@ -1310,8 +1589,8 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
           )}
 
           {/* ── Lead automation ────────────────────────────────────────── */}
-          {tab === "leads" && <LeadSettingsSection />}
-          {tab === "connections" && isOwner && (
+          {tab === "aiAutomations" && (!subView || subView === "lead-automation") && <LeadSettingsSection />}
+          {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
             <div className="space-y-4">
               <McpConnections />
             </div>
@@ -1320,7 +1599,7 @@ export default function SettingsPage() {  const queryClient = useQueryClient();
       {/* Danger zone — the only place a disconnect also deletes data. The
           channels-page dialog intentionally disconnects without wiping.
           Lives under Social channels because it destroys channel data. */}
-      {tab === "social" && (
+      {tab === "connections" && isAdmin && !channelParam && subView !== "verification" && (
       <Section
         tone="danger"
         eyebrow={st.danger.eyebrow}

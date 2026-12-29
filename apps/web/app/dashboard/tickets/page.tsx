@@ -166,6 +166,7 @@ function TicketCard({
   branchName,
   onPatch,
   busy,
+  initiallyOpen = false,
 }: {
   ticket: Ticket;
   copy: Copy;
@@ -173,9 +174,10 @@ function TicketCard({
   branchName: string | null;
   onPatch: (patch: TicketPatch) => void;
   busy: boolean;
+  initiallyOpen?: boolean;
 }) {
   const now = useNow(30_000);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [note, setNote] = useState(ticket.resolution_note ?? "");
   const sla = slaView(ticket, now, locale);
   const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
@@ -354,13 +356,23 @@ function TicketCard({
   );
 }
 
-export default function TicketsPage() {
+export default function TicketsPage({
+  initialStatus = "open",
+  initialSeverity = "",
+  initialBranch = "",
+  focusTicket = "",
+}: {
+  initialStatus?: string;
+  initialSeverity?: string;
+  initialBranch?: string;
+  focusTicket?: string;
+} = {}) {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState("open");
-  const [severity, setSeverity] = useState("");
-  const [branch, setBranch] = useState("");
+  const [status, setStatus] = useState(initialStatus);
+  const [severity, setSeverity] = useState(initialSeverity);
+  const [branch, setBranch] = useState(initialBranch);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -368,6 +380,12 @@ export default function TicketsPage() {
     queryKey: ["ticket-stats"],
     queryFn: fetchTicketStats,
     refetchInterval: 60_000,
+  });
+  const focusQuery = useQuery({
+    queryKey: ["tickets", "focus", focusTicket],
+    queryFn: () => apiFetch(`/api/v1/tickets/${encodeURIComponent(focusTicket)}`) as Promise<Ticket>,
+    enabled: Boolean(focusTicket),
+    retry: false,
   });
   const channelsQuery = useQuery({
     queryKey: ["tickets-channels"],
@@ -401,7 +419,12 @@ export default function TicketsPage() {
     (channelsQuery.data ?? []).map((c) => [c.id, c.display_name ?? c.platform]),
   );
   const stats = statsQuery.data;
-  const items = listQuery.data?.items ?? [];
+  const listItems = listQuery.data?.items ?? [];
+  const focused = focusQuery.data;
+  const items =
+    focused && !listItems.some((ticket) => ticket.id === focused.id)
+      ? [focused, ...listItems]
+      : listItems;
 
   const statusChips: { key: string; label: string }[] = [
     { key: "open", label: copy.open },
@@ -543,6 +566,7 @@ export default function TicketsPage() {
                   setBusyId(ticket.id);
                   patch.mutate({ id: ticket.id, body });
                 }}
+                initiallyOpen={ticket.id === focusTicket}
               />
             ))}
           </div>

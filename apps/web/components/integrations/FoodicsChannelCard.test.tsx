@@ -33,7 +33,7 @@ describe("Foodics row on Channels", () => {
 
     expect(await screen.findByText("MenteE")).toBeInTheDocument();
     expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/dashboard/channels/foodics");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/dashboard/settings?tab=connections&channel=foodics&view=settings");
   });
 
   it("shows not connected when there is no connection", async () => {

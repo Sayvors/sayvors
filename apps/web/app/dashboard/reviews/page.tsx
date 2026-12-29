@@ -166,7 +166,7 @@ function ReviewsInner() {
   // Read tab from URL after hydration to avoid SSR mismatch
   useEffect(() => {
     if (!initialTabSet) {
-      const t = searchParams.get("tab");
+      const t = searchParams.get("reviews_tab") ?? searchParams.get("tab");
       if (t === "need_approval" || t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
         setTab(t as ReviewTab);
       }

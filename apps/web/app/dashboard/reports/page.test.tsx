@@ -5,15 +5,42 @@ import en from "@/lib/i18n/en";
 import { apiFetch } from "@/lib/api-rag";
 import ReportsPage from "./page";
 
+const access = vi.hoisted(() => ({
+  ctx: null as
+    | { is_owner: boolean; permissions: string[]; role_name?: string }
+    | null,
+  features: undefined as Record<string, boolean> | undefined,
+}));
+
 vi.mock("@/lib/api-rag", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/lib/i18n/I18nProvider", () => ({
   useI18n: () => ({ t: en, locale: "en" }),
+}));
+vi.mock("@/lib/permissions", () => ({
+  loadWorkspaceContext: vi.fn(async () => access.ctx),
+}));
+vi.mock("@/lib/api-billing", () => ({
+  getEntitlements: vi.fn(async () => (access.features ? { features: access.features } : null)),
 }));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
     // eslint-disable-next-line @next/next/no-img-element
     return <img alt="" {...(props as { src?: string })} />;
   },
+}));
+vi.mock("@/app/dashboard/issues/page", () => ({
+  default: () => <div data-testid="issues-page" />,
+}));
+vi.mock("@/app/dashboard/reviews/issues/page", () => ({
+  default: () => <div data-testid="review-tickets-page" />,
+}));
+vi.mock("@/components/analytics/StaffPanel", () => ({
+  default: () => <div data-testid="staff-panel" />,
+}));
+vi.mock("@/components/analytics/StaffProfile", () => ({
+  default: ({ staffId }: { staffId?: string }) => (
+    <div data-testid="staff-profile">{staffId}</div>
+  ),
 }));
 
 const mockedFetch = vi.mocked(apiFetch);
@@ -39,6 +66,9 @@ const REPORT = {
 };
 
 beforeEach(() => {
+  window.history.replaceState({}, "", "/dashboard/reports");
+  access.ctx = null;
+  access.features = undefined;
   mockedFetch.mockImplementation(async (url: unknown, options?: unknown) => {
     const path = String(url);
     if (path.includes("/reports/") && (options as { method?: string })?.method === "DELETE") {
@@ -59,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.history.replaceState({}, "", "/dashboard/reports");
 });
 
 describe("reports page", () => {
@@ -127,5 +158,122 @@ describe("reports page", () => {
     render(<ReportsPage />);
 
     expect(await screen.findByText(/No reports yet/)).toBeInTheDocument();
+  });
+});
+
+describe("reports IA deep links", () => {
+  it("opens Review topics from ?section=review-topics with its monthly-report pill active", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dashboard/reports?tab=monthlyReport&section=review-topics",
+    );
+    render(<ReportsPage />);
+
+    expect(await screen.findByTestId("issues-page")).toBeInTheDocument();
+    expect(screen.getByTestId("review-tickets-page")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: en.ia.reportSections.reviewTopics }),
+    ).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("tab", { name: en.ia.tabs.monthlyReport }),
+    ).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens Employee mentions and focuses a staff profile from ?section=employee-mentions&staff=", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dashboard/reports?tab=monthlyReport&section=employee-mentions&staff=staff-7",
+    );
+    render(<ReportsPage />);
+
+    expect(await screen.findByTestId("staff-profile")).toHaveTextContent("staff-7");
+    expect(screen.queryByTestId("staff-panel")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: en.ia.reportSections.backToMentions }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the staff list when employee mentions has no staff filter", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dashboard/reports?tab=monthlyReport&section=employee-mentions",
+    );
+    render(<ReportsPage />);
+
+    expect(await screen.findByTestId("staff-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("staff-profile")).not.toBeInTheDocument();
+  });
+
+  it("accepts legacy tab aliases and switches tabs while updating the URL", async () => {
+    window.history.replaceState({}, "", "/dashboard/reports?tab=export");
+    render(<ReportsPage />);
+
+    expect(
+      await screen.findByRole("tab", { name: en.ia.tabs.customReportsExport }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.getByRole("heading", { name: en.ia.tabs.customReportsExport }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: en.ia.tabs.historyScheduling }));
+    expect(
+      screen.getByRole("heading", { name: en.ia.tabs.historyScheduling }),
+    ).toBeInTheDocument();
+    expect(window.location.search).toContain("tab=historyScheduling");
+  });
+
+  it("returns to the monthly report overview and clears the section query", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/dashboard/reports?tab=monthlyReport&section=review-topics",
+    );
+    render(<ReportsPage />);
+    await screen.findByTestId("issues-page");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: en.ia.reportSections.overview }),
+    );
+    expect(screen.queryByTestId("issues-page")).not.toBeInTheDocument();
+    expect(await screen.findByText(/Jubail · 2026-12/)).toBeInTheDocument();
+    expect(window.location.search).not.toContain("section=");
+  });
+
+  it("denies the section to roles below manager", async () => {
+    access.ctx = {
+      is_owner: false,
+      permissions: ["reviews.view"],
+      role_name: "Agent",
+    };
+    render(<ReportsPage />);
+
+    expect(await screen.findByText(en.permissions.title)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en.permissions.goBack })).toHaveAttribute(
+      "href",
+      "/dashboard",
+    );
+  });
+
+  it("shows one contextual upgrade card when the package lacks reports", async () => {
+    access.ctx = { is_owner: true, permissions: [], role_name: "Owner" };
+    access.features = { reports: false };
+    render(<ReportsPage />);
+
+    const card = await screen.findByRole("status", { name: en.ia.upgradeTitle });
+    expect(card).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: en.ia.seePlans })).toHaveLength(1);
+    expect(screen.queryByText(/Jubail · 2026-12/)).not.toBeInTheDocument();
+  });
+
+  it("stays available to Managers when reports is enabled", async () => {
+    access.ctx = { is_owner: false, permissions: [], role_name: "Branch Manager" };
+    access.features = { reports: true };
+    render(<ReportsPage />);
+
+    expect(await screen.findByText(/Jubail · 2026-12/)).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: en.ia.upgradeTitle })).not.toBeInTheDocument();
   });
 });

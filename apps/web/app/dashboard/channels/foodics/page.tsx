@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import FoodicsAnalytics from "@/components/integrations/FoodicsAnalytics";
 import FoodicsBranches from "@/components/integrations/FoodicsBranches";
@@ -42,25 +42,64 @@ const COPY = {
   },
 };
 
-type Tab = "overview" | "branches" | "products" | "menu" | "settings";
-const TABS: Tab[] = ["overview", "branches", "products", "menu", "settings"];
+export type FoodicsTab = "overview" | "branches" | "products" | "menu" | "settings";
+const ALL_TABS: FoodicsTab[] = ["overview", "branches", "products", "menu", "settings"];
 
-export default function FoodicsPage() {
+export interface FoodicsPageProps {
+  /** Tab selected when the surface opens (deep link / Settings view). */
+  initialTab?: FoodicsTab;
+  /** Restrict the hub to the tabs that belong on this surface. */
+  availableTabs?: FoodicsTab[];
+  /** Embedded in Settings: hide the standalone back link. */
+  embedded?: boolean;
+}
+
+export default function FoodicsPage({
+  initialTab,
+  availableTabs,
+  embedded = false,
+}: FoodicsPageProps = {}) {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
-  const [tab, setTab] = useState<Tab>("overview");
+  const tabs = availableTabs && availableTabs.length > 0 ? availableTabs : ALL_TABS;
+  const resolveTab = (value: string | null | undefined): FoodicsTab | null =>
+    value && (tabs as string[]).includes(value) ? (value as FoodicsTab) : null;
+  const [tab, setTab] = useState<FoodicsTab>(
+    () => resolveTab(initialTab) ?? tabs[0],
+  );
+
+  // Keep the active tab valid when Settings switches view or narrows tabs.
+  useEffect(() => {
+    const next = resolveTab(initialTab);
+    if (next) setTab(next);
+  }, [initialTab, availableTabs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Standalone route keeps legacy ?tab=... bookmarks working when rendered
+  // directly (middleware redirects handled the new IA destinations).
+  useEffect(() => {
+    if (embedded) return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const next = resolveTab(params.get("tab") ?? params.get("view"));
+      if (next) setTab(next);
+    } catch {
+      /* non-browser */
+    }
+  }, [embedded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="team-ui h-full overflow-y-auto">
       <div className="w-full px-4 py-4 sm:px-6 sm:py-6">
-        <Link
-          href="/dashboard/channels"
-          className="text-[11.5px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"
-        >
-          ← {copy.back}
-        </Link>
+        {!embedded && (
+          <Link
+            href="/dashboard/settings?tab=connections"
+            className="text-[11.5px] font-semibold text-ink/65 transition hover:text-ink dark:text-fog/65 dark:hover:text-fog"
+          >
+            ← {copy.back}
+          </Link>
+        )}
 
-        <header className="mt-2 flex items-center gap-3">
+        <header className={embedded ? "flex items-center gap-3" : "mt-2 flex items-center gap-3"}>
           <span
             aria-hidden
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[8px] bg-[#EF4B24]/10 text-[17px] font-black text-[#EF4B24]"
@@ -82,7 +121,7 @@ export default function FoodicsPage() {
           className="mt-4 overflow-x-auto"
         >
           <ul className="flex min-w-max gap-1 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)] p-1">
-            {TABS.map((key) => (
+            {tabs.map((key) => (
               <li key={key}>
                 <button
                   type="button"

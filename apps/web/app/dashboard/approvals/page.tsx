@@ -317,11 +317,13 @@ function targetSummary(target: Record<string, unknown>, localeKey: "en" | "ar"):
   return parts.slice(0, 4).join(" · ");
 }
 
-export default function ApprovalsPage() {
+export default function ApprovalsPage({
+  initialStatus = "pending",
+}: { initialStatus?: ApprovalStatus } = {}) {
   const { locale } = useI18n();
   const localeKey = locale === "ar" ? "ar" : "en";
   const copy = COPY[localeKey];
-  const [status, setStatus] = useState<ApprovalStatus>("pending");
+  const [status, setStatus] = useState<ApprovalStatus>(initialStatus);
   const [items, setItems] = useState<ApprovalItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

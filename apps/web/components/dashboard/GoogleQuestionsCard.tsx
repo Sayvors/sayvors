@@ -22,7 +22,6 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 const MAX_VISIBLE = 5;
-const QA_QUERY_KEY = ["google-qa"] as const;
 // Google discontinued the My Business Q&A API on 2025-11-03. Existing
 // questions stay readable, but the write actions can never succeed again.
 const QA_RETIRED = true;
@@ -36,15 +35,18 @@ function initial(name: string | null): string {
  * unanswered public question costs conversions, so answer generation and
  * approval live here rather than behind a second settings page.
  */
-export default function GoogleQuestionsCard() {
+export default function GoogleQuestionsCard({
+  channelId,
+}: { channelId?: string } = {}) {
   const { t, locale } = useI18n();
   const qa = t.reviews.qa;
   const dateLocale = locale === "ar" ? "ar-SA-u-nu-latn" : "en-US";
   const fmt = (n: number) => new Intl.NumberFormat(dateLocale).format(n);
   const queryClient = useQueryClient();
+  const qaQueryKey = ["google-qa", channelId ?? "all"] as const;
   const query = useQuery({
-    queryKey: QA_QUERY_KEY,
-    queryFn: () => fetchGoogleQuestions({ limit: 50 }),
+    queryKey: qaQueryKey,
+    queryFn: () => fetchGoogleQuestions({ limit: 50, channelId }),
     staleTime: 30 * 1000,
   });
   const [actionError, setActionError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export default function GoogleQuestionsCard() {
     try {
       const updated = await action();
       setDraftTexts((prev) => ({ ...prev, [id]: updated.draft_answer_text ?? "" }));
-      await queryClient.invalidateQueries({ queryKey: QA_QUERY_KEY });
+      await queryClient.invalidateQueries({ queryKey: qaQueryKey });
     } catch {
       setActionError(qa.actionFailed);
     } finally {

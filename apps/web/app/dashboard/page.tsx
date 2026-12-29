@@ -8,10 +8,9 @@ import { apiFetch } from "@/lib/api-rag";
 import { approveReply, editReply, fetchOverview, generateReply, regenerateReply, retryReply, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { dedupeBusinesses } from "@/lib/channel-identity";
 import GlanceStrip from "@/components/dashboard/GlanceStrip";
-import QuickAccess from "@/components/dashboard/QuickAccess";
 import LatestReviewsCard from "@/components/dashboard/LatestReviewsCard";
-import NewFeatureBanner from "@/components/dashboard/NewFeatureBanner";
 import ReviewTicketsCard from "@/components/dashboard/ReviewTicketsCard";
+import TodayDecisionLinks from "@/components/dashboard/TodayDecisionLinks";
 // import ReviewPipelineTester from "@/components/dashboard/ReviewPipelineTester";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import Greeting from "@/components/dashboard/Greeting";
@@ -1150,10 +1149,35 @@ function persistOnboarding(patch: {
   });
 }
 
+type TodayTab = "needsDecision" | "branchPulse";
+
 export default function DashboardPage() {
   const { user } = useAuth();
   const { dir, t, locale } = useI18n();
+  const [todayTab, setTodayTab] = useState<TodayTab>("needsDecision");
   const done = useSyncExternalStore(subscribeChecklist, readChecklist, getServerChecklist);
+
+  useEffect(() => {
+    try {
+      const raw = new URLSearchParams(window.location.search).get("tab");
+      if (raw === "branchPulse" || raw === "branch-pulse") setTodayTab("branchPulse");
+      else if (raw === "needsDecision" || raw === "needs-decision") setTodayTab("needsDecision");
+    } catch {
+      /* SSR / malformed query */
+    }
+  }, []);
+
+  const selectTodayTab = (next: TodayTab) => {
+    setTodayTab(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === "needsDecision") url.searchParams.delete("tab");
+      else url.searchParams.set("tab", next);
+      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
+    } catch {
+      /* non-browser */
+    }
+  };
 
   // A tenant who already connected a channel has finished the launch step
   // that this widget exists to drive — so the whole "Start here" block is
@@ -1284,17 +1308,6 @@ export default function DashboardPage() {
 
   return (
     <div className="h-full overflow-y-auto p-4 sm:p-6 space-y-5 bg-fog dark:bg-ink">
-      {/* Brand Protection news strip: informational only, so it always renders
-          regardless of plan. */}
-      <NewFeatureBanner
-        id="brand-protection-v1"
-        title={t.dashboard.brandProtection.title}
-        body={t.dashboard.brandProtection.body}
-        href="/dashboard/guard#brand-protection"
-        linkLabel={t.dashboard.brandProtection.cta}
-        compact
-      />
-
       {/* Getting Started checklist - first thing a new user must see */}
       {showChecklist && (
         <section
@@ -1459,20 +1472,47 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      {/* Needs attention — the daily driver */}
-      <AttentionQueue />
+      {/* Today: two tabs — decisions first, branch health second. */}
+      <div
+        role="tablist"
+        aria-label={t.ia.sections.today}
+        className="flex w-full gap-1 overflow-x-auto rounded-[8px] bg-ink/[0.04] p-1 dark:bg-fog/[0.06] sm:w-auto sm:self-start"
+      >
+        {(
+          [
+            { key: "needsDecision", label: t.ia.tabs.needsDecision },
+            { key: "branchPulse", label: t.ia.tabs.branchPulse },
+          ] as const
+        ).map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            role="tab"
+            aria-selected={todayTab === item.key}
+            onClick={() => selectTodayTab(item.key)}
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-[6px] px-3.5 py-1.5 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+              todayTab === item.key
+                ? "bg-white text-deep-violet shadow-sm dark:bg-ink dark:text-fog"
+                : "text-ink/65 hover:bg-white/60 hover:text-ink/80 dark:text-fog/65 dark:hover:bg-ink/40"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
 
-      <ReviewTicketsCard />
-
-      {/* <ReviewPipelineTester /> */}
-
-      <GlanceStrip />
-
-      <QuickAccess />
-
-      {/* Newest reviews last: the glance numbers are the summary, this is the
-          detail you open when something needs a reply. */}
-      <LatestReviewsCard />
+      {todayTab === "branchPulse" ? (
+        <>
+          <GlanceStrip />
+          <LatestReviewsCard />
+        </>
+      ) : (
+        <>
+          <TodayDecisionLinks />
+          <AttentionQueue />
+          <ReviewTicketsCard />
+        </>
+      )}
 
     </div>
   );

@@ -213,7 +213,7 @@ export default function StaffPanel() {
                         <div className="min-w-0 flex-1">
                           <div className="mb-1 flex items-center justify-between gap-2">
                             <Link
-                              href={`/dashboard/analytics/staff/${row.staff_member_id}`}
+                              href={`/dashboard/reports?tab=monthlyReport&section=employee-mentions&staff=${encodeURIComponent(row.staff_member_id)}`}
                               className="truncate text-[12.5px] font-bold text-[var(--ui-text)] hover:underline focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
                             >
                               {row.name}
@@ -260,7 +260,7 @@ export default function StaffPanel() {
               {summary.map((row) => (
                 <Link
                   key={row.staff_member_id}
-                  href={`/dashboard/analytics/staff/${row.staff_member_id}`}
+                  href={`/dashboard/reports?tab=monthlyReport&section=employee-mentions&staff=${encodeURIComponent(row.staff_member_id)}`}
                   className="block rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4 text-left transition hover:border-[var(--ui-ink)] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)]"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -351,7 +351,7 @@ export default function StaffPanel() {
                         ))}
                       </select>
                       <Link
-                        href={`/dashboard/team?addName=${encodeURIComponent(u.name_display)}`}
+                        href={`/dashboard/settings?tab=accountTeam&view=members&addName=${encodeURIComponent(u.name_display)}`}
                         className="rounded-[8px] border border-[var(--ui-line-strong)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)]"
                       >
                         Add as employee

@@ -1139,9 +1139,16 @@ function CandidateLogSection({
   );
 }
 
-export default function GuardScanDetailPage() {
+export default function GuardScanDetailPage({
+  scanId: scanIdProp,
+}: {
+  /** Set when rendered inside Protection → Scanning & monitoring. */
+  scanId?: string;
+} = {}) {
   const params = useParams<{ scanId?: string }>();
-  const scanId = typeof params?.scanId === "string" ? params.scanId : "";
+  const scanId =
+    scanIdProp ||
+    (typeof params?.scanId === "string" ? params.scanId : "");
   const { locale } = useI18n();
   const rawCopy = locale === "ar" ? COPY.ar : COPY.en;
   const copy = rawCopy as unknown as Copy;

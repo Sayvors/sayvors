@@ -12,8 +12,9 @@ import AutoPilotDialog from "@/components/dashboard/AutoPilotDialog";
 import NotificationsBell from "@/components/dashboard/NotificationsBell";
 import SearchPalette from "@/components/dashboard/SearchPalette";
 import UserAvatar from "@/components/dashboard/UserAvatar";
-import { useTour } from "@/components/tour/TourProvider";
 import { toggleChat, useChatOpen } from "@/lib/chat-store";
+import { useTeamContext } from "@/lib/use-team-context";
+import { dashboardRoleTier, roleAtLeast, sectionForPath } from "@/lib/dashboard-ia";
 import {
   derivePilotState,
   fetchPilotChannels,
@@ -32,7 +33,6 @@ export default function Header() {
   const chatOpen = useChatOpen();
   const profileRef = useRef<HTMLDivElement>(null);
   const { user, logout } = useAuth();
-  const { startTour } = useTour();
 
   const displayName =
     user && (user.first_name || user.last_name)
@@ -51,21 +51,15 @@ export default function Header() {
   const [pilotSaving, setPilotSaving] = useState(false);
   const [pilotError, setPilotError] = useState<string | null>(null);
   const [pendingApprovals, setPendingApprovals] = useState(0);
-  // Same gate as the sidebar: owners and roles carrying team.view/manage.
-  const [teamPermitted, setTeamPermitted] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const ctx = await apiFetch("/api/v1/team/context");
-        setTeamPermitted(
-          !!(ctx.is_owner || (ctx.permissions || []).some((p: string) => ["team.manage", "team.view"].includes(p))),
-        );
-      } catch {
-        /* not permitted / not signed in — button stays hidden */
-      }
-    })();
-  }, []);
+  // Same cache entry and visibility rules as the sidebar. Unknown context
+  // fails open to owner for presentation only; the API remains the gate.
+  const { data: teamContext } = useTeamContext();
+  const roleTier = dashboardRoleTier(teamContext);
+  const showSettings = roleAtLeast(roleTier, "owner");
+  const teamPermitted = Boolean(
+    teamContext?.is_owner ||
+      (teamContext?.permissions || []).some((p) => p === "team.manage" || p === "team.view"),
+  );
 
   const refreshPilot = useCallback(async () => {
     try {
@@ -172,37 +166,23 @@ export default function Header() {
     pilot === "on" ? t.pilot.on : pilot === "off" ? t.pilot.off : pilot === "mixed" ? t.pilot.mixed : t.pilot.none;
 
   /* The sidebar becomes a drawer on phones, so the crumb is the only
-     persistent "where am I" cue. Labels come from the nav dictionary instead
-     of a second hand-written list, so they stay translated. */
-  const navLabels = t.nav as Record<string, string>;
-  const crumbs: [string, string][] = [
-    ["/dashboard/notifications", t.header.notifications],
-    ["/dashboard/posts-media", navLabels.postsMedia],
-    ["/dashboard/analytics", navLabels.analytics],
-    ["/dashboard/locations", navLabels.locations],
-    ["/dashboard/customers", navLabels.customers],
-    ["/dashboard/customer-feedback", navLabels.customerFeedback],
-    ["/dashboard/reviews", navLabels.reviews],
-    ["/dashboard/databank", navLabels.databank],
-    ["/dashboard/outbox", navLabels.outbox],
-    ["/dashboard/benchmark", navLabels.benchmark],
-    ["/dashboard/issues", navLabels.issues],
-    ["/dashboard/verification", navLabels.verification],
-    ["/dashboard/usage", navLabels.usage],
-    ["/dashboard/billing", navLabels.billing],
-    ["/dashboard/automations", navLabels.automations],
-    ["/dashboard/settings", navLabels.settings],
-    ["/dashboard/profile", navLabels.profile],
-    ["/dashboard/team", t.header.team],
-    ["/dashboard/channels", navLabels.channels],
-    ["/dashboard/inbox", navLabels.inbox],
-    ["/dashboard/connect", navLabels.connect],
-    ["/dashboard", navLabels.dashboard],
-  ];
-  const currentCrumb =
-    crumbs.find(([href]) => pathname === href || pathname.startsWith(`${href}/`))?.[1] ??
-    navLabels.dashboard;
-  const atRoot = currentCrumb === navLabels.dashboard;
+     persistent "where am I" cue. Labels come from the IA dictionary so they
+     stay translated and match the six-section navigation. */
+  const ia = t.ia.sections;
+  const sectionKey = sectionForPath(pathname);
+  const isSettings = pathname === "/dashboard/settings" || pathname.startsWith("/dashboard/settings/");
+  const isNotifications = pathname === "/dashboard/notifications";
+  const isHelp = pathname === "/dashboard/help" || pathname.startsWith("/dashboard/help/");
+  const currentCrumb = isHelp
+    ? t.nav.helpGuides
+    : isNotifications
+      ? t.header.notifications
+      : isSettings
+        ? ia.settings
+        : sectionKey
+          ? ia[sectionKey]
+          : ia.today;
+  const atRoot = pathname === "/dashboard";
 
   return (
     <header className="mx-2 mt-2 flex h-14 shrink-0 items-center gap-2 rounded-[8px] border border-ink/[0.06] bg-white px-3 shadow-[0_18px_44px_-34px_rgba(26,18,48,0.45)] sm:px-5 dark:border-white/[0.08] dark:bg-[#1d1636] dark:shadow-none">
@@ -210,7 +190,7 @@ export default function Header() {
       <button
         type="button"
         onClick={() => window.dispatchEvent(new CustomEvent("open-nav-drawer"))}
-        aria-label="Open menu"
+        aria-label={t.nav.openMenu}
         className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-ink/[0.08] bg-white text-ink shadow-sm transition hover:bg-fog focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 dark:border-fog/[0.08] dark:bg-ink dark:text-fog md:hidden"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="h-5 w-5">
@@ -225,7 +205,7 @@ export default function Header() {
               href="/dashboard"
               className="hidden shrink-0 rounded-[8px] text-[12px] text-ink/70 outline-none transition hover:text-deep-violet focus-visible:ring-2 focus-visible:ring-deep-violet/40 sm:inline dark:text-fog/70 dark:hover:text-deep-violet"
             >
-              {navLabels.dashboard}
+              {ia.today}
             </Link>
             <svg
               viewBox="0 0 16 16"
@@ -279,7 +259,7 @@ export default function Header() {
         <NotificationsBell />
 
         <Link
-          href="/dashboard/approvals"
+          href="/dashboard/customers?tab=inbox&view=approvals&approval=needs-approval"
           aria-label={
             pendingApprovals > 0
               ? `${t.header.approvals} — ${t.header.approvalsPending.replace("{count}", String(pendingApprovals))}`
@@ -347,7 +327,7 @@ export default function Header() {
         </button>
 
         <Link
-          href="/dashboard/channels"
+          href="/dashboard/settings?tab=connections"
           aria-label={t.header.connect}
           title={t.header.connect}
           className="hidden h-9 shrink-0 items-center gap-1.5 rounded-[8px] bg-deep-violet px-3.5 text-[13px] font-semibold text-white shadow-sm shadow-deep-violet/20 transition hover:bg-deep-violet/90 active:translate-y-px md:flex"
@@ -393,10 +373,10 @@ export default function Header() {
 
           {profileOpen && (
             <div className="absolute end-0 top-full z-50 mt-2 max-h-[80vh] w-[282px] overflow-y-auto rounded-[8px] border border-deep-violet/[0.1] bg-white shadow-xl dark:border-fog/[0.12] dark:bg-[#1d1636]">
-              {/* Identity opens the profile page; a separate "My profile" row
-                  would repeat the same destination. */}
+              {/* Identity opens the member's own profile; a separate "My
+                  profile" row would repeat the same destination. */}
               <Link
-                href="/dashboard/profile"
+                href="/dashboard/settings?tab=accountTeam&view=profile"
                 onClick={closeMenu}
                 className="flex items-center gap-2.5 border-b border-deep-violet/[0.06] px-3 py-3 outline-none transition hover:bg-deep-violet/[0.04] focus-visible:bg-deep-violet/[0.04] dark:border-fog/[0.07] dark:hover:bg-fog/[0.05]"
               >
@@ -469,12 +449,14 @@ export default function Header() {
                     icon={<TeamIcon />}
                   />
                 )}
-                <MenuItem
-                  href="/dashboard/settings"
-                  label={t.account.settings}
-                  onNavigate={closeMenu}
-                  icon={<GearIcon />}
-                />
+                {showSettings && (
+                  <MenuItem
+                    href="/dashboard/settings"
+                    label={t.account.settings}
+                    onNavigate={closeMenu}
+                    icon={<GearIcon />}
+                  />
+                )}
               </div>
 
               {/* Preferences */}
@@ -519,32 +501,6 @@ export default function Header() {
                     })}
                   </div>
                 </div>
-              </div>
-
-              {/* Help — one tour entry, not a "?" button plus a compass
-                  button plus a menu row. */}
-              <div className="border-b border-deep-violet/[0.06] py-1 dark:border-fog/[0.07]">
-                <p className="px-3 pb-1 pt-1.5 text-[10.5px] font-semibold text-ink/65 dark:text-fog/65">
-                  {t.account.help}
-                </p>
-                <MenuItem
-                  href="/dashboard/help"
-                  label={t.header.helpDocs}
-                  onNavigate={closeMenu}
-                  icon={<BookIcon />}
-                />
-                <button
-                  onClick={() => {
-                    setProfileOpen(false);
-                    startTour();
-                  }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-[13px] text-ink/65 outline-none transition hover:bg-deep-violet/[0.04] focus-visible:bg-deep-violet/[0.04] dark:text-fog/65 dark:hover:bg-fog/[0.05]"
-                >
-                  <span className="text-ink/65 dark:text-fog/65">
-                    <CompassIcon />
-                  </span>
-                  <span className="flex-1 truncate">{t.account.takeTour}</span>
-                </button>
               </div>
 
               <div className="py-1">
@@ -640,42 +596,6 @@ function GearIcon() {
     >
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  );
-}
-
-function CompassIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-4 w-4"
-      aria-hidden
-    >
-      <circle cx="12" cy="12" r="9" />
-      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-    </svg>
-  );
-}
-
-function BookIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="h-4 w-4"
-      aria-hidden
-    >
-      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5V5.5Z" />
-      <path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20" />
     </svg>
   );
 }

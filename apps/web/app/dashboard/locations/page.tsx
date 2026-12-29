@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as Sentry from "@sentry/nextjs";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -1025,7 +1025,19 @@ function VerificationBadge({
 
 /* -- Page ----------------------------------------- */
 
-export default function LocationsPage() {
+export interface LocationsExtrasContext {
+  selectedId: string | null;
+  isBulk: boolean;
+  setActiveTab: (tab: string) => void;
+}
+
+export type LocationsExtras =
+  | ReactNode
+  | ((ctx: LocationsExtrasContext) => ReactNode);
+
+export default function LocationsPage({
+  extras,
+}: { extras?: LocationsExtras } = {}) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { t } = useI18n();
@@ -1415,7 +1427,16 @@ export default function LocationsPage() {
     setSnapshots(d.snapshots);
     setSnapshot(d.snapshot);
     setLocations(d.locations);
-    if (d.selectedId) setSelectedId((prev) => prev ?? d.selectedId);
+    try {
+      const branchParam = new URLSearchParams(window.location.search).get("branch");
+      if (branchParam && d.locations.some((l) => l.id === branchParam)) {
+        setSelectedId(branchParam);
+      } else if (d.selectedId) {
+        setSelectedId((prev) => prev ?? d.selectedId);
+      }
+    } catch {
+      if (d.selectedId) setSelectedId((prev) => prev ?? d.selectedId);
+    }
     setLoading(false);
   }, [locationsQuery.data]);
 
@@ -1785,7 +1806,8 @@ const bulk: BulkScope | null = isBulk
   // Deep links: /dashboard/locations?tab=hours etc.
   useEffect(() => {
     try {
-      const tab = new URLSearchParams(window.location.search).get("tab");
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("section") ?? params.get("tab");
       if (tab && tabs.some((t) => t.key === tab)) setActiveTab(tab);
     } catch {
       /* non-browser or malformed query � ignore */
@@ -2409,6 +2431,10 @@ const bulk: BulkScope | null = isBulk
               }}
             />
           </div>
+
+          {typeof extras === "function"
+            ? extras({ selectedId, isBulk, setActiveTab })
+            : extras}
 
         </>
       )}

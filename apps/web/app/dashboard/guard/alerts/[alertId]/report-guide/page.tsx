@@ -175,9 +175,16 @@ const COPY = {
 
 type Copy = (typeof COPY)["en"] | (typeof COPY)["ar"];
 
-export default function GuardReportGuidePage() {
+export default function GuardReportGuidePage({
+  alertId: alertIdProp,
+}: {
+  /** Set when rendered inside Protection → Alerts & cases. */
+  alertId?: string;
+} = {}) {
   const params = useParams<{ alertId?: string }>();
-  const alertId = typeof params?.alertId === "string" ? params.alertId : "";
+  const alertId =
+    alertIdProp ||
+    (typeof params?.alertId === "string" ? params.alertId : "");
   const { locale } = useI18n();
   const copy = (locale === "ar" ? COPY.ar : COPY.en) as Copy;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
