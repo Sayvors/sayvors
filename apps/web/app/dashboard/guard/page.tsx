@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import GuardBrandProtection from "@/components/dashboard/GuardBrandProtection";
+import GuardBrandProtection, {
+  BRAND_PROTECTION_HOW,
+} from "@/components/dashboard/GuardBrandProtection";
 import { getEntitlements } from "@/lib/api-billing";
 import { apiFetch } from "@/lib/api-rag";
 import { formatGuardValue } from "@/lib/guard-format";
@@ -443,8 +445,16 @@ type GuardTab = "monitoring" | "brand";
 type GuardCopy = (typeof COPY)["en"] | (typeof COPY)["ar"];
 
 /** Documentation-only guide for the Protection → Info tab. */
-function GuardGuide({ copy }: { copy: GuardCopy }) {
+function GuardGuide({
+  copy,
+  locale,
+}: {
+  copy: GuardCopy;
+  locale: "en" | "ar";
+}) {
+  const brandDocs = BRAND_PROTECTION_HOW[locale];
   return (
+    <>
     <section
       aria-labelledby="guard-guide-title"
       className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
@@ -557,6 +567,39 @@ function GuardGuide({ copy }: { copy: GuardCopy }) {
         </div>
       </div>
     </section>
+    <section
+      aria-labelledby="brand-guide-title"
+      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+        {copy.eyebrow}
+      </p>
+      <h2
+        id="brand-guide-title"
+        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
+      >
+        {brandDocs.title}
+      </h2>
+      <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+        {brandDocs.steps.map((step, index) => (
+          <div
+            key={step}
+            className="flex gap-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
+          >
+            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+              {index + 1}
+            </span>
+            <span className="text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+              {step}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 border-t border-[var(--ui-line)] pt-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+        {brandDocs.footnote}
+      </p>
+    </section>
+    </>
   );
 }
 
@@ -567,6 +610,8 @@ export default function GuardPage({
   changesOnly = false,
   infoOnly = false,
   docsOnly = false,
+  brandShowAlerts = true,
+  brandShowGuide = true,
 }: {
   initialTab?: GuardTab;
   /** Branch/channel selected from a section deep link. */
@@ -578,6 +623,10 @@ export default function GuardPage({
   infoOnly?: boolean;
   /** Protection → Info documentation view: no live data, just the guide. */
   docsOnly?: boolean;
+  /** Hide the brand alerts list when Alerts & cases already lists them. */
+  brandShowAlerts?: boolean;
+  /** Hide the brand how-it-works block when Info already documents it. */
+  brandShowGuide?: boolean;
 } = {}) {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
@@ -962,7 +1011,10 @@ export default function GuardPage({
             aria-labelledby="guard-tab-brand"
             className="space-y-4"
           >
-            <GuardBrandProtection />
+            <GuardBrandProtection
+              showAlerts={brandShowAlerts}
+              showGuide={brandShowGuide}
+            />
           </div>
         ) : (
           <div
@@ -971,7 +1023,7 @@ export default function GuardPage({
             aria-labelledby="guard-tab-monitoring"
             className="space-y-4"
           >
-        {docsOnly && <GuardGuide copy={copy} />}
+        {docsOnly && <GuardGuide copy={copy} locale={locale === "ar" ? "ar" : "en"} />}
         {!docsOnly && !changesOnly && mode && (
           <section
             aria-label={copy.guardMode}
@@ -1615,7 +1667,7 @@ export default function GuardPage({
         ))}
 
         {!embedded && !changesOnly && (
-        <GuardGuide copy={copy} />
+        <GuardGuide copy={copy} locale={locale === "ar" ? "ar" : "en"} />
         )}
           </div>
         )}

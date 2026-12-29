@@ -90,7 +90,13 @@ function ProtectionInner() {
         ) : tab === "info" ? (
           <GuardPage key="protection-info" embedded docsOnly initialTab="monitoring" />
         ) : tab === "scanningMonitoring" ? (
-          <GuardPage key="protection-scanning" embedded initialTab="brand" />
+          <GuardPage
+            key="protection-scanning"
+            embedded
+            initialTab="brand"
+            brandShowAlerts={false}
+            brandShowGuide={false}
+          />
         ) : (
           <GuardPage
             key="protection-changes"

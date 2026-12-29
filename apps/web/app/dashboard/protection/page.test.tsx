@@ -54,6 +54,8 @@ vi.mock("@/app/dashboard/guard/page", () => ({
     changesOnly?: boolean;
     infoOnly?: boolean;
     docsOnly?: boolean;
+    brandShowAlerts?: boolean;
+    brandShowGuide?: boolean;
   }) => (
     <div
       data-testid="guard-page"
@@ -63,6 +65,8 @@ vi.mock("@/app/dashboard/guard/page", () => ({
       data-changes-only={String(Boolean(props.changesOnly))}
       data-info-only={String(Boolean(props.infoOnly))}
       data-docs-only={String(Boolean(props.docsOnly))}
+      data-brand-show-alerts={String(props.brandShowAlerts ?? true)}
+      data-brand-show-guide={String(props.brandShowGuide ?? true)}
     />
   ),
 }));
@@ -148,6 +152,15 @@ describe("Protection IA", () => {
     expect(guard).toHaveAttribute("data-info-only", "false");
     expect(guard).toHaveAttribute("data-initial-tab", "monitoring");
     expect(screen.queryByTestId("guard-alerts-cases")).not.toBeInTheDocument();
+  });
+
+  it("keeps the Scanning & monitoring tab free of duplicate alerts and docs", async () => {
+    state.search = "tab=scanningMonitoring";
+    render(<ProtectionPage />);
+    const guard = await screen.findByTestId("guard-page");
+    expect(guard).toHaveAttribute("data-initial-tab", "brand");
+    expect(guard).toHaveAttribute("data-brand-show-alerts", "false");
+    expect(guard).toHaveAttribute("data-brand-show-guide", "false");
   });
 
   it("shows an upgrade card when the protection package is not enabled", async () => {

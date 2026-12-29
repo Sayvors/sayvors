@@ -284,10 +284,10 @@ export function dashboardRedirect(pathname: string, search = ""): string | null 
     if (tab === "account") {
       return build("/dashboard/settings", rest, { tab: "accountTeam" });
     }
-    if (tab === "google" || tab === "social" || tab === "connections") {
+    if (tab === "google" || tab === "social") {
       return build("/dashboard/settings", rest, {
         tab: "connections",
-        view: tab === "connections" ? "api" : tab,
+        view: tab,
       });
     }
     if (tab === "leads") {

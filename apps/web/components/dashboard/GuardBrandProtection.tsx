@@ -178,7 +178,7 @@ const COPY = {
       "Set your brand name, official/partner domains and search keywords/aliases in Configuration below.",
       "Your official branches are the connected Google locations plus any branch you add manually. Listings using your brand name that are not on this list are treated as suspicious.",
       "Sayvors scans Google Places, the web (public search + certificate transparency) and new photos in your connected Google locations' gallery and reviews on your schedule, or manually when you click Scan now. Existing photos are baselined on the first sync; only newly added photos are checked. Each scan is saved under Scans & results.",
-      "Review alerts under Suspicious listings, websites & edits. Report fake listings or unauthorized edits to Google, suspicious photos through the photo report guide, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved. Nothing is auto-deleted or auto-reported.",
+      "Review alerts in the Alerts & cases tab. Report fake listings or unauthorized edits to Google, suspicious photos through the photo report guide, or suspicious websites to Google Safe Browsing and the registrar/host yourself, then mark the alert reported or resolved. Nothing is auto-deleted or auto-reported.",
     ],
     howFootnote:
       "Sayvors never reports on your behalf. You review each alert and decide what to submit.",
@@ -532,7 +532,7 @@ const COPY = {
       "اضبط اسم النشاط والنطاقات الرسمية/للشركاء وكلمات البحث والأسماء البديلة في الإعدادات بالأسفل.",
       "الفروع الرسمية هي مواقع Google المتصلة بالإضافة إلى أي فرع تضيفه يدوياً. أي قائمة تستخدم اسم نشاطك وليست ضمن هذه القائمة تُعتبر مشبوهة.",
       "تفحص سيفورز Google Places والويب (بحث عام + سجلات شفافية الشهادات) والصور الجديدة في معرض مواقع Google المتصلة وتقييماتها حسب الجدول، أو يدوياً عند الضغط على «افحص الآن». تُسجَّل الصور الموجودة كخط أساس في أول مزامنة؛ وتُفحص فقط الصور الجديدة. يُحفظ كل فحص في «الفحوصات ونتائجها».",
-      "راجع التنبيهات في «القوائم والمواقع والتعديلات المشبوهة». أبلغ Google أو دليل الإبلاغ عن الصور أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول. لا يتم حذف أو إبلاغ تلقائي.",
+      "راجع التنبيهات في علامة «التنبيهات والحالات». أبلغ Google أو دليل الإبلاغ عن الصور أو Google Safe Browsing والمسجّل/المستضيف بنفسك، ثم حدّد التنبيه كمُبلَغ أو محلول. لا يتم حذف أو إبلاغ تلقائي.",
     ],
     howFootnote:
       "سيفورز لا يرسل بلاغات نيابة عنك. أنت تراجع كل تنبيه وتقرر ما ترسله.",
@@ -872,6 +872,20 @@ const COPY = {
 
 type Copy = (typeof COPY.en) | (typeof COPY.ar);
 
+/** Brand-protection documentation, reused by Protection → Info. */
+export const BRAND_PROTECTION_HOW = {
+  en: {
+    title: COPY.en.howTitle,
+    steps: COPY.en.howSteps,
+    footnote: COPY.en.howFootnote,
+  },
+  ar: {
+    title: COPY.ar.howTitle,
+    steps: COPY.ar.howSteps,
+    footnote: COPY.ar.howFootnote,
+  },
+} as const;
+
 function safeHttpUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
   try {
@@ -1116,7 +1130,15 @@ function SectionHeader({
   );
 }
 
-export default function GuardBrandProtection() {
+export default function GuardBrandProtection({
+  showAlerts = true,
+  showGuide = true,
+}: {
+  /** Protection → Scanning & monitoring keeps alerts in the Alerts & cases tab. */
+  showAlerts?: boolean;
+  /** Documentation lives in Protection → Info. */
+  showGuide?: boolean;
+} = {}) {
   const { locale } = useI18n();
   const c = locale === "ar" ? COPY.ar : COPY.en;
   const queryClient = useQueryClient();
@@ -1148,6 +1170,7 @@ export default function GuardBrandProtection() {
   });
   const alertsQuery = useQuery({
     queryKey: ["guard", "brand-alerts", alertStatus, alertType],
+    enabled: showAlerts,
     queryFn: () => {
       const params = new URLSearchParams({ limit: "100" });
       if (alertStatus && alertStatus !== "ALL") params.set("status", alertStatus);
@@ -2397,6 +2420,7 @@ export default function GuardBrandProtection() {
       </div>
 
       {/* 04. Suspicious listings */}
+      {showAlerts && (
       <div className={CARD_CLASS}>
         <SectionHeader step="04" title={c.alertsTitle} description={c.alertsHint} />
 
@@ -3398,8 +3422,10 @@ export default function GuardBrandProtection() {
           </ul>
         )}
       </div>
+      )}
 
       {/* Information at the bottom */}
+      {showGuide && (
       <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5">
         <SectionHeader title={c.howTitle} />
         <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -3421,6 +3447,7 @@ export default function GuardBrandProtection() {
           {c.howFootnote}
         </p>
       </div>
+      )}
     </section>
   );
 }

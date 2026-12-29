@@ -100,6 +100,23 @@ describe("dashboardRedirect legacy URL mapping", () => {
       "/dashboard/settings?tab=aiAutomations&view=lead-automation",
     );
     expect(dashboardRedirect("/dashboard/settings", "?tab=accountTeam")).toBeNull();
+    // The canonical Connections tab must not redirect (it used to bounce to
+    // itself with view=api and loop forever).
+    expect(dashboardRedirect("/dashboard/settings", "?tab=connections")).toBeNull();
+    expect(
+      dashboardRedirect("/dashboard/settings", "?tab=connections&view=verification"),
+    ).toBeNull();
+    expect(
+      dashboardRedirect("/dashboard/settings", "?tab=connections&channel=foodics"),
+    ).toBeNull();
+    expect(dashboardRedirect("/dashboard/settings", "?tab=google")).toBe(
+      "/dashboard/settings?tab=connections&view=google",
+    );
+    // The /dashboard/channels redirect target itself must be stable.
+    const channelsTarget = dashboardRedirect("/dashboard/channels")!;
+    expect(channelsTarget).toBe("/dashboard/settings?tab=connections");
+    const targetQuery = channelsTarget.slice(channelsTarget.indexOf("?"));
+    expect(dashboardRedirect("/dashboard/settings", targetQuery)).toBeNull();
     expect(dashboardRedirect("/dashboard/memory")).toBe(
       "/dashboard/settings?tab=aiAutomations&view=memory",
     );
