@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import FilterBar from "@/components/shared/FilterBar";
+import TablePagination from "@/components/shared/TablePagination";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
@@ -131,12 +133,16 @@ export default function GuardAlertsCases() {
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const query = useQuery({
     queryKey: ["guard", "alerts"],
     staleTime: 30_000,
     queryFn: () =>
-      apiFetch("/api/v1/guard/alerts?limit=100") as Promise<GuardAlertsResponse>,
+      apiFetch("/api/v1/guard/alerts?limit=200") as Promise<GuardAlertsResponse>,
   });
 
   const copy = {
@@ -165,6 +171,13 @@ export default function GuardAlertsCases() {
       ? "تمت إضافة {n} إلى القائمة المسموحة."
       : "{n} item(s) added to the whitelist.",
     actionFailed: ar ? "تعذّر تنفيذ الإجراء." : "Could not apply that action.",
+    filtersAria: ar ? "تصفية التنبيهات" : "Alert filters",
+    all: ar ? "الكل" : "All",
+    noMatches: ar
+      ? "لا توجد تنبيهات تطابق هذه العوامل."
+      : "No alerts match these filters.",
+    clearFilters: ar ? "مسح التصفية" : "Clear filters",
+    paginationAria: ar ? "صفحات التنبيهات" : "Alerts pages",
     table: {
       select: ar ? "تحديد" : "Select",
       type: ar ? "النوع" : "Type",
@@ -180,10 +193,22 @@ export default function GuardAlertsCases() {
     },
   };
 
-  const rows = query.data?.items ?? [];
+  const allRows = query.data?.items ?? [];
   const forbidden =
     query.isError && String((query.error as Error | null)?.message ?? "").includes("403");
-  const openRows = rows.filter((row) => row.status === "OPEN");
+  const openRows = allRows.filter((row) => row.status === "OPEN");
+  const typeValues = Array.from(new Set(allRows.map((row) => row.alert_type))).sort();
+  const rows = allRows.filter(
+    (row) =>
+      (!statusFilter || row.status === statusFilter) &&
+      (!typeFilter || row.alert_type === typeFilter),
+  );
+  const safePage = Math.min(
+    Math.max(1, page),
+    Math.max(1, Math.ceil(rows.length / pageSize)),
+  );
+  const pageStart = (safePage - 1) * pageSize;
+  const pagedRows = rows.slice(pageStart, pageStart + pageSize);
   const selectedRows = rows.filter((row) => selected.has(row.id));
   const selectableOpen = selectedRows.filter((row) => row.status === "OPEN").length;
   const selectableWhitelist = selectedRows.filter(whitelistEligible).length;
@@ -200,6 +225,23 @@ export default function GuardAlertsCases() {
 
   const toggleAll = () => {
     setSelected(allSelected ? new Set() : new Set(rows.map((row) => row.id)));
+  };
+
+  const changeStatusFilter = (value: string) => {
+    setStatusFilter(value);
+    setPage(1);
+    setSelected(new Set());
+  };
+  const changeTypeFilter = (value: string) => {
+    setTypeFilter(value);
+    setPage(1);
+    setSelected(new Set());
+  };
+  const clearFilters = () => {
+    setStatusFilter("");
+    setTypeFilter("");
+    setPage(1);
+    setSelected(new Set());
   };
 
   const refreshAlerts = async () => {
@@ -275,15 +317,50 @@ export default function GuardAlertsCases() {
     <div className="space-y-4 p-4 sm:p-6">
       <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-[15px] font-bold text-[var(--ui-text)]">{copy.title}</h2>
             <p className="mt-0.5 max-w-2xl text-[11.5px] text-[var(--ui-ink-2)]">{copy.subtitle}</p>
           </div>
-          {query.data && (
-            <span className="rounded-full bg-deep-violet/10 px-2.5 py-1 text-[11px] font-bold text-deep-violet">
-              {copy.open} · {openRows.length}
-            </span>
-          )}
+          <div className="flex flex-wrap items-end justify-end gap-2">
+            {query.data && (
+              <span className="rounded-full bg-deep-violet/10 px-2.5 py-1 text-[11px] font-bold text-deep-violet">
+                {copy.open} · {openRows.length}
+              </span>
+            )}
+            {allRows.length > 0 && (
+              <FilterBar
+                ariaLabel={copy.filtersAria}
+                groups={[
+                  {
+                    key: "status",
+                    label: copy.table.status,
+                    value: statusFilter,
+                    onChange: changeStatusFilter,
+                    options: [
+                      { value: "", label: copy.all },
+                      ...["OPEN", "REPORTED", "RESOLVED", "IGNORED"].map((status) => ({
+                        value: status,
+                        label: statusLabel(status),
+                      })),
+                    ],
+                  },
+                  {
+                    key: "type",
+                    label: copy.table.type,
+                    value: typeFilter,
+                    onChange: changeTypeFilter,
+                    options: [
+                      { value: "", label: copy.all },
+                      ...typeValues.map((type) => ({
+                        value: type,
+                        label: typeLabel(type),
+                      })),
+                    ],
+                  },
+                ]}
+              />
+            )}
+          </div>
         </div>
 
         {notice && (
@@ -306,13 +383,26 @@ export default function GuardAlertsCases() {
               {copy.retry}
             </button>
           </div>
-        ) : rows.length === 0 ? (
+        ) : allRows.length === 0 ? (
           <p className="mt-4 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
             {copy.empty}
           </p>
         ) : (
           <>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 px-3 py-2">
+            {rows.length === 0 ? (
+              <div className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] px-4 py-6 text-center">
+                <p className="text-[12px] text-[var(--ui-ink-2)]">{copy.noMatches}</p>
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="mt-2 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)]"
+                >
+                  {copy.clearFilters}
+                </button>
+              </div>
+            ) : (
+            <>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 px-3 py-2">
               <label className="inline-flex items-center gap-2 text-[11.5px] font-semibold text-[var(--ui-text)]">
                 <input
                   type="checkbox"
@@ -383,7 +473,7 @@ export default function GuardAlertsCases() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((alert) => (
+                  {pagedRows.map((alert) => (
                     <tr
                       key={alert.id}
                       className="border-b border-[var(--ui-line)]/70 align-middle last:border-0"
@@ -462,6 +552,19 @@ export default function GuardAlertsCases() {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              total={rows.length}
+              page={page}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+              ariaLabel={copy.paginationAria}
+            />
+            </>
+            )}
           </>
         )}
       </section>

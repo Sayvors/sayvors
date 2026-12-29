@@ -139,6 +139,14 @@ const en = {
     menuProducts: "Menu & products",
     backToOverview: "Back to overview",
     noMatches: "No matches. Try reviews, hours, posts.",
+    pagination: {
+      perPage: "Rows per page",
+      showing: "Showing {from}–{to} of {total}",
+      pageOf: "Page {page} of {pages}",
+      previous: "Previous",
+      next: "Next",
+      ariaLabel: "Pagination",
+    },
     search: {
       kinds: {
         sections: "Section",

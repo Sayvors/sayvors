@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import en from "@/lib/i18n/en";
+
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 const queries = vi.hoisted(() => ({
   invalidateQueries: vi.fn(),
@@ -14,7 +16,7 @@ vi.mock("@tanstack/react-query", () => ({
 
 vi.mock("@/lib/api-rag", () => api);
 vi.mock("@/lib/i18n/I18nProvider", () => ({
-  useI18n: () => ({ locale: "en", dir: "ltr" }),
+  useI18n: () => ({ locale: "en", dir: "ltr", t: en }),
 }));
 
 import GuardBrandProtection from "./GuardBrandProtection";

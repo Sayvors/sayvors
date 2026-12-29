@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
+import FilterBar from "@/components/shared/FilterBar";
+import TablePagination from "@/components/shared/TablePagination";
 import { apiFetch } from "@/lib/api-rag";
 import { GUARD_COUNTRY_CODES, guardCountryLabel } from "@/lib/guard-countries";
 import {
@@ -297,12 +299,11 @@ const COPY = {
     scheduleUnavailable:
       "Scanning is unavailable until Google or website protection is configured.",
     scansEmpty: "No scans yet. Run Scan now to check Google and the web.",
-    scansPerPage: "Rows per page",
-    scansShowing: "Showing {from}–{to} of {total}",
-    scansPageOf: "Page {page} of {pages}",
-    scansPrev: "Previous",
-    scansNext: "Next",
     scansPaginationAria: "Scan history pages",
+    scanFilterAria: "Scan filters",
+    scanFilterStatus: "Status",
+    scanFilterAll: "All statuses",
+    scanFilterNoMatches: "No scans match this filter.",
     scanWhen: "When",
     scanSource: "Trigger",
     scanStatus: "Status",
@@ -663,12 +664,11 @@ const COPY = {
     scheduleUnavailable:
       "المسح غير متاح حتى يتم ضبط Google أو حماية المواقع.",
     scansEmpty: "لا توجد فحوصات بعد. اضغط «افحص الآن» لفحص Google والويب.",
-    scansPerPage: "الصفوف في الصفحة",
-    scansShowing: "عرض {from}–{to} من {total}",
-    scansPageOf: "صفحة {page} من {pages}",
-    scansPrev: "السابق",
-    scansNext: "التالي",
     scansPaginationAria: "صفحات سجل الفحص",
+    scanFilterAria: "تصفية سجل الفحوصات",
+    scanFilterStatus: "الحالة",
+    scanFilterAll: "كل الحالات",
+    scanFilterNoMatches: "لا توجد فحوصات تطابق هذه التصفية.",
     scanWhen: "الوقت",
     scanSource: "المصدر",
     scanStatus: "الحالة",
@@ -1191,6 +1191,7 @@ export default function GuardBrandProtection({
   const [addBranchOpen, setAddBranchOpen] = useState(false);
   const [scansPageSize, setScansPageSize] = useState(10);
   const [scansPage, setScansPage] = useState(1);
+  const [scanStatusFilter, setScanStatusFilter] = useState("");
 
   useEffect(() => {
     if (!configOpen && !addBranchOpen) return;
@@ -1673,10 +1674,17 @@ export default function GuardBrandProtection({
   const keywordRows = overview?.keywords ?? [];
   const whitelistRows = overview?.whitelist ?? [];
   const scans = overview?.scans ?? [];
-  const scansTotalPages = Math.max(1, Math.ceil(scans.length / scansPageSize));
-  const safeScansPage = Math.min(Math.max(1, scansPage), scansTotalPages);
+  const filteredScans = scanStatusFilter
+    ? scans.filter((scan) =>
+        scanStatusFilter === "ok" ? scan.status === "ok" : scan.status !== "ok",
+      )
+    : scans;
+  const safeScansPage = Math.min(
+    Math.max(1, scansPage),
+    Math.max(1, Math.ceil(filteredScans.length / scansPageSize)),
+  );
   const scansStart = (safeScansPage - 1) * scansPageSize;
-  const pagedScans = scans.slice(scansStart, scansStart + scansPageSize);
+  const pagedScans = filteredScans.slice(scansStart, scansStart + scansPageSize);
   const filteredAlerts = (alertStatus && alertStatus !== "OPEN") || Boolean(alertType);
   const branchCountLabel =
     whitelistRows.length === 1
@@ -2373,9 +2381,35 @@ export default function GuardBrandProtection({
           </p>
         )}
 
+        {scans.length > 0 && (
+          <FilterBar
+            className="mt-4"
+            ariaLabel={c.scanFilterAria}
+            groups={[
+              {
+                key: "status",
+                label: c.scanFilterStatus,
+                value: scanStatusFilter,
+                onChange: (value) => {
+                  setScanStatusFilter(value);
+                  setScansPage(1);
+                },
+                options: [
+                  { value: "", label: c.scanFilterAll },
+                  { value: "ok", label: c.statusOk },
+                  { value: "failed", label: c.statusFailed },
+                ],
+              },
+            ]}
+          />
+        )}
         {scans.length === 0 ? (
           <p className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center text-[12px] text-[var(--ui-ink-2)]">
             {c.scansEmpty}
+          </p>
+        ) : filteredScans.length === 0 ? (
+          <p className="mt-4 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-sunken)]/25 p-5 text-center text-[12px] text-[var(--ui-ink-2)]">
+            {c.scanFilterNoMatches}
           </p>
         ) : (
           <div className="mt-4 overflow-hidden rounded-[8px] border border-[var(--ui-line)]">
@@ -2486,60 +2520,17 @@ export default function GuardBrandProtection({
                 </tbody>
               </table>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 text-[11px]">
-              <span className="font-semibold text-[var(--ui-ink-2)]">
-                {c.scansShowing
-                  .replace("{from}", String(scans.length ? scansStart + 1 : 0))
-                  .replace("{to}", String(Math.min(scans.length, scansStart + scansPageSize)))
-                  .replace("{total}", String(scans.length))}
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-ink-2)]">
-                  {c.scansPerPage}
-                  <select
-                    value={scansPageSize}
-                    aria-label={c.scansPerPage}
-                    onChange={(e) => {
-                      setScansPageSize(Number(e.target.value));
-                      setScansPage(1);
-                    }}
-                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
-                  >
-                    {[10, 20, 30, 40, 50].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <nav
-                  aria-label={c.scansPaginationAria}
-                  className="flex items-center gap-1.5"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setScansPage(safeScansPage - 1)}
-                    disabled={safeScansPage <= 1}
-                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
-                  >
-                    {c.scansPrev}
-                  </button>
-                  <span className="font-semibold text-[var(--ui-ink-2)]">
-                    {c.scansPageOf
-                      .replace("{page}", String(safeScansPage))
-                      .replace("{pages}", String(scansTotalPages))}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setScansPage(safeScansPage + 1)}
-                    disabled={safeScansPage >= scansTotalPages}
-                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
-                  >
-                    {c.scansNext}
-                  </button>
-                </nav>
-              </div>
-            </div>
+            <TablePagination
+              total={filteredScans.length}
+              page={scansPage}
+              pageSize={scansPageSize}
+              onPageChange={setScansPage}
+              onPageSizeChange={(size) => {
+                setScansPageSize(size);
+                setScansPage(1);
+              }}
+              ariaLabel={c.scansPaginationAria}
+            />
           </div>
         )}
       </div>

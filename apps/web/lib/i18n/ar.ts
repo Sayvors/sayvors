@@ -141,6 +141,14 @@ const ar: Dict = {
     menuProducts: "القائمة والمنتجات",
     backToOverview: "العودة إلى النظرة العامة",
     noMatches: "لا توجد نتائج. جرّب التقييمات أو الساعات أو المنشورات.",
+    pagination: {
+      perPage: "الصفوف في الصفحة",
+      showing: "عرض {from}–{to} من {total}",
+      pageOf: "صفحة {page} من {pages}",
+      previous: "السابق",
+      next: "التالي",
+      ariaLabel: "ترقيم الصفحات",
+    },
     search: {
       kinds: {
         sections: "قسم",

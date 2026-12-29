@@ -122,8 +122,9 @@ describe("GuardAlertsCases", () => {
     renderAlerts();
 
     expect(await screen.findByText("Sayvors Fake Branch")).toBeInTheDocument();
-    expect(screen.getByText("Fake listing")).toBeInTheDocument();
-    expect(screen.getByText("Data tampered")).toBeInTheDocument();
+    const table = screen.getByRole("table");
+    expect(within(table).getByText("Fake listing")).toBeInTheDocument();
+    expect(within(table).getByText("Data tampered")).toBeInTheDocument();
     expect(screen.getByText("Open · 1")).toBeInTheDocument();
     expect(screen.getByText("CASE-1")).toBeInTheDocument();
 
@@ -188,6 +189,67 @@ describe("GuardAlertsCases", () => {
       ),
     );
     expect(await screen.findByText("1 item(s) added to the whitelist.")).toBeInTheDocument();
+  });
+
+  it("filters by status and type and paginates with selectable rows per page", async () => {
+    api.apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/v1/guard/alerts?") && !init?.method) {
+        return {
+          items: Array.from({ length: 12 }, (_, i) => ({
+            ...ALERTS[0],
+            id: `alert-${i + 1}`,
+            alert_type: i === 11 ? "DATA_TAMPERED" : "FAKE_LISTING",
+            status: i === 11 ? "RESOLVED" : "OPEN",
+            listing_name: `Branch ${i + 1}`,
+          })),
+          total: 12,
+        };
+      }
+      return {};
+    });
+    renderAlerts();
+    await screen.findByText("Branch 1");
+
+    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 1–10 of 12",
+    );
+    expect(screen.getAllByRole("row")).toHaveLength(11); // header + 10 rows
+    expect(screen.getByText("Open · 11")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 11–12 of 12",
+    );
+    expect(screen.getByText("Branch 12")).toBeInTheDocument();
+    expect(screen.queryByText("Branch 1")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Rows per page"), {
+      target: { value: "20" },
+    });
+    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 1–12 of 12",
+    );
+    expect(screen.getAllByRole("row")).toHaveLength(13);
+
+    // Status filter.
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: "RESOLVED" },
+    });
+    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 1–1 of 1",
+    );
+    expect(screen.getByText("Branch 12")).toBeInTheDocument();
+    expect(screen.queryByText("Branch 1")).not.toBeInTheDocument();
+
+    // Type filter in combination can yield no matches with a clear action.
+    fireEvent.change(screen.getByLabelText("Type"), {
+      target: { value: "FAKE_LISTING" },
+    });
+    expect(screen.getByText("No alerts match these filters.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 1–12 of 12",
+    );
   });
 
   it("renders Arabic type and status labels", async () => {
