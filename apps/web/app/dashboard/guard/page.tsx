@@ -716,6 +716,7 @@ export default function GuardPage({
   const locationsQuery = useQuery({
     queryKey: ["guard", "locations"],
     enabled: !docsOnly,
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch("/api/v1/guard/locations?limit=200") as Promise<{
         items: GuardLocation[];
@@ -737,6 +738,7 @@ export default function GuardPage({
   const changesQuery = useQuery({
     queryKey: ["guard", "changes", selectedChannel, requestedKey],
     enabled: !docsOnly && Boolean(selectedChannel),
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         `/api/v1/guard/changes?channel_id=${encodeURIComponent(selectedChannel)}&days=90&limit=100`,
@@ -746,6 +748,7 @@ export default function GuardPage({
   const competitorChangesQuery = useQuery({
     queryKey: ["guard", "competitor-changes"],
     enabled: !docsOnly,
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         "/api/v1/guard/competitor-changes?days=90&limit=50",
@@ -754,6 +757,7 @@ export default function GuardPage({
   const performanceQuery = useQuery({
     queryKey: ["guard", "performance", selectedChannel, perfDays],
     enabled: !docsOnly && Boolean(selectedChannel),
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         `/api/v1/guard/performance?channel_id=${encodeURIComponent(selectedChannel)}&days=${perfDays}`,

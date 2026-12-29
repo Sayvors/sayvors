@@ -134,6 +134,7 @@ export default function GuardAlertsCases() {
 
   const query = useQuery({
     queryKey: ["guard", "alerts"],
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch("/api/v1/guard/alerts?limit=100") as Promise<GuardAlertsResponse>,
   });

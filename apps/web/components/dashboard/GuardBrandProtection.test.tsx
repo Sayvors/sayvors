@@ -204,14 +204,22 @@ describe("GuardBrandProtection", () => {
     render(<GuardBrandProtection />);
 
     expect(screen.getByText("How brand protection works")).toBeInTheDocument();
+    // Brand configuration summary sits above the official branches card.
+    const configButton = screen.getByRole("button", { name: "Brand configuration" });
+    const branchesTitle = screen.getByText("Official branches under your brand");
+    expect(
+      configButton.compareDocumentPosition(branchesTitle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByText("Tamkeen HR")).toBeInTheDocument();
+    expect(screen.getByText("tamkeen.example")).toBeInTheDocument();
     expect(screen.getByText("Official branches under your brand")).toBeInTheDocument();
     expect(screen.getByText("Tamkeen HR Riyadh")).toBeInTheDocument();
     expect(screen.getByText("Tamkeen HR Jeddah")).toBeInTheDocument();
-    expect(screen.getByText("Add a new official branch")).toBeInTheDocument();
-    expect(screen.getByText("Brand profile")).toBeInTheDocument();
-    expect(screen.getByText("Brand details")).toBeInTheDocument();
-    expect(screen.getByText("Extra search names")).toBeInTheDocument();
-    expect(screen.getByText("Always searched")).toBeInTheDocument();
+    // Brand details and add-branch forms live in dialogs, not inline.
+    expect(screen.queryByText("Brand details")).not.toBeInTheDocument();
+    expect(screen.queryByText("Extra search names")).not.toBeInTheDocument();
+    expect(screen.queryByText("Add a new official branch")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Add official branch/ })).toBeInTheDocument();
     expect(screen.getByText("Scans & results")).toBeInTheDocument();
     expect(screen.getByText("Suspicious listings, websites & edits")).toBeInTheDocument();
 
@@ -909,5 +917,147 @@ describe("GuardBrandProtection", () => {
     expect(document.body.textContent).not.toContain("[SQL:");
     expect(document.body.textContent).not.toContain("InterfaceError");
     expect(messages[0]).toHaveAttribute("title", rawSql);
+  });
+
+  it("opens brand configuration in a dialog, saves and closes", async () => {
+    api.apiFetch.mockResolvedValueOnce({ ...overview });
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Brand configuration" }));
+    const dialog = screen.getByRole("dialog", { name: "Brand configuration" });
+    expect(within(dialog).getByText("Brand details")).toBeInTheDocument();
+    expect(within(dialog).getByText("Extra search names")).toBeInTheDocument();
+    expect(within(dialog).getByText("Always searched")).toBeInTheDocument();
+
+    fireEvent.change(within(dialog).getByDisplayValue("Tamkeen HR"), {
+      target: { value: "Tamkeen HR Plus" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save settings" }));
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand",
+        expect.objectContaining({
+          method: "PUT",
+          body: expect.stringContaining('"name":"Tamkeen HR Plus"'),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Brand configuration" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("Brand settings saved.")).toBeInTheDocument();
+
+    // Escape closes the dialog too.
+    fireEvent.click(screen.getByRole("button", { name: "Brand configuration" }));
+    expect(
+      screen.getByRole("dialog", { name: "Brand configuration" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Brand configuration" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens the add official branch dialog and submits the new branch", async () => {
+    api.apiFetch.mockResolvedValueOnce({});
+    render(<GuardBrandProtection />);
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Add official branch" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Add a new official branch",
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Google Place ID/), {
+      target: { value: " ChIJ-new-branch " },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Official name/), {
+      target: { value: "Tamkeen HR Dammam" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Official phone/), {
+      target: { value: "+966500000003" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Official website/), {
+      target: { value: "https://tamkeen.example" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add official branch" }),
+    );
+
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/guard/brand/whitelist",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({
+            place_id: "ChIJ-new-branch",
+            official_name: "Tamkeen HR Dammam",
+            official_phone: "+966500000003",
+            official_website: "https://tamkeen.example",
+          }),
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Add a new official branch" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByText("Official branch added.")).toBeInTheDocument();
+  });
+
+  it("paginates scans and lets the owner choose rows per page", () => {
+    overview = {
+      ...OVERVIEW,
+      scans: Array.from({ length: 12 }, (_, i) => ({
+        ...OVERVIEW.scans[0],
+        id: `scan-${i + 1}`,
+        status: "ok",
+        alerts: [],
+        alerts_created: 0,
+        created_at: `2026-12-${String(29 - i).padStart(2, "0")}T10:00:00Z`,
+      })),
+    };
+    mockQueries();
+    render(<GuardBrandProtection />);
+
+    expect(screen.getByText("Showing 1–10 of 12")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /View details/ })).toHaveLength(10);
+
+    const pageSize = screen.getByLabelText("Rows per page");
+    expect(
+      Array.from((pageSize as HTMLSelectElement).options).map((o) => o.value),
+    ).toEqual(["10", "20", "30", "40", "50"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Showing 11–12 of 12")).toBeInTheDocument();
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /View details/ })).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    fireEvent.change(pageSize, { target: { value: "20" } });
+    expect(screen.getByText("Showing 1–12 of 12")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1")).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /View details/ })).toHaveLength(12);
+    expect(pageSize).toHaveValue("20");
+  });
+
+  it("can hide alerts and docs when Protection renders them in other tabs", () => {
+    render(<GuardBrandProtection showAlerts={false} showGuide={false} />);
+    expect(
+      screen.queryByText("Suspicious listings, websites & edits"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("How brand protection works"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Official branches under your brand"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Scans & results")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Brand configuration" }),
+    ).toBeInTheDocument();
   });
 });

@@ -167,6 +167,12 @@ const COPY = {
     loading: "Loading brand protection…",
     loadFailed: "Could not load brand protection.",
     retry: "Retry",
+    openConfig: "Brand configuration",
+    openAddBranch: "Add official branch",
+    closeDialog: "Close",
+    notSet: "Not set",
+    noDomains: "None yet",
+    configSaved: "Brand configuration saved.",
     placesOff:
       "Google Places API and the free Maps fallback are disabled on this deployment. Google listing checks are skipped; website protection and brand configuration still work. Set GOOGLE_PLACES_API_KEY on the server to enable listing scans.",
     placesOffFallback:
@@ -229,7 +235,7 @@ const COPY = {
     addBranch: "Add official branch",
     branchAdded: "Official branch added.",
     branchRemoved: "Official branch removed.",
-    configTitle: "Brand profile",
+    configTitle: "Brand configuration",
     configHint:
       "Tell Sayvors who your brand is, where alerts go, and how often to scan Google. Your brand name is always searched automatically — extra search names below are optional.",
     settingsTitle: "Brand details",
@@ -291,6 +297,12 @@ const COPY = {
     scheduleUnavailable:
       "Scanning is unavailable until Google or website protection is configured.",
     scansEmpty: "No scans yet. Run Scan now to check Google and the web.",
+    scansPerPage: "Rows per page",
+    scansShowing: "Showing {from}–{to} of {total}",
+    scansPageOf: "Page {page} of {pages}",
+    scansPrev: "Previous",
+    scansNext: "Next",
+    scansPaginationAria: "Scan history pages",
     scanWhen: "When",
     scanSource: "Trigger",
     scanStatus: "Status",
@@ -521,6 +533,12 @@ const COPY = {
     loading: "جارٍ تحميل حماية النشاط…",
     loadFailed: "تعذّر تحميل حماية النشاط.",
     retry: "إعادة المحاولة",
+    openConfig: "إعداد العلامة التجارية",
+    openAddBranch: "إضافة فرع رسمي",
+    closeDialog: "إغلاق",
+    notSet: "غير محدد",
+    noDomains: "لا يوجد بعد",
+    configSaved: "تم حفظ إعداد العلامة التجارية.",
     placesOff:
       "واجهة Google Places وبديل Google Maps المجاني غير مفعّلين على هذا النشر. تُتخطّى فحوصات قوائم Google؛ وتبقى حماية المواقع وإعدادات النشاط تعمل. اضبط GOOGLE_PLACES_API_KEY على الخادم لتفعيل فحوصات القوائم.",
     placesOffFallback:
@@ -583,7 +601,7 @@ const COPY = {
     addBranch: "إضافة فرع رسمي",
     branchAdded: "تمت إضافة الفرع الرسمي.",
     branchRemoved: "تمت إزالة الفرع الرسمي.",
-    configTitle: "ملف النشاط التجاري",
+    configTitle: "إعداد العلامة التجارية",
     configHint:
       "أخبر سيفورز باسم نشاطك، وأين تُرسل التنبيهات، وكم مرة تفحص Google. يُبحث عن اسم نشاطك تلقائياً دائماً — الأسماء الإضافية بالأسفل اختيارية.",
     settingsTitle: "بيانات النشاط",
@@ -645,6 +663,12 @@ const COPY = {
     scheduleUnavailable:
       "المسح غير متاح حتى يتم ضبط Google أو حماية المواقع.",
     scansEmpty: "لا توجد فحوصات بعد. اضغط «افحص الآن» لفحص Google والويب.",
+    scansPerPage: "الصفوف في الصفحة",
+    scansShowing: "عرض {from}–{to} من {total}",
+    scansPageOf: "صفحة {page} من {pages}",
+    scansPrev: "السابق",
+    scansNext: "التالي",
+    scansPaginationAria: "صفحات سجل الفحص",
     scanWhen: "الوقت",
     scanSource: "المصدر",
     scanStatus: "الحالة",
@@ -1163,14 +1187,32 @@ export default function GuardBrandProtection({
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [selectedAlertIds, setSelectedAlertIds] = useState<Set<string>>(new Set());
   const [expandedChangeKeys, setExpandedChangeKeys] = useState<Set<string>>(new Set());
+  const [configOpen, setConfigOpen] = useState(false);
+  const [addBranchOpen, setAddBranchOpen] = useState(false);
+  const [scansPageSize, setScansPageSize] = useState(10);
+  const [scansPage, setScansPage] = useState(1);
+
+  useEffect(() => {
+    if (!configOpen && !addBranchOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConfigOpen(false);
+        setAddBranchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [configOpen, addBranchOpen]);
 
   const brandQuery = useQuery({
     queryKey: ["guard", "brand"],
+    staleTime: 30_000,
     queryFn: () => apiFetch("/api/v1/guard/brand") as Promise<BrandOverview>,
   });
   const alertsQuery = useQuery({
     queryKey: ["guard", "brand-alerts", alertStatus, alertType],
     enabled: showAlerts,
+    staleTime: 30_000,
     queryFn: () => {
       const params = new URLSearchParams({ limit: "100" });
       if (alertStatus && alertStatus !== "ALL") params.set("status", alertStatus);
@@ -1271,7 +1313,11 @@ export default function GuardBrandProtection({
     await queryClient.invalidateQueries({ queryKey: ["guard"] });
   };
 
-  const run = async (key: string, action: () => Promise<void>, success?: string) => {
+  const run = async (
+    key: string,
+    action: () => Promise<void>,
+    success?: string,
+  ): Promise<boolean> => {
     setBusy(key);
     setError(null);
     setNotice(null);
@@ -1279,8 +1325,10 @@ export default function GuardBrandProtection({
       await action();
       if (success) setNotice(success);
       await invalidate();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : c.actionFailed);
+      return false;
     } finally {
       setBusy(null);
     }
@@ -1369,11 +1417,11 @@ export default function GuardBrandProtection({
       c.keywordRemoved,
     );
 
-  const addBranch = () =>
-    run(
+  const addBranch = async (): Promise<boolean> => {
+    if (!branchPlaceId.trim()) return false;
+    return run(
       "branch-add",
       async () => {
-        if (!branchPlaceId.trim()) return;
         await apiFetch("/api/v1/guard/brand/whitelist", {
           method: "POST",
           body: JSON.stringify({
@@ -1390,6 +1438,7 @@ export default function GuardBrandProtection({
       },
       c.branchAdded,
     );
+  };
 
   const removeBranch = (id: string) =>
     run(
@@ -1624,6 +1673,10 @@ export default function GuardBrandProtection({
   const keywordRows = overview?.keywords ?? [];
   const whitelistRows = overview?.whitelist ?? [];
   const scans = overview?.scans ?? [];
+  const scansTotalPages = Math.max(1, Math.ceil(scans.length / scansPageSize));
+  const safeScansPage = Math.min(Math.max(1, scansPage), scansTotalPages);
+  const scansStart = (safeScansPage - 1) * scansPageSize;
+  const pagedScans = scans.slice(scansStart, scansStart + scansPageSize);
   const filteredAlerts = (alertStatus && alertStatus !== "OPEN") || Boolean(alertType);
   const branchCountLabel =
     whitelistRows.length === 1
@@ -1701,6 +1754,52 @@ export default function GuardBrandProtection({
           {error}
         </p>
       )}
+
+      {/* 02. Brand configuration summary */}
+      <div className={CARD_CLASS}>
+        <SectionHeader
+          title={c.configTitle}
+          description={c.configHint}
+          action={
+            <button
+              type="button"
+              onClick={() => setConfigOpen(true)}
+              aria-haspopup="dialog"
+              className={PRIMARY_BUTTON}
+            >
+              {c.openConfig}
+            </button>
+          }
+        />
+        <dl className="mt-4 grid gap-3 text-[11.5px] sm:grid-cols-2 lg:grid-cols-4">
+          <div className="min-w-0">
+            <dt className="font-bold text-[var(--ui-ink-2)]">{c.brandName}</dt>
+            <dd className="mt-0.5 break-words text-[12.5px] font-semibold text-[var(--ui-text)]">
+              {brand.name || c.notSet}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="font-bold text-[var(--ui-ink-2)]">{c.alertEmail}</dt>
+            <dd className="mt-0.5 break-words text-[12.5px] font-semibold text-[var(--ui-text)]">
+              {brand.alert_email || c.notSet}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="font-bold text-[var(--ui-ink-2)]">{c.domains}</dt>
+            <dd className="mt-0.5 break-words text-[12.5px] font-semibold text-[var(--ui-text)]">
+              {(brand.official_domains || []).length
+                ? brand.official_domains.join(", ")
+                : c.noDomains}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="font-bold text-[var(--ui-ink-2)]">{c.interval}</dt>
+            <dd className="mt-0.5 text-[12.5px] font-semibold text-[var(--ui-text)]">
+              {c.hours.replace("{n}", String(brand.scan_interval_hours))}
+            </dd>
+          </div>
+        </dl>
+      </div>
 
       {/* 01. Official branches */}
       <div className={CARD_CLASS}>
@@ -1845,88 +1944,56 @@ export default function GuardBrandProtection({
           </ul>
         )}
 
-        <div className={`mt-4 ${INNER_CARD_CLASS}`}>
-          <h4 className="flex items-center gap-2 text-[12.5px] font-bold text-[var(--ui-text)]">
-            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-deep-violet text-[13px] font-bold leading-none text-white">
-              +
-            </span>
-            {c.addBranchTitle}
-          </h4>
-          <p className="mt-1.5 max-w-3xl text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
-            {c.addBranchHow}{" "}
-            <a
-              href={PLACE_ID_FINDER_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold text-deep-violet hover:underline"
-            >
-              {c.placeIdFinder} ↗
-            </a>
-          </p>
-          <form
-            className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void addBranch();
-            }}
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => setAddBranchOpen(true)}
+            aria-haspopup="dialog"
+            className={SECONDARY_BUTTON}
           >
-            <label className={FIELD_LABEL}>
-              {c.placeIdLabel}
-              <input
-                value={branchPlaceId}
-                onChange={(e) => setBranchPlaceId(e.target.value)}
-                placeholder={c.placeIdPh}
-                className="input-field mt-1 w-full"
-                maxLength={255}
-                required
-              />
-            </label>
-            <label className={FIELD_LABEL}>
-              {c.officialNameLabel}
-              <input
-                value={branchName}
-                onChange={(e) => setBranchName(e.target.value)}
-                placeholder={c.officialNamePh}
-                className="input-field mt-1 w-full"
-                maxLength={255}
-              />
-            </label>
-            <label className={FIELD_LABEL}>
-              {c.officialPhoneLabel}
-              <input
-                value={branchPhone}
-                onChange={(e) => setBranchPhone(e.target.value)}
-                placeholder={c.officialPhonePh}
-                className="input-field mt-1 w-full"
-                maxLength={40}
-              />
-            </label>
-            <label className={FIELD_LABEL}>
-              {c.officialWebsiteLabel}
-              <input
-                value={branchWebsite}
-                onChange={(e) => setBranchWebsite(e.target.value)}
-                placeholder={c.officialWebsitePh}
-                className="input-field mt-1 w-full"
-                maxLength={500}
-              />
-            </label>
-            <div className="sm:col-span-2 lg:col-span-4">
-              <button
-                type="submit"
-                disabled={busy !== null || !branchPlaceId.trim()}
-                className={PRIMARY_BUTTON}
-              >
-                {c.addBranch}
-              </button>
-            </div>
-          </form>
+            + {c.openAddBranch}
+          </button>
         </div>
       </div>
 
-      {/* 02. Configuration */}
-      <div className={CARD_CLASS}>
-        <SectionHeader step="02" title={c.configTitle} description={c.configHint} />
+      {/* 02. Brand configuration dialog */}
+      {configOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/50 p-4"
+          role="presentation"
+          onClick={() => setConfigOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="brand-config-title"
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ui-line)] px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <h3 id="brand-config-title" className="text-[15px] font-bold text-[var(--ui-text)]">
+                  {c.configTitle}
+                </h3>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {c.configHint}
+                </p>
+              </div>
+              <button type="button" onClick={() => setConfigOpen(false)} className={SECONDARY_BUTTON}>
+                {c.closeDialog}
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              {notice && (
+                <p role="status" className="rounded-[8px] border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] font-semibold text-emerald-700">
+                  {notice}
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] font-semibold text-red-700">
+                  {error}
+                </p>
+              )}
         {setupCount < 5 && (
           <div className="mt-4 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2160,7 +2227,9 @@ export default function GuardBrandProtection({
               <div className="sm:col-span-2">
                 <button
                   type="button"
-                  onClick={() => void saveSettings()}
+                  onClick={async () => {
+                    if (await saveSettings()) setConfigOpen(false);
+                  }}
                   disabled={busy !== null}
                   className={PRIMARY_BUTTON}
                 >
@@ -2231,12 +2300,14 @@ export default function GuardBrandProtection({
             </div>
           </div>
         </div>
-      </div>
-
+            </div>
+          </div>
+        </div>
+      )}
       {/* 03. Scans & results */}
       <div className={CARD_CLASS}>
         <SectionHeader
-          step="03"
+          step="02"
           title={c.scansTitle}
           description={c.scansHint}
           action={
@@ -2323,7 +2394,7 @@ export default function GuardBrandProtection({
                   </tr>
                 </thead>
                 <tbody>
-                  {scans.map((scan) => {
+                  {pagedScans.map((scan) => {
                     const ok = scan.status === "ok";
                     return (
                       <tr
@@ -2415,6 +2486,60 @@ export default function GuardBrandProtection({
                 </tbody>
               </table>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-2.5 text-[11px]">
+              <span className="font-semibold text-[var(--ui-ink-2)]">
+                {c.scansShowing
+                  .replace("{from}", String(scans.length ? scansStart + 1 : 0))
+                  .replace("{to}", String(Math.min(scans.length, scansStart + scansPageSize)))
+                  .replace("{total}", String(scans.length))}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-ink-2)]">
+                  {c.scansPerPage}
+                  <select
+                    value={scansPageSize}
+                    aria-label={c.scansPerPage}
+                    onChange={(e) => {
+                      setScansPageSize(Number(e.target.value));
+                      setScansPage(1);
+                    }}
+                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                  >
+                    {[10, 20, 30, 40, 50].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <nav
+                  aria-label={c.scansPaginationAria}
+                  className="flex items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setScansPage(safeScansPage - 1)}
+                    disabled={safeScansPage <= 1}
+                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
+                  >
+                    {c.scansPrev}
+                  </button>
+                  <span className="font-semibold text-[var(--ui-ink-2)]">
+                    {c.scansPageOf
+                      .replace("{page}", String(safeScansPage))
+                      .replace("{pages}", String(scansTotalPages))}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setScansPage(safeScansPage + 1)}
+                    disabled={safeScansPage >= scansTotalPages}
+                    className="rounded-[6px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-1 font-semibold text-[var(--ui-text)] transition hover:bg-[var(--ui-sunken)] disabled:opacity-40"
+                  >
+                    {c.scansNext}
+                  </button>
+                </nav>
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -2422,7 +2547,7 @@ export default function GuardBrandProtection({
       {/* 04. Suspicious listings */}
       {showAlerts && (
       <div className={CARD_CLASS}>
-        <SectionHeader step="04" title={c.alertsTitle} description={c.alertsHint} />
+        <SectionHeader step="03" title={c.alertsTitle} description={c.alertsHint} />
 
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -3422,6 +3547,120 @@ export default function GuardBrandProtection({
           </ul>
         )}
       </div>
+      )}
+
+      {/* 01. Add official branch dialog */}
+      {addBranchOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/50 p-4"
+          role="presentation"
+          onClick={() => setAddBranchOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-branch-title"
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] shadow-2xl"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ui-line)] px-4 py-3 sm:px-5">
+              <div className="min-w-0">
+                <h3 id="add-branch-title" className="text-[15px] font-bold text-[var(--ui-text)]">
+                  {c.addBranchTitle}
+                </h3>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                  {c.branchesHint}
+                </p>
+              </div>
+              <button type="button" onClick={() => setAddBranchOpen(false)} className={SECONDARY_BUTTON}>
+                {c.closeDialog}
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+              <p className="text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+                {c.addBranchHow}{" "}
+                <a
+                  href={PLACE_ID_FINDER_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-bold text-deep-violet hover:underline"
+                >
+                  {c.placeIdFinder} ↗
+                </a>
+              </p>
+              {error && (
+                <p role="alert" className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700">
+                  {error}
+                </p>
+              )}
+              <form
+                className="grid gap-3 sm:grid-cols-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (await addBranch()) setAddBranchOpen(false);
+                }}
+              >
+                <label className={`${FIELD_LABEL} sm:col-span-2`}>
+                  {c.placeIdLabel}
+                  <input
+                    value={branchPlaceId}
+                    onChange={(e) => setBranchPlaceId(e.target.value)}
+                    placeholder={c.placeIdPh}
+                    className="input-field mt-1 w-full"
+                    maxLength={255}
+                    required
+                  />
+                </label>
+                <label className={FIELD_LABEL}>
+                  {c.officialNameLabel}
+                  <input
+                    value={branchName}
+                    onChange={(e) => setBranchName(e.target.value)}
+                    placeholder={c.officialNamePh}
+                    className="input-field mt-1 w-full"
+                    maxLength={255}
+                  />
+                </label>
+                <label className={FIELD_LABEL}>
+                  {c.officialPhoneLabel}
+                  <input
+                    value={branchPhone}
+                    onChange={(e) => setBranchPhone(e.target.value)}
+                    placeholder={c.officialPhonePh}
+                    className="input-field mt-1 w-full"
+                    maxLength={40}
+                  />
+                </label>
+                <label className={`${FIELD_LABEL} sm:col-span-2`}>
+                  {c.officialWebsiteLabel}
+                  <input
+                    value={branchWebsite}
+                    onChange={(e) => setBranchWebsite(e.target.value)}
+                    placeholder={c.officialWebsitePh}
+                    className="input-field mt-1 w-full"
+                    maxLength={500}
+                  />
+                </label>
+                <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                  <button
+                    type="button"
+                    onClick={() => setAddBranchOpen(false)}
+                    className={SECONDARY_BUTTON}
+                  >
+                    {c.closeDialog}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy !== null || !branchPlaceId.trim()}
+                    className={PRIMARY_BUTTON}
+                  >
+                    {busy === "branch-add" ? c.saving : c.addBranch}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Information at the bottom */}
