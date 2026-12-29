@@ -115,6 +115,10 @@ describe("CustomersSection layout", () => {
     expect(scroller?.className).toContain("h-full");
     expect(scroller?.className).toContain("overflow-y-auto");
     expect(scroller?.className).not.toContain("flex-1");
+    // Content fills the section width so it aligns with the Customers header,
+    // instead of sitting in a narrower centred column far from the sidebar.
+    expect(campaigns.parentElement?.className).toContain("w-full");
+    expect(campaigns.parentElement?.className).not.toContain("max-w-[1200px]");
   });
 
   it("gives customers & leads and feedback full-height wrappers too", async () => {
@@ -126,7 +130,9 @@ describe("CustomersSection layout", () => {
 
     state.search = "tab=inbox&view=customer-feedback";
     renderSection();
-    expect((await screen.findByTestId("feedback-panel")).parentElement?.className)
-      .toContain("h-full");
+    const feedbackWrapper = (await screen.findByTestId("feedback-panel")).parentElement;
+    expect(feedbackWrapper?.className).toContain("h-full");
+    expect(feedbackWrapper?.className).toContain("p-4");
+    expect(feedbackWrapper?.className).toContain("sm:p-6");
   });
 });
