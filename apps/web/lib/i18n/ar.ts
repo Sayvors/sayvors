@@ -147,8 +147,12 @@ const ar: Dict = {
       perPage: "الصفوف في الصفحة",
       showing: "عرض {from}–{to} من {total}",
       pageOf: "صفحة {page} من {pages}",
+      first: "الأولى",
       previous: "السابق",
       next: "التالي",
+      last: "الأخيرة",
+      jump: "الانتقال إلى صفحة",
+      go: "انتقال",
       ariaLabel: "ترقيم الصفحات",
     },
     search: {

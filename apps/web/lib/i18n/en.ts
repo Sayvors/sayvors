@@ -145,8 +145,12 @@ const en = {
       perPage: "Rows per page",
       showing: "Showing {from}–{to} of {total}",
       pageOf: "Page {page} of {pages}",
+      first: "First",
       previous: "Previous",
       next: "Next",
+      last: "Last",
+      jump: "Jump to page",
+      go: "Go",
       ariaLabel: "Pagination",
     },
     search: {
