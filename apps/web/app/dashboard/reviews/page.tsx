@@ -1045,6 +1045,7 @@ function ReviewsInner() {
                 <div className="grid grid-cols-12 gap-4">
                   {/* Left column: 3/4 - Reviews list */}
                   <div className="col-span-12 lg:col-span-8 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
 <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label={rv.tabs.filtersAria}>
                         {PRIMARY_TABS.map((tabKey) => (
                           <button
@@ -1123,45 +1124,46 @@ function ReviewsInner() {
                         </div>
                       </div>
 
-                    {tab !== "need_approval" && (
-                      <div className="flex flex-wrap items-end gap-2">
-                        <FilterBar
-                          ariaLabel={rv.tabs.filtersAria}
-                          groups={[
-                            {
-                              key: "rating",
-                              label: rv.list.filterRating,
-                              value: ratingFilter,
-                              onChange: (value) => {
-                                setRatingFilter(value);
-                                setPage(1);
+                      {tab !== "need_approval" && (
+                        <div className="ms-auto flex flex-wrap items-end justify-end gap-2">
+                          <FilterBar
+                            ariaLabel={rv.tabs.filtersAria}
+                            groups={[
+                              {
+                                key: "rating",
+                                label: rv.list.filterRating,
+                                value: ratingFilter,
+                                onChange: (value) => {
+                                  setRatingFilter(value);
+                                  setPage(1);
+                                },
+                                options: [
+                                  { value: "", label: rv.list.filterAllRatings },
+                                  ...[5, 4, 3, 2, 1].map((stars) => ({
+                                    value: String(stars),
+                                    label: `${fmt(stars)} ★`,
+                                  })),
+                                ],
                               },
-                              options: [
-                                { value: "", label: rv.list.filterAllRatings },
-                                ...[5, 4, 3, 2, 1].map((stars) => ({
-                                  value: String(stars),
-                                  label: `${fmt(stars)} ★`,
-                                })),
-                              ],
-                            },
-                          ]}
-                        />
-                        <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
-                          {rv.list.searchLabel}
-                          <input
-                            type="search"
-                            value={searchQuery}
-                            aria-label={rv.list.searchLabel}
-                            placeholder={rv.list.searchPlaceholder}
-                            onChange={(e) => {
-                              setSearchQuery(e.target.value);
-                              setPage(1);
-                            }}
-                            className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            ]}
                           />
-                        </label>
-                      </div>
-                    )}
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.searchLabel}
+                            <input
+                              type="search"
+                              value={searchQuery}
+                              aria-label={rv.list.searchLabel}
+                              placeholder={rv.list.searchPlaceholder}
+                              onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPage(1);
+                              }}
+                              className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
 
                     {tab === "need_approval" ? (
                       pendingReplies.length === 0 ? (
