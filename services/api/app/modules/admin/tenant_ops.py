@@ -242,9 +242,13 @@ async def purge_tenant(db: AsyncSession, tenant_id: str) -> dict:
     transaction: a partial purge would leave an account that can neither log
     in nor be recreated. The caller must have verified the confirmation text.
     """
+    from ..channels.google_deletion import disconnect_google_on_deletion
     from ..users.models import User
 
     _ensure_models_registered()
+    # O2: revoke Google grants, remove named managers and cancel queued work
+    # before tenant rows (and their tokens) disappear.
+    await disconnect_google_on_deletion(db, tenant_id)
     user = await db.get(User, tenant_id)
     if user is None:
         raise ValueError("Tenant not found")
