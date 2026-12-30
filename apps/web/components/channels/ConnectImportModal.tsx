@@ -761,9 +761,10 @@ function ScopeStage({
           {session.progress.fetched_reviews} reviews imported across {session.progress.fetched_locations} locations
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-ink/65">
-          Reviews for the selected period are already imported and analysed. Choose whether to
-          generate AI drafts now ? nothing is posted in bulk and older reviews stay in your Reviews
-          inbox so you can reply to them later.
+          Reviews for the selected period are already imported. Choose whether to generate AI
+          drafts now ? older reviews will not automatically create tickets, alerts or drafts, and
+          stay in your Reviews inbox so you can handle them individually later. Nothing is posted
+          in bulk.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">

@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...config import settings
 from ..outbox.service import enqueue_event
+from .connect_import import auto_action_cutoff
 from .google_reviews import GoogleReview, GoogleReviewsClient, GoogleReviewsError
 from .models import AutoReplyConfig, Channel, ChannelMessage, ReviewReply
 from ..analytics.models import GoogleQuestionAnswer
@@ -1379,6 +1380,11 @@ async def _refresh_edited_review_reply(
             logger.warning("review.replied enqueue failed for %s: %s", review.review_id, e)
 
 
+def _utc(value: datetime) -> datetime:
+    """SQLite returns naive timestamps; Postgres returns aware ones."""
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
 async def _handle_fetched_review(
     db: AsyncSession,
     channel: Channel,
@@ -1386,6 +1392,8 @@ async def _handle_fetched_review(
     client: GoogleReviewsClient,
     review: GoogleReview,
     stats: dict,
+    *,
+    force: bool = False,
 ) -> None:
     """Run one fetched review through the full pipeline: store, classify, draft, post.
 
@@ -1395,12 +1403,21 @@ async def _handle_fetched_review(
     checks), which is what makes sweep re-processing safe.
     """
     stats["reviews"] += 1
+    # P2: a historical backfill must not flood tickets, bell alerts or LLM
+    # spend. Reviews are still stored and visible in the inbox; `force=True`
+    # is used only when the owner explicitly asks to analyze one old review.
+    cutoff = None if force else await auto_action_cutoff(db, channel.user_id)
+    historical = bool(
+        cutoff is not None
+        and review.updated_at is not None
+        and _utc(review.updated_at) < cutoff
+    )
     if await _store_inbound_review(db, channel.id, review):
         stats["new"] += 1
         # One bell per genuinely-new review, capped per pass so a big
         # backfill (connect import, sweep heal) can't flood the feed —
         # beyond the cap the sync_completed summary still counts them.
-        if stats["new"] <= MAX_PER_SYNC:
+        if not historical and stats["new"] <= MAX_PER_SYNC:
             reviewer = review.reviewer_name or "a customer"
             await notify(
                 db, channel.user_id, "review_pulled",
@@ -1422,6 +1439,11 @@ async def _handle_fetched_review(
     except Exception as e:
         # Analytics events must never break auto-reply
         logger.warning("review.discovered enqueue failed for %s: %s", review.review_id, e)
+    if historical:
+        # Stored and visible in the Reviews inbox, but no automatic ticket,
+        # announcement alert or AI draft for a pre-connection review.
+        stats["skipped"] += 1
+        return
     # Persist the structured classification so the WhatsApp handoff and
     # the "Status: Review" surface have facts to look up. Orchestrated by
     # the review pipeline graph (classify -> ticket -> handoff); it falls

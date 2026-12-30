@@ -4212,6 +4212,65 @@ async def approve_review_reply(
     )
 
 
+@router.post("/{channel_id}/reviews/{review_id}/classify")
+async def classify_review_on_demand(
+    channel_id: str,
+    review_id: str,
+    ctx: TenantContext = Depends(require_perm("reviews.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Explicitly classify one stored review into a ticket (P2 on-demand path).
+
+    Historical reviews are skipped by automatic classification at connection;
+    the owner can still open a ticket for any of them from the Reviews inbox.
+    """
+    from ..analytics.models import ReviewInsight
+    from ..analytics.today_attention import mark_today_attention_dirty
+    from ..channels.meta.lead_engine import normalize_lead_settings
+    from ..review_engine.graph import run_review_pipeline
+    from ..users.models import User
+
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
+    channel = await _get_owned_channel(channel_id, ctx.user, db)
+    insight = (
+        await db.execute(
+            select(ReviewInsight).where(
+                ReviewInsight.channel_id == channel.id,
+                ReviewInsight.review_id == review_id,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if insight is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    try:
+        urow = (await db.execute(
+            select(User.lead_settings).where(User.id == channel.user_id)
+        )).scalar_one_or_none()
+        subcats = normalize_lead_settings(urow).get("review_issue_subcategories") or []
+    except Exception:
+        subcats = []
+    outcome = await run_review_pipeline(
+        db,
+        tenant_id=channel.user_id,
+        channel_id=channel.id,
+        review_id=review_id,
+        rating=insight.rating,
+        review_text=insight.review_text,
+        reviewer_name=insight.reviewer_name,
+        tenant_subcategories=subcats,
+    )
+    try:
+        await mark_today_attention_dirty(db, channel.user_id)
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", channel.user_id)
+    return {
+        "classified": not bool(outcome.get("classification_error")),
+        "ticket_number": outcome.get("ticket_number"),
+        "error": outcome.get("classification_error"),
+    }
+
+
 @router.post("/{channel_id}/reviews/generate", response_model=ReviewReplyResponse, status_code=status.HTTP_201_CREATED)
 async def generate_reply_for_review(
     channel_id: str,

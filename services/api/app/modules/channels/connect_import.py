@@ -211,6 +211,33 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
+async def auto_action_cutoff(db: AsyncSession, user_id: str) -> datetime | None:
+    """Cutoff for automatic ticket/alert/draft generation on historical reviews.
+
+    Legacy tenants (no connection import session) keep their existing behavior.
+    Connected tenants only get automatic AI work for reviews updated after the
+    connection (or the last 30 days for `shorter_period`), so a 2022 backfill
+    cannot flood tickets, bell alerts or LLM spend. Older reviews stay in the
+    Reviews inbox and can be classified or drafted on demand.
+    """
+    row = (
+        await db.execute(
+            select(ConnectImportSession)
+            .where(ConnectImportSession.user_id == user_id)
+            .order_by(ConnectImportSession.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    choice = row.draft_choice or DEFAULT_DRAFT_CHOICE
+    connected_at = _as_utc(row.created_at) if row.created_at else datetime.now(timezone.utc)
+    if choice == "shorter_period":
+        # Shorter of the selected import period and the last 30 days.
+        return datetime.now(timezone.utc) - timedelta(days=SHORTER_PERIOD_DAYS)
+    return connected_at
+
+
 def _draft_cutoff(
     session: ConnectImportSession, scope_days: int, draft_choice: str
 ) -> datetime | None:
