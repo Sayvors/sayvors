@@ -66,6 +66,11 @@ vi.mock("@/app/dashboard/benchmark/compare/page", () => ({ default: () => <div d
 vi.mock("@/app/dashboard/local-rank/page", () => ({ default: () => <div data-testid="local-rank-page" /> }));
 vi.mock("@/app/dashboard/posts-media/page", () => ({ default: () => <div data-testid="posts-media-page" /> }));
 vi.mock("@/components/integrations/FoodicsAnalytics", () => ({ default: () => <div data-testid="foodics-analytics" /> }));
+vi.mock("@/components/analytics/CampaignsSection", () => ({ default: () => <div data-testid="campaigns" /> }));
+vi.mock("@/components/dashboard/ReviewRequestLog", () => ({ default: () => <div data-testid="request-log" /> }));
+vi.mock("@/components/dashboard/AskForReview", () => ({ default: () => <div data-testid="ask-for-review" /> }));
+vi.mock("@/components/dashboard/BulkReviewRequests", () => ({ default: () => <div data-testid="bulk-requests" /> }));
+vi.mock("@/components/dashboard/QRCodeGenerator", () => ({ default: () => <div data-testid="qr-code" /> }));
 
 import GrowthPage from "./page";
 
@@ -165,6 +170,27 @@ describe("Growth IA", () => {
     expect(screen.getByRole("heading", { name: en.ia.upgradeTitle })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: en.ia.seePlans })).toHaveLength(1);
     expect(screen.queryByTestId("benchmark-page")).not.toBeInTheDocument();
+  });
+
+  it("hosts the Review requests tab with a full-height scroll container", async () => {
+    state.features = {
+      benchmarking: true,
+      posts: true,
+      media: true,
+      integrations_api: true,
+      review_requests: true,
+    };
+    state.search = "tab=reviewRequests";
+    render(<GrowthPage />);
+
+    expect(await screen.findByTestId("campaigns")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Review requests/ })).toHaveAttribute("aria-selected", "true");
+    const campaigns = screen.getByTestId("campaigns");
+    const scroller = campaigns.parentElement?.parentElement;
+    expect(scroller?.className).toContain("h-full");
+    expect(scroller?.className).toContain("overflow-y-auto");
+    expect(scroller?.className).not.toContain("flex-1");
+    expect(campaigns.parentElement?.className).toContain("w-full");
   });
 
   it("denies staff", async () => {

@@ -1,22 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 
 import LogoLoader from "@/components/LogoLoader";
 import SectionTabs from "@/components/dashboard/SectionTabs";
-import SectionUpgradeCard from "@/components/dashboard/SectionUpgradeCard";
 import PlanGate from "@/components/billing/PlanGate";
 import CustomersTable from "@/components/dashboard/CustomersTable";
 import LeadsBoard from "@/components/leads/LeadsBoard";
 import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
-import CampaignsSection from "@/components/analytics/CampaignsSection";
-import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
-import AskForReview from "@/components/dashboard/AskForReview";
-import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
-import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
 import InboxView from "@/app/dashboard/inbox/InboxView";
 import ReviewsPage from "@/app/dashboard/reviews/page";
 import ApprovalsPage from "@/app/dashboard/approvals/page";
@@ -26,7 +20,6 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { queryKeys } from "@/lib/query-keys";
 import { getEntitlements } from "@/lib/api-billing";
 import {
-  featureAllowed,
   resolveTab,
   sectionByKey,
   sectionHref,
@@ -74,15 +67,25 @@ function TabLink({
 function CustomersInner() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
+  const router = useRouter();
   const { data: entitlements } = useQuery({
     queryKey: queryKeys.billing.entitlements(),
     queryFn: getEntitlements,
   });
   const features = entitlements?.features;
 
+  // Review requests moved from Customers to Growth: redirect legacy bookmarks
+  // rather than dropping the user on an unrelated Customers tab.
+  const rawTab = searchParams.get("tab");
+  useEffect(() => {
+    if (rawTab === "reviewRequests" || rawTab === "review-requests") {
+      router.replace("/dashboard/growth?tab=reviewRequests");
+    }
+  }, [rawTab, router]);
+
   const tab = resolveTab(
     SECTION.tabs,
-    searchParams.get("tab"),
+    rawTab,
     "inbox",
   );
   const visibleTabs = visibleTabsFor(SECTION, features);
@@ -155,29 +158,6 @@ function CustomersInner() {
       return <OutboxPage initialTab={initial} />;
     }
     return <InboxView />;
-  }
-
-  function renderReviewRequests() {
-    if (!featureAllowed(features, ["review_requests"])) {
-      return (
-        <div className="p-6">
-          <SectionUpgradeCard sectionLabel={t.ia.tabs.reviewRequests} />
-        </div>
-      );
-    }
-    return (
-      <div className="team-ui h-full min-h-0 overflow-y-auto p-4 sm:p-6">
-        <div className="grid w-full gap-4">
-          <CampaignsSection />
-          <BulkReviewRequests channelId={null} />
-          <div className="grid gap-4 lg:grid-cols-2">
-            <AskForReview />
-            <QRCodeGenerator />
-          </div>
-          <ReviewRequestLog />
-        </div>
-      </div>
-    );
   }
 
   function renderCustomersLeads() {
@@ -266,7 +246,6 @@ function CustomersInner() {
 
       <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "inbox" && renderInbox()}
-        {tab === "reviewRequests" && renderReviewRequests()}
         {tab === "customersLeads" && renderCustomersLeads()}
       </div>
     </div>

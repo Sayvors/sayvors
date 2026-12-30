@@ -5,10 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/lib/i18n/en";
 
-const state = vi.hoisted(() => ({ search: "tab=inbox&view=reviews" }));
+const state = vi.hoisted(() => ({
+  search: "tab=inbox&view=reviews",
+  replace: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(state.search),
+  useRouter: () => ({ replace: state.replace }),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: ComponentProps<"a">) => (
@@ -32,21 +36,6 @@ vi.mock("@/components/leads/LeadsBoard", () => ({
 }));
 vi.mock("@/components/dashboard/ReviewFeedbackPanel", () => ({
   default: () => <div data-testid="feedback-panel" />,
-}));
-vi.mock("@/components/analytics/CampaignsSection", () => ({
-  default: () => <div data-testid="campaigns" />,
-}));
-vi.mock("@/components/dashboard/ReviewRequestLog", () => ({
-  default: () => <div data-testid="request-log" />,
-}));
-vi.mock("@/components/dashboard/AskForReview", () => ({
-  default: () => <div data-testid="ask-for-review" />,
-}));
-vi.mock("@/components/dashboard/BulkReviewRequests", () => ({
-  default: () => <div data-testid="bulk-requests" />,
-}));
-vi.mock("@/components/dashboard/QRCodeGenerator", () => ({
-  default: () => <div data-testid="qr-code" />,
 }));
 vi.mock("@/app/dashboard/inbox/InboxView", () => ({
   default: () => <div data-testid="inbox-view" />,
@@ -79,6 +68,7 @@ function renderSection() {
 
 beforeEach(() => {
   state.search = "tab=inbox&view=reviews";
+  state.replace.mockClear();
 });
 
 afterEach(() => {
@@ -107,18 +97,12 @@ describe("CustomersSection layout", () => {
     expect(subnav?.className).toContain("rounded-[8px]");
   });
 
-  it("gives the review requests tab a full-height scroll container", async () => {
+  it("redirects legacy review requests bookmarks to Growth", async () => {
     state.search = "tab=reviewRequests";
     renderSection();
-    const campaigns = await screen.findByTestId("campaigns");
-    const scroller = campaigns.parentElement?.parentElement;
-    expect(scroller?.className).toContain("h-full");
-    expect(scroller?.className).toContain("overflow-y-auto");
-    expect(scroller?.className).not.toContain("flex-1");
-    // Content fills the section width so it aligns with the Customers header,
-    // instead of sitting in a narrower centred column far from the sidebar.
-    expect(campaigns.parentElement?.className).toContain("w-full");
-    expect(campaigns.parentElement?.className).not.toContain("max-w-[1200px]");
+    await screen.findByRole("tablist", { name: en.ia.sections.customers });
+    expect(state.replace).toHaveBeenCalledWith("/dashboard/growth?tab=reviewRequests");
+    expect(screen.queryByRole("tab", { name: en.ia.tabs.reviewRequests })).not.toBeInTheDocument();
   });
 
   it("gives customers & leads and feedback full-height wrappers too", async () => {

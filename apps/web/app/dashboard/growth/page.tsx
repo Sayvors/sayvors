@@ -12,6 +12,11 @@ import PlanGate from "@/components/billing/PlanGate";
 import OverviewPanel from "@/components/analytics/OverviewPanel";
 import InsightsPanel from "@/components/analytics/InsightsPanel";
 import GrowthPanel from "@/components/analytics/GrowthPanel";
+import CampaignsSection from "@/components/analytics/CampaignsSection";
+import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
+import AskForReview from "@/components/dashboard/AskForReview";
+import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
+import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
 import BenchmarkPage from "@/app/dashboard/benchmark/page";
 import BenchmarkComparePage from "@/app/dashboard/benchmark/compare/page";
 import LocalRankPage from "@/app/dashboard/local-rank/page";
@@ -222,6 +227,19 @@ function GrowthInner() {
             view={view}
             employeeMentionsHref={employeeMentionsHome ? "/dashboard/growth?tab=performance&view=employee-mentions" : undefined}
           />
+        )}
+        {!tabBlocked && tab === "reviewRequests" && (
+          <div className="team-ui h-full min-h-0 overflow-y-auto p-4 sm:p-6">
+            <div className="grid w-full gap-4">
+              <CampaignsSection />
+              <BulkReviewRequests channelId={null} />
+              <div className="grid gap-4 lg:grid-cols-2">
+                <AskForReview />
+                <QRCodeGenerator />
+              </div>
+              <ReviewRequestLog />
+            </div>
+          </div>
         )}
         {!tabBlocked && tab === "visibility" && (
           <div className="team-ui h-full min-h-0 overflow-hidden">

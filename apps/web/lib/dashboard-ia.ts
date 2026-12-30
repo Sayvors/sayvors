@@ -83,7 +83,6 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     minRole: "staff",
     tabs: [
       { key: "inbox", aliases: ["all", "google_reviews"], pilotKeys: ["social_inbox"] },
-      { key: "reviewRequests", aliases: ["review-requests"], features: ["review_requests"], pilotKeys: ["review_requests"] },
       { key: "customersLeads", aliases: ["customers-leads", "contacts", "leads"], pilotKeys: ["leads"] },
     ],
   },
@@ -118,6 +117,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     minRole: "manager",
     tabs: [
       { key: "performance" },
+      { key: "reviewRequests", aliases: ["review-requests"], features: ["review_requests"], pilotKeys: ["review_requests"] },
       { key: "visibility", features: ["benchmarking"], pilotKeys: ["benchmarking", "growth"] },
       { key: "content", features: ["posts", "media", "integrations_api"], pilotKeys: ["integrations_api"] },
     ],

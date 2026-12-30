@@ -29,7 +29,7 @@ function ctx(partial: Partial<WorkspaceContext>): WorkspaceContext {
 }
 
 describe("dashboard information architecture", () => {
-  it("defines exactly the six primary sections in nav order, each with at most three tabs", () => {
+  it("defines exactly the six primary sections in nav order, with three tabs except Protection and Growth", () => {
     expect(DASHBOARD_SECTIONS.map((section) => section.key)).toEqual([
       "today",
       "customers",
@@ -48,13 +48,24 @@ describe("dashboard information architecture", () => {
     ]);
     for (const section of DASHBOARD_SECTIONS) {
       expect(section.tabs.length).toBeGreaterThan(0);
-      // Protection intentionally carries a fourth Info tab alongside the three
-      // action tabs; every other section keeps the three-tab cap.
-      if (section.key !== "protection") {
+      // Protection carries a fourth Info tab alongside its three action tabs,
+      // and Growth carries Review requests alongside Performance, Visibility and
+      // Content; every other section keeps the three-tab cap.
+      if (section.key !== "protection" && section.key !== "growth") {
         expect(section.tabs.length).toBeLessThanOrEqual(3);
       }
       expect(new Set(section.tabs.map((tab) => tab.key)).size).toBe(section.tabs.length);
     }
+    expect(sectionByKey("customers").tabs.map((tab) => tab.key)).toEqual([
+      "inbox",
+      "customersLeads",
+    ]);
+    expect(sectionByKey("growth").tabs.map((tab) => tab.key)).toEqual([
+      "performance",
+      "reviewRequests",
+      "visibility",
+      "content",
+    ]);
     expect(sectionByKey("protection").tabs.map((tab) => tab.key)).toEqual([
       "scanningMonitoring",
       "branchChanges",
@@ -188,6 +199,10 @@ describe("dashboard information architecture", () => {
     expect(resolveTab(reports.tabs, "unknown", "monthlyReport")).toBe("monthlyReport");
     expect(resolveTab(reports.tabs, null, "monthlyReport")).toBe("monthlyReport");
     expect(resolveTab(reports.tabs, "  export  ", "monthlyReport")).toBe("customReportsExport");
+
+    const growth = sectionByKey("growth");
+    expect(resolveTab(growth.tabs, "reviewRequests", "performance")).toBe("reviewRequests");
+    expect(resolveTab(growth.tabs, "review-requests", "performance")).toBe("reviewRequests");
 
     const protection = sectionByKey("protection");
     expect(resolveTab(protection.tabs, "scanning", "alertsCases")).toBe("scanningMonitoring");

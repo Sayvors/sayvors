@@ -43,7 +43,6 @@ DASHBOARD_SWEEP: tuple[tuple[str, str], ...] = (
     ("customers:inbox:tickets:resolved", "/dashboard/customers?tab=inbox&view=tickets&status=resolved"),
     ("customers:inbox:tickets:dismissed", "/dashboard/customers?tab=inbox&view=tickets&status=dismissed"),
     ("customers:inbox:outbox", "/dashboard/customers?tab=inbox&view=outbox"),
-    ("customers:reviewRequests", "/dashboard/customers?tab=reviewRequests"),
     ("customers:leads:contacts", "/dashboard/customers?tab=customersLeads"),
     ("customers:leads:pipeline", "/dashboard/customers?tab=customersLeads&view=pipeline"),
     # Branches
@@ -56,6 +55,7 @@ DASHBOARD_SWEEP: tuple[tuple[str, str], ...] = (
     ("protection:info", "/dashboard/protection?tab=info"),
     # Growth
     ("growth:performance", "/dashboard/growth?tab=performance"),
+    ("growth:reviewRequests", "/dashboard/growth?tab=reviewRequests"),
     ("growth:performance:growth", "/dashboard/growth?tab=performance&view=growth"),
     ("growth:performance:foodics", "/dashboard/growth?tab=performance&view=foodics"),
     ("growth:visibility", "/dashboard/growth?tab=visibility"),

@@ -232,7 +232,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     await screen.findByText("13 total · 0 unanswered · 13 replied");
     expect(screen.getByRole("link", { name: /Ask for a review/ })).toHaveAttribute(
       "href",
-      "/dashboard/customers?tab=reviewRequests",
+      "/dashboard/growth?tab=reviewRequests",
     );
   });
 

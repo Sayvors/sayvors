@@ -123,7 +123,7 @@ describe("SearchPalette", () => {
     // Canonical rows are not duplicated when a feature label is folded into a tab.
     await typeQuery("Review requests & campaigns");
     expect(options()).toHaveLength(1);
-    expect(options()[0].textContent).toContain("Customers — Review requests");
+    expect(options()[0].textContent).toContain("Growth — Review requests");
   });
 
   it("navigates to a section, tab, feature, setting and dynamic record with preserved params", async () => {

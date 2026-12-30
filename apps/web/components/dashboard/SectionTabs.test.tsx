@@ -19,7 +19,7 @@ const TABS = [
   {
     key: "reviewRequests",
     label: "Review requests",
-    href: "/dashboard/customers?tab=reviewRequests",
+    href: "/dashboard/growth?tab=reviewRequests",
   },
   {
     key: "customersLeads",

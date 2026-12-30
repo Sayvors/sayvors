@@ -1550,7 +1550,7 @@ function ReviewsInner() {
                         a shortcut to the canonical surface instead of a
                         duplicated copy of its components. */}
                     <Link
-                      href="/dashboard/customers?tab=reviewRequests"
+                      href="/dashboard/growth?tab=reviewRequests"
                       className="block w-full rounded-[8px] border border-ink/[0.06] bg-white p-4 text-left transition hover:border-deep-violet/25 hover:bg-deep-violet/[0.02] dark:border-fog/[0.06] dark:bg-ink"
                     >
                       <div className="flex items-center gap-2.5">
