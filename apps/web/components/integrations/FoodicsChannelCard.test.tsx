@@ -17,7 +17,10 @@ vi.mock("next/link", () => ({
 
 const mockedFetch = vi.mocked(apiFetch);
 
-beforeEach(() => mockedFetch.mockResolvedValue([] as never));
+beforeEach(() => {
+  process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED = "true";
+  mockedFetch.mockResolvedValue([] as never);
+});
 
 afterEach(() => {
   cleanup();
@@ -40,5 +43,11 @@ describe("Foodics row on Channels", () => {
     render(<FoodicsChannelCard />);
 
     expect(await screen.findByText("Not connected")).toBeInTheDocument();
+  });
+
+  it("is hidden unless the Foodics pilot flag is enabled", () => {
+    delete process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED;
+    const { container } = render(<FoodicsChannelCard />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

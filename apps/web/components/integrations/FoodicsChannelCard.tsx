@@ -48,6 +48,11 @@ const COPY = {
 export default function FoodicsChannelCard() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  // Q8: Foodics is a pilot integration, not a live connection by default.
+  // Keep the card hidden unless the deployment explicitly enables it; the
+  // pilot deep link (/settings?tab=connections&channel=foodics) still works.
+  const enabled = process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED === "true";
+  if (!enabled) return null;
   // undefined = still loading, null = no connection
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
   const [lockedFeature, setLockedFeature] = useState<string | null>(null);
