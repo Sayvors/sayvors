@@ -463,6 +463,14 @@ export default function ApprovalsPage({
       </header>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void loadPage(status, null, false)}
+          disabled={loading}
+          className="rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 transition hover:border-ink/25 disabled:opacity-50 dark:border-fog/[0.14] dark:bg-ink dark:text-fog/70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+        >
+          {copy.refresh}
+        </button>
         <div
           role="group"
           aria-label={copy.title}
@@ -490,14 +498,6 @@ export default function ApprovalsPage({
             ),
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => void loadPage(status, null, false)}
-          disabled={loading}
-          className="ml-auto rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 transition hover:border-ink/25 disabled:opacity-50 dark:border-fog/[0.14] dark:bg-ink dark:text-fog/70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-        >
-          {copy.refresh}
-        </button>
       </div>
 
       {notice && (
