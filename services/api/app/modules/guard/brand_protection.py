@@ -2354,6 +2354,52 @@ def _fields_address(fields: dict) -> str | None:
     return ", ".join(parts)[:1000]
 
 
+async def _clear_pending_edit_false_positives(db, channel: Channel, now: datetime) -> int:
+    """Resolve OPEN tamper alerts created solely by equal-valued pending edits.
+
+    Only alerts whose stored evidence has a `pending_edit` origin, empty
+    `diff_fields`, no `guard_change_id`, and all `old == new` entries are
+    cleared — genuine consumer-view or merchant-edit tamper alerts stay open.
+    """
+    rows = (
+        await db.execute(
+            select(GuardAlert).where(
+                GuardAlert.tenant_id == channel.user_id,
+                GuardAlert.channel_id == channel.id,
+                GuardAlert.alert_type == ALERT_TYPE_TAMPER,
+                GuardAlert.status == "OPEN",
+            )
+        )
+    ).scalars().all()
+    cleared = 0
+    for row in rows:
+        detected = row.detected_value if isinstance(row.detected_value, dict) else {}
+        changes = detected.get("changes") or []
+        if (
+            detected.get("origin") != "pending_edit"
+            or detected.get("diff_fields")
+            or row.guard_change_id
+            or not changes
+            or any(
+                item.get("origin") != "pending_edit" or item.get("old") != item.get("new")
+                for item in changes
+            )
+        ):
+            continue
+        row.status = "RESOLVED"
+        row.resolved_at = now
+        db.add(row)
+        cleared += 1
+    if cleared:
+        await db.commit()
+        logger.info(
+            "Resolved %d pending-edit false-positive tamper alerts channel=%s",
+            cleared,
+            channel.id,
+        )
+    return cleared
+
+
 async def record_tamper_alerts(
     db: AsyncSession,
     channel: Channel,
@@ -2375,10 +2421,19 @@ async def record_tamper_alerts(
       Google. Pending edits carry Google's 4-day owner deadline.
     """
     consumer = consumer_view if isinstance(consumer_view, dict) else {}
+    # A pending-edit lifecycle entry where merchant and consumer values are
+    # identical is not tampering: Google has only marked the field as pending
+    # approval (4-day owner deadline). Treating it as DATA_TAMPERED produced
+    # false positives and blocked legitimate official-value syncs.
     deviations = [
         item
         for item in (consumer.get("deviations") or [])
-        if isinstance(item, dict) and item.get("field")
+        if isinstance(item, dict)
+        and item.get("field")
+        and not (
+            item.get("origin") == "pending_edit"
+            and item.get("merchant") == item.get("consumer")
+        )
     ]
     pending_fields = [str(item) for item in (consumer.get("pending_fields") or [])][:20]
     diff_fields = [str(item) for item in (consumer.get("diff_fields") or [])][:20]
@@ -2386,9 +2441,10 @@ async def record_tamper_alerts(
         row for row in change_rows
         if getattr(row, "field", None) in TAMPER_SENSITIVE_FIELDS
     ]
-    if not sensitive and not deviations:
-        return []
     stamp = now or _utcnow()
+    if not sensitive and not deviations:
+        await _clear_pending_edit_false_positives(db, channel, stamp)
+        return []
     brand = await ensure_brand_in_session(db, channel.user_id)
     meta = _channel_meta(channel)
     place_id = normalize_place_id(

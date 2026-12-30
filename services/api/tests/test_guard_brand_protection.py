@@ -3367,3 +3367,101 @@ async def test_website_scan_low_severity_is_dashboard_only(
     assert int(
         (await db.execute(select(func.count(EmailOutbox.id)))).scalar_one()
     ) == 0
+
+
+async def test_pending_edit_without_value_change_is_not_tampering(db, user_id):
+    channel = await _seed_official(db, user_id)
+    consumer = {
+        "available": True,
+        "sources": ["google_updated", "extended"],
+        "diff_fields": [],
+        "pending_fields": ["title", "address_lines"],
+        "edit_status": {"title": "draft", "address_lines": "draft"},
+        "deviations": [
+            {
+                "field": "title",
+                "label": "Business name",
+                "merchant": "Tamkeen HR",
+                "consumer": "Tamkeen HR",
+                "origin": "pending_edit",
+            },
+            {
+                "field": "address_lines",
+                "label": "Address lines",
+                "merchant": ["Riyadh"],
+                "consumer": ["Riyadh"],
+                "origin": "pending_edit",
+            },
+        ],
+        "deadline_at": "2027-01-03T00:00:00+00:00",
+        "error": None,
+    }
+    alerts = await bp.record_tamper_alerts(
+        db,
+        channel,
+        previous_fields={"place_id": "ChIJ-official-1", "title": "Tamkeen HR"},
+        new_fields={"place_id": "ChIJ-official-1", "title": "Tamkeen HR"},
+        change_rows=[],
+        consumer_view=consumer,
+        source="scheduled",
+        now=NOW,
+    )
+    assert alerts == []
+
+
+async def test_stale_pending_edit_false_positive_is_resolved(db, user_id):
+    channel = await _seed_official(db, user_id)
+    brand = await bp.ensure_brand(db, user_id)
+    stale = GuardAlert(
+        id="stale-pending-edit",
+        tenant_id=user_id,
+        brand_id=brand.id,
+        alert_type="DATA_TAMPERED",
+        status="OPEN",
+        place_id="ChIJ-official-1",
+        channel_id=channel.id,
+        listing_name="Tamkeen HR",
+        detected_value={
+            "origin": "pending_edit",
+            "diff_fields": [],
+            "changes": [
+                {
+                    "field": "title",
+                    "origin": "pending_edit",
+                    "old": "Tamkeen HR",
+                    "new": "Tamkeen HR",
+                }
+            ],
+        },
+        expected_value={"title": "Tamkeen HR"},
+        severity="high",
+        confidence=0.9,
+        source="scheduled",
+    )
+    db.add(stale)
+    await db.commit()
+
+    clean_consumer = {
+        "available": True,
+        "sources": ["google_updated"],
+        "diff_fields": [],
+        "pending_fields": [],
+        "edit_status": {},
+        "deviations": [],
+        "deadline_at": None,
+        "error": None,
+    }
+    alerts = await bp.record_tamper_alerts(
+        db,
+        channel,
+        previous_fields={"place_id": "ChIJ-official-1", "title": "Tamkeen HR"},
+        new_fields={"place_id": "ChIJ-official-1", "title": "Tamkeen HR"},
+        change_rows=[],
+        consumer_view=clean_consumer,
+        source="scheduled",
+        now=NOW,
+    )
+    assert alerts == []
+    await db.refresh(stale)
+    assert stale.status == "RESOLVED"
+    assert stale.resolved_at is not None
