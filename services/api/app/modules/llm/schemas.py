@@ -101,9 +101,20 @@ class UsageTotals(BaseModel):
     avg_latency_ms: int = 0
 
 
+class UsageOwnerResponse(BaseModel):
+    replies_drafted: int = 0
+    reviews_analysed: int = 0
+    credit_used_cents: int = 0
+
+
+class UsageEngineeringResponse(BaseModel):
+    by_model: list[UsageModelRow] = []
+    by_purpose: list[UsagePurposeRow] = []
+
+
 class UsageSummaryResponse(BaseModel):
     days: int = 30
     totals: UsageTotals
-    by_model: list[UsageModelRow] = []
-    by_purpose: list[UsagePurposeRow] = []
+    owner: UsageOwnerResponse = UsageOwnerResponse()
+    engineering: UsageEngineeringResponse | None = None
     daily: list[UsageDayRow] = []

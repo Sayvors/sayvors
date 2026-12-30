@@ -1,7 +1,7 @@
 import json
 from typing import AsyncIterator
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -318,10 +318,26 @@ async def chat_stream(
 @router.get("/usage/summary", response_model=UsageSummaryResponse)
 async def get_usage_summary(
     days: int = Query(30, ge=1, le=365),
+    request: Request = None,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """This tenant's token usage: totals + per-model + per-purpose + daily."""
+    """Plain-language owner usage; engineering breakdown only for Sayvors staff."""
+    import jwt
+
+    from ...config import settings
     from .usage import get_tenant_summary
 
-    return UsageSummaryResponse(**await get_tenant_summary(db, user.id, days))
+    include_engineering = False
+    admin_token = request.cookies.get(settings.ADMIN_COOKIE_NAME) if request else None
+    if admin_token:
+        try:
+            payload = jwt.decode(
+                admin_token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM]
+            )
+            include_engineering = payload.get("type") == "admin"
+        except jwt.InvalidTokenError:
+            include_engineering = False
+    return UsageSummaryResponse(
+        **await get_tenant_summary(db, user.id, days, include_engineering=include_engineering)
+    )
