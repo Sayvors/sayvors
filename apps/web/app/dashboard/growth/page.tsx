@@ -17,8 +17,11 @@ import BenchmarkComparePage from "@/app/dashboard/benchmark/compare/page";
 import LocalRankPage from "@/app/dashboard/local-rank/page";
 import PostsMediaPage from "@/app/dashboard/posts-media/page";
 import FoodicsAnalytics from "@/components/integrations/FoodicsAnalytics";
+import StaffPanel from "@/components/analytics/StaffPanel";
+import StaffProfile from "@/components/analytics/StaffProfile";
 import { apiFetch } from "@/lib/api-rag";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
 import {
   resolveTab,
   sectionByKey,
@@ -28,7 +31,13 @@ import {
 
 const SECTION = sectionByKey("growth");
 
-function PerformancePanel({ view }: { view: string }) {
+function PerformancePanel({
+  view,
+  employeeMentionsHref,
+}: {
+  view: string;
+  employeeMentionsHref?: string;
+}) {
   const { t } = useI18n();
   const [foodicsConnected, setFoodicsConnected] = useState(false);
   const [tab, setTab] = useState<"overview" | "growth" | "foodics">(
@@ -80,6 +89,14 @@ function PerformancePanel({ view }: { view: string }) {
       {tabButton("overview", t.ia.backToOverview)}
       {tabButton("growth", t.ia.growthInsightsLink)}
       {foodicsConnected && tabButton("foodics", t.ia.foodicsOverview)}
+      {employeeMentionsHref && (
+        <Link
+          href={employeeMentionsHref}
+          className="inline-flex min-h-8 items-center rounded-[6px] px-3 py-1 text-[11.5px] font-semibold text-deep-violet transition hover:bg-white/60"
+        >
+          {t.ia.reportSections.employeeMentions}
+        </Link>
+      )}
     </div>
   );
 
@@ -126,6 +143,10 @@ function GrowthInner() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const access = useSectionAccess(SECTION);
+  const reportsAccess = useSectionAccess(sectionByKey("reports"));
+  // Q2: employee_mentions is live even when Reports (pilot) is not granted.
+  const employeeMentionsHome =
+    !reportsAccess.packageAllowed && access.features?.employee_mentions === true;
   const visibleDefs = visibleTabsFor(SECTION, access.features);
   const defaultTab = visibleDefs[0]?.key ?? "performance";
   const tab = resolveTab(SECTION.tabs, searchParams.get("tab"), defaultTab);
@@ -138,6 +159,7 @@ function GrowthInner() {
     label: t.ia.tabs[def.key],
     href: sectionHref(SECTION.href, def.key),
     active: tab === def.key,
+    pilot: hasGrantedPilotFeature(def.pilotKeys, access.features),
   }));
 
   if (!access.roleAllowed) return <SectionForbidden />;
@@ -173,7 +195,34 @@ function GrowthInner() {
             />
           </div>
         )}
-        {!tabBlocked && tab === "performance" && <PerformancePanel view={view} />}
+        {!tabBlocked && tab === "performance" && view === "employee-mentions" && employeeMentionsHome && (
+          <div className="h-full overflow-y-auto p-4 sm:p-6">
+            <div className="mx-auto w-full max-w-[1320px] space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-[16px] font-bold text-[var(--ui-text)]">
+                  {t.ia.reportSections.employeeMentions}
+                </h2>
+                <Link
+                  href="/dashboard/growth?tab=performance"
+                  className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)]"
+                >
+                  {t.ia.backToOverview}
+                </Link>
+              </div>
+              {searchParams.get("staff") ? (
+                <StaffProfile staffId={searchParams.get("staff") || ""} />
+              ) : (
+                <StaffPanel />
+              )}
+            </div>
+          </div>
+        )}
+        {!tabBlocked && tab === "performance" && !(view === "employee-mentions" && employeeMentionsHome) && (
+          <PerformancePanel
+            view={view}
+            employeeMentionsHref={employeeMentionsHome ? "/dashboard/growth?tab=performance&view=employee-mentions" : undefined}
+          />
+        )}
         {!tabBlocked && tab === "visibility" && (
           <div className="team-ui h-full min-h-0 overflow-hidden">
             <PlanGate surface="/dashboard/benchmark">

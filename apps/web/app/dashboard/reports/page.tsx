@@ -641,7 +641,12 @@ export default function ReportsPage() {
       <div className="w-full">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{copy.title}</h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{copy.title}</h1>
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                {t.ia.pilotLabel}
+              </span>
+            </div>
             <p className="mt-0.5 max-w-2xl text-[12.5px] leading-relaxed text-[var(--ui-ink-2)]">
               {copy.sub}
             </p>

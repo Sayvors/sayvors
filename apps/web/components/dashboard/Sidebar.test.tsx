@@ -182,7 +182,7 @@ describe("Sidebar IA navigation", () => {
       "Branches",
       "Protection",
       "Growth",
-      "Reports",
+      "ReportsPilot",
       "Help & guides",
     ]);
   });

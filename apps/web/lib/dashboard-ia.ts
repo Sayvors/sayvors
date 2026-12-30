@@ -1,4 +1,5 @@
 import type { WorkspaceContext } from "@/lib/permissions";
+import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
 
 /**
  * Dashboard information architecture — single source of truth for the six
@@ -50,6 +51,8 @@ export interface DashboardTab {
   features?: string[];
   /** Optional `view` query value preserved by the shell. */
   view?: string;
+  /** Feature keys whose per-account grant shows a "Pilot" badge on this tab. */
+  pilotKeys?: string[];
 }
 
 export interface DashboardSection {
@@ -59,6 +62,8 @@ export interface DashboardSection {
   minRole: DashboardRoleTier;
   /** Hide the section when none of these features are enabled. */
   featuresAny?: string[];
+  /** Feature keys whose per-account grant shows a "Pilot" badge on this section. */
+  pilotKeys?: string[];
   tabs: DashboardTab[];
 }
 
@@ -77,9 +82,9 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     href: "/dashboard/customers",
     minRole: "staff",
     tabs: [
-      { key: "inbox", aliases: ["all", "google_reviews"] },
-      { key: "reviewRequests", aliases: ["review-requests"], features: ["review_requests"] },
-      { key: "customersLeads", aliases: ["customers-leads", "contacts", "leads"] },
+      { key: "inbox", aliases: ["all", "google_reviews"], pilotKeys: ["social_inbox"] },
+      { key: "reviewRequests", aliases: ["review-requests"], features: ["review_requests"], pilotKeys: ["review_requests"] },
+      { key: "customersLeads", aliases: ["customers-leads", "contacts", "leads"], pilotKeys: ["leads"] },
     ],
   },
   {
@@ -113,8 +118,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     minRole: "manager",
     tabs: [
       { key: "performance" },
-      { key: "visibility", features: ["benchmarking"] },
-      { key: "content", features: ["posts", "media", "integrations_api"] },
+      { key: "visibility", features: ["benchmarking"], pilotKeys: ["benchmarking", "growth"] },
+      { key: "content", features: ["posts", "media", "integrations_api"], pilotKeys: ["integrations_api"] },
     ],
   },
   {
@@ -122,6 +127,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     href: "/dashboard/reports",
     minRole: "manager",
     featuresAny: ["reports"],
+    pilotKeys: ["reports"],
     tabs: [
       { key: "monthlyReport", aliases: ["monthly"] },
       { key: "customReportsExport", aliases: ["custom", "export"] },

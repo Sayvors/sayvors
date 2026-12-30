@@ -150,7 +150,7 @@ describe("Growth IA", () => {
     render(<GrowthPage />);
 
     expect(await screen.findByTestId("posts-media-page")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: en.ia.tabs.content })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: new RegExp(`^${en.ia.tabs.content}`) })).toHaveAttribute("aria-selected", "true");
     // Visibility is hidden (no benchmarking) but performance/content remain.
     expect(screen.queryByRole("tab", { name: en.ia.tabs.visibility })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: en.ia.tabs.performance })).toBeInTheDocument();

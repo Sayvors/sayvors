@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 
 export interface SectionTabItem {
   key: string;
@@ -11,6 +12,8 @@ export interface SectionTabItem {
   dot?: boolean;
   /** Screen-reader text for the attention dot. */
   dotLabel?: string;
+  /** Shows a "Pilot" badge when granted per account (Q2). */
+  pilot?: boolean;
 }
 
 /**
@@ -26,6 +29,7 @@ export default function SectionTabs({
   ariaLabel: string;
   className?: string;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="tablist"
@@ -46,6 +50,11 @@ export default function SectionTabs({
           }`}
         >
           {tab.label}
+          {tab.pilot && (
+            <span className="ms-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+              {t.ia.pilotLabel}
+            </span>
+          )}
           {tab.dot && (
             <>
               <span

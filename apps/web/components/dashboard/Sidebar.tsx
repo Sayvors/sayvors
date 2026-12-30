@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { getBudget, getEntitlements, type Budget } from "@/lib/api-billing";
 import { queryKeys } from "@/lib/query-keys";
 import { useTeamContext } from "@/lib/use-team-context";
+import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
 import {
   DASHBOARD_SECTIONS,
   dashboardRoleTier,
@@ -186,6 +187,7 @@ export default function Sidebar() {
                 active={activeSection === section.key}
                 rail={rail}
                 label={t.ia.sections[SECTION_LABELS[section.key]]}
+                pilot={hasGrantedPilotFeature(section.pilotKeys, features)}
                 icon={<SectionIcon section={section.key} />}
                 dataTour={`nav-${section.key}`}
               />
@@ -240,6 +242,7 @@ function NavRow({
   label,
   icon,
   dataTour,
+  pilot = false,
 }: {
   href: string;
   active: boolean;
@@ -247,7 +250,9 @@ function NavRow({
   label: string;
   icon: ReactNode;
   dataTour?: string;
+  pilot?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <Link
       href={href}
@@ -271,6 +276,11 @@ function NavRow({
         {icon}
       </span>
       <span className={rail ? "sr-only" : "flex-1 truncate"}>{label}</span>
+      {pilot && !rail && (
+        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+          {t.ia.pilotLabel}
+        </span>
+      )}
     </Link>
   );
 }

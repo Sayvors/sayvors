@@ -32,6 +32,7 @@ import {
   sectionHref,
   visibleTabsFor,
 } from "@/lib/dashboard-ia";
+import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
 
 const SECTION = sectionByKey("customers");
 
@@ -93,6 +94,7 @@ function CustomersInner() {
     key: def.key,
     label: t.ia.tabs[def.key],
     href: sectionHref(SECTION.href, def.key),
+    pilot: hasGrantedPilotFeature(def.pilotKeys, features),
     active: tab === def.key,
   }));
 

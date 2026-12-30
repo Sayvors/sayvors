@@ -111,6 +111,7 @@ const ar: Dict = {
     },
     openAlerts: "تنبيهات مفتوحة",
     branchesNeedAttention: "فروع تحتاج إلى انتباه",
+    pilotLabel: "تجريبي",
     upgradeTitle: "متاح في خطة أعلى",
     upgradeBody: "قم بالترقية لفتح هذا القسم لمساحة عملك.",
     seePlans: "عرض الخطط",

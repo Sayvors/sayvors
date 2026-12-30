@@ -109,6 +109,7 @@ const en = {
     },
     openAlerts: "Open alerts",
     branchesNeedAttention: "Branches need attention",
+    pilotLabel: "Pilot",
     upgradeTitle: "Available on a higher plan",
     upgradeBody: "Upgrade to unlock this section for your workspace.",
     seePlans: "See plans",
