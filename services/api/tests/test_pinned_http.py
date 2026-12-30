@@ -156,3 +156,33 @@ def test_redirect_to_private_ip_blocked_before_connect(loopback, loopback_allowe
 def test_guard_still_blocks_without_allowlist():
     with pytest.raises(UnsafeUrlError):
         pinned_http.fetch_pinned("http://127.0.0.1:9/")
+
+
+def test_google_media_host_filters_mixed_dns_and_fails_closed(monkeypatch):
+    import socket
+
+    from app.core.http import assert_public_http_url, resolve_public_ips
+
+    url = "https://lh3.googleusercontent.com/grass-cs/photo=s0"
+
+    def _mixed(*_args, **_kwargs):
+        return [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("142.251.155.13", 443)),
+            (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::1", 443, 0, 0)),
+        ]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _mixed)
+    assert resolve_public_ips("lh3.googleusercontent.com") == []
+    assert assert_public_http_url(url) == url
+    assert resolve_public_ips("lh3.googleusercontent.com", allow_mixed=True) == ["142.251.155.13"]
+
+    def _only_private(*_args, **_kwargs):
+        return [(socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("fd00::1", 443, 0, 0))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", _only_private)
+    with pytest.raises(UnsafeUrlError, match="resolves to no public IP"):
+        assert_public_http_url(url)
+
+    # Non-Google hosts keep the strict all-public rule.
+    with pytest.raises(UnsafeUrlError, match="resolves to no public IP"):
+        assert_public_http_url("https://example.com/image.png")

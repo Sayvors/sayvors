@@ -20,6 +20,7 @@ from .http import (
     MAX_REDIRECT_HOPS,
     UnsafeUrlError,
     assert_public_http_url,
+    is_trusted_google_media_host,
     resolve_public_ips,
 )
 
@@ -385,6 +386,59 @@ def _read_text(resp: httpcore.Response) -> str:
     return bytes(body).decode("utf-8", errors="ignore")
 
 
+def _proxy_configured() -> bool:
+    import os
+
+    return bool(
+        os.getenv("HTTPS_PROXY") or os.getenv("https_proxy")
+        or os.getenv("HTTP_PROXY") or os.getenv("http_proxy")
+    )
+
+
+def _fetch_trusted_via_proxy(
+    url: str,
+    headers: list[tuple[bytes, bytes]],
+    timeout: float,
+    max_bytes: int,
+) -> tuple[bytes, str]:
+    """Fetch a Google-owned CDN image through the configured egress proxy.
+
+    Each hop is still validated by ``assert_public_http_url`` in the caller;
+    DNS pinning is bypassed only because the host is Google's own CDN and the
+    proxy (not this process) resolves and dials it.
+    """
+    import httpx
+
+    request_headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in headers}
+    with httpx.Client(trust_env=True, follow_redirects=False, timeout=timeout) as client:
+        resp = client.get(url, headers=request_headers)
+        if resp.status_code in _REDIRECTS:
+            location = resp.headers.get("location")
+            if not location:
+                raise ValueError("redirect without location")
+            raise _ProxyRedirect(urljoin(url, location))
+        if resp.status_code >= 400:
+            raise ValueError(f"fetch failed with status {resp.status_code}")
+        content_type = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+        declared = resp.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > max_bytes:
+            raise ValueError("response exceeds size limit")
+        body = bytearray()
+        for chunk in resp.iter_bytes():
+            body += chunk
+            if len(body) > max_bytes:
+                raise ValueError("response exceeds size limit")
+        return bytes(body), content_type
+
+
+class _ProxyRedirect(Exception):
+    """Internal signal carrying the next validated redirect hop."""
+
+    def __init__(self, location: str):
+        super().__init__(location)
+        self.location = location
+
+
 def _fetch_pinned_body(
     url: str,
     *,
@@ -421,14 +475,22 @@ def _fetch_pinned_body(
             parts.scheme == "http" and port != 80
         ):
             host_header = f"{host}:{port}"
+        req_headers = [
+            (b"user-agent", user_agent.encode("utf-8")),
+            (b"host", host_header.encode("utf-8")),
+            (b"accept", b"*/*"),
+        ]
+        req_headers.extend(_validated_header_pairs(extra_headers))
+        if is_trusted_google_media_host(host) and _proxy_configured():
+            try:
+                return _fetch_trusted_via_proxy(
+                    current, req_headers, timeout, max_bytes
+                )
+            except _ProxyRedirect as redirect:
+                current = assert_public_http_url(redirect.location)
+                continue
         pool = httpcore.ConnectionPool(network_backend=_PinnedBackend(ips[0]))
         try:
-            req_headers = [
-                (b"user-agent", user_agent.encode("utf-8")),
-                (b"host", host_header.encode("utf-8")),
-                (b"accept", b"*/*"),
-            ]
-            req_headers.extend(_validated_header_pairs(extra_headers))
             req = httpcore.Request(
                 "GET",
                 current,
