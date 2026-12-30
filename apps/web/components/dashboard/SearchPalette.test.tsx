@@ -188,7 +188,7 @@ describe("SearchPalette", () => {
     await typeQuery("Sara");
     fireEvent.click(optionContaining("Sara Ahmed"));
     expect(push).toHaveBeenLastCalledWith(
-      "/dashboard/customers?tab=customersLeads&view=contacts&q=Sara%20Ahmed&customer_channel=ch-1&customer_key=key-1",
+      "/dashboard/customers?tab=inbox&view=contacts&q=Sara%20Ahmed&customer_channel=ch-1&customer_key=key-1",
     );
 
     await typeQuery("Cold food");

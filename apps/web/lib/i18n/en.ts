@@ -116,7 +116,7 @@ const en = {
     backToSection: "Back to {section}",
     subtitles: {
       today: "What needs a decision now, and how your branches are performing.",
-      customers: "Inbox, review requests, customer records and leads in one place.",
+      customers: "Every conversation, review, approval, ticket and customer record in one place.",
       branches: "Every branch profile, hours, services and what needs attention.",
       protection: "Alerts, branch changes and monitoring for fake listings and brand misuse.",
       growth: "Performance, visibility and content for every branch.",
@@ -131,6 +131,7 @@ const en = {
       tickets: "Tickets",
       outbox: "Outbox",
       leads: "Leads",
+      contacts: "Customers",
     },
     approvalFilterHint: "Needs approval filter active",
     branchesAllClear: "All branches look healthy.",

@@ -58,7 +58,6 @@ describe("dashboard information architecture", () => {
     }
     expect(sectionByKey("customers").tabs.map((tab) => tab.key)).toEqual([
       "inbox",
-      "customersLeads",
     ]);
     expect(sectionByKey("growth").tabs.map((tab) => tab.key)).toEqual([
       "performance",

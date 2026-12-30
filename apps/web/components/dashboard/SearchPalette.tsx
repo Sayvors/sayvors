@@ -92,7 +92,7 @@ export default function SearchPalette({ onClose }: { onClose: () => void }) {
           out.push({
             label: name,
             sub: "",
-            href: `/dashboard/customers?tab=customersLeads&view=contacts&q=${encodeURIComponent(name)}${focus}`,
+            href: `/dashboard/customers?tab=inbox&view=contacts&q=${encodeURIComponent(name)}${focus}`,
             section: "customers",
           });
         }

@@ -82,8 +82,18 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     href: "/dashboard/customers",
     minRole: "staff",
     tabs: [
-      { key: "inbox", aliases: ["all", "google_reviews"], pilotKeys: ["social_inbox"] },
-      { key: "customersLeads", aliases: ["customers-leads", "contacts", "leads"], pilotKeys: ["leads"] },
+      {
+        key: "inbox",
+        aliases: [
+          "all",
+          "google_reviews",
+          "customersLeads",
+          "customers-leads",
+          "contacts",
+          "leads",
+        ],
+        pilotKeys: ["social_inbox"],
+      },
     ],
   },
   {

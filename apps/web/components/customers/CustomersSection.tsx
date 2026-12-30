@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { Suspense, useEffect, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 
 import LogoLoader from "@/components/LogoLoader";
-import SectionTabs from "@/components/dashboard/SectionTabs";
 import CustomersTable from "@/components/dashboard/CustomersTable";
 import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
 import InboxView from "@/app/dashboard/inbox/InboxView";
@@ -15,26 +13,26 @@ import ApprovalsPage from "@/app/dashboard/approvals/page";
 import TicketsPage from "@/app/dashboard/tickets/page";
 import OutboxPage from "@/app/dashboard/outbox/page";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { queryKeys } from "@/lib/query-keys";
-import { getEntitlements } from "@/lib/api-billing";
-import {
-  resolveTab,
-  sectionByKey,
-  sectionHref,
-  visibleTabsFor,
-} from "@/lib/dashboard-ia";
-import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
+import { sectionByKey, sectionHref } from "@/lib/dashboard-ia";
 
 const SECTION = sectionByKey("customers");
 
-type InboxSourceKey = "all" | "reviews" | "feedback" | "approvals" | "tickets" | "outbox";
+type InboxSourceKey =
+  | "all"
+  | "reviews"
+  | "feedback"
+  | "approvals"
+  | "tickets"
+  | "contacts";
+
+/** One left-aligned header for the whole Customers inbox surface. */
 const INBOX_SOURCES: { key: string; labelKey: InboxSourceKey; view?: string }[] = [
   { key: "all", labelKey: "all" },
   { key: "reviews", labelKey: "reviews", view: "reviews" },
   { key: "feedback", labelKey: "feedback", view: "customer-feedback" },
   { key: "approvals", labelKey: "approvals", view: "approvals" },
   { key: "tickets", labelKey: "tickets", view: "tickets" },
-  { key: "outbox", labelKey: "outbox", view: "outbox" },
+  { key: "contacts", labelKey: "contacts", view: "contacts" },
 ];
 
 function TabLink({
@@ -51,7 +49,7 @@ function TabLink({
       href={href}
       scroll={false}
       aria-current={active ? "page" : undefined}
-      className={`inline-flex h-8 items-center rounded-full px-3 text-[11.5px] font-semibold transition ${
+      className={`inline-flex h-8 shrink-0 items-center rounded-full px-3 text-[11.5px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
         active
           ? "bg-deep-violet text-white"
           : "bg-ink/[0.04] text-ink/70 hover:bg-ink/[0.08] hover:text-ink dark:bg-fog/[0.06] dark:text-fog/70 dark:hover:bg-fog/[0.1]"
@@ -66,40 +64,29 @@ function CustomersInner() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { data: entitlements } = useQuery({
-    queryKey: queryKeys.billing.entitlements(),
-    queryFn: getEntitlements,
-  });
-  const features = entitlements?.features;
 
   // Review requests moved to Growth and the Leads pipeline folded into the
   // inbox's Leads filter: redirect legacy bookmarks instead of landing on an
-  // unrelated Customers tab.
+  // unrelated view.
   const rawTab = searchParams.get("tab");
-  const view = searchParams.get("view") || "";
+  const rawView = searchParams.get("view") || "";
   useEffect(() => {
     if (rawTab === "reviewRequests" || rawTab === "review-requests") {
       router.replace("/dashboard/growth?tab=reviewRequests");
-    } else if (view === "pipeline") {
+    } else if (rawView === "pipeline") {
       router.replace("/dashboard/customers?tab=inbox&filter=leads");
     }
-  }, [rawTab, view, router]);
+  }, [rawTab, rawView, router]);
 
-  const tab = resolveTab(
-    SECTION.tabs,
-    rawTab,
-    "inbox",
-  );
-  const visibleTabs = visibleTabsFor(SECTION, features);
+  // Legacy `?tab=customersLeads` bookmarks land on the Customers (contacts)
+  // view inside the single inbox header.
+  const legacyContacts =
+    rawTab === "customersLeads" ||
+    rawTab === "customers-leads" ||
+    rawTab === "contacts" ||
+    rawTab === "leads";
+  const view = legacyContacts ? "contacts" : rawView;
   const reviewsTab = searchParams.get("reviews_tab");
-
-  const tabItems = visibleTabs.map((def) => ({
-    key: def.key,
-    label: t.ia.tabs[def.key],
-    href: sectionHref(SECTION.href, def.key),
-    pilot: hasGrantedPilotFeature(def.pilotKeys, features),
-    active: tab === def.key,
-  }));
 
   function renderInbox() {
     if (view === "reviews") {
@@ -160,7 +147,7 @@ function CustomersInner() {
     return <InboxView />;
   }
 
-  function renderCustomersLeads() {
+  function renderContacts() {
     return (
       <div className="team-ui h-full min-h-0 overflow-hidden">
         <div className="flex h-full flex-col gap-3 p-4 sm:p-6">
@@ -175,32 +162,19 @@ function CustomersInner() {
   return (
     <div className="team-ui flex h-full min-h-0 flex-col overflow-hidden bg-[var(--ui-page)]">
       <div className="shrink-0 px-4 pb-3 pt-3 sm:px-6 sm:pb-4 sm:pt-6">
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <div className="min-w-0">
-            <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
-              {t.ia.sections.customers}
-            </h1>
-            <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
-              {t.ia.subtitles?.customers ?? ""}
-            </p>
-          </div>
-          <div className="min-w-0 flex-1 sm:flex-none">
-            <SectionTabs
-              tabs={tabItems}
-              ariaLabel={t.ia.sections.customers}
-              className="mb-0"
-            />
-          </div>
-        </div>
-      </div>
-
-      {tab === "inbox" && (
-        <div className="mx-4 mt-2 flex shrink-0 flex-wrap items-center gap-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-2 sm:mx-6">
+        <h1 className="text-[18px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[22px]">
+          {t.ia.sections.customers}
+        </h1>
+        <p className="mt-0.5 hidden max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:block sm:text-[13px]">
+          {t.ia.subtitles?.customers ?? ""}
+        </p>
+        <nav
+          aria-label={t.ia.sections.customers}
+          className="mt-3 flex w-fit max-w-full flex-wrap items-center gap-1.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 py-2"
+        >
           {INBOX_SOURCES.map((source) => {
             const active =
-              source.view === undefined
-                ? view === ""
-                : view === source.view;
+              source.view === undefined ? view === "" : view === source.view;
             return (
               <TabLink
                 key={source.key}
@@ -219,12 +193,11 @@ function CustomersInner() {
               {t.ia.approvalFilterHint ?? ""}
             </span>
           )}
-        </div>
-      )}
+        </nav>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === "inbox" && renderInbox()}
-        {tab === "customersLeads" && renderCustomersLeads()}
+        {view === "contacts" ? renderContacts() : renderInbox()}
       </div>
     </div>
   );

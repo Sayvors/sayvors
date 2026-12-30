@@ -43,7 +43,7 @@ DASHBOARD_SWEEP: tuple[tuple[str, str], ...] = (
     ("customers:inbox:tickets:resolved", "/dashboard/customers?tab=inbox&view=tickets&status=resolved"),
     ("customers:inbox:tickets:dismissed", "/dashboard/customers?tab=inbox&view=tickets&status=dismissed"),
     ("customers:inbox:outbox", "/dashboard/customers?tab=inbox&view=outbox"),
-    ("customers:leads:contacts", "/dashboard/customers?tab=customersLeads"),
+    ("customers:contacts", "/dashboard/customers?tab=inbox&view=contacts"),
     ("customers:inbox:leads", "/dashboard/customers?tab=inbox&filter=leads"),
     ("customers:inbox:spam", "/dashboard/customers?tab=inbox&filter=spam"),
     # Branches

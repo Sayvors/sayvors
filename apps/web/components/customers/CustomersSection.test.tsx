@@ -83,29 +83,38 @@ describe("CustomersSection layout", () => {
     expect(wrapper!.className).not.toContain("flex-1");
   });
 
-  it("insets the inbox sub-navigation bar from the sidebar", async () => {
+  it("merges the Customers navigation into one left-aligned inbox header and hides Outbox", async () => {
     renderSection();
     await screen.findByTestId("reviews-page");
-    const subnav = screen
-      .getByRole("link", { name: en.ia.inboxSources.all })
-      .parentElement;
-    expect(subnav?.className).toContain("mx-4");
-    expect(subnav?.className).toContain("sm:mx-6");
-    expect(subnav?.className).toContain("rounded-[8px]");
+    const nav = screen.getByRole("navigation", { name: en.ia.sections.customers });
+    expect(nav.className).toContain("w-fit");
+    expect(nav.className).not.toContain("justify-end");
+    expect(nav.className).toContain("rounded-[8px]");
+    for (const label of [
+      en.ia.inboxSources.all,
+      en.ia.inboxSources.reviews,
+      en.ia.inboxSources.feedback,
+      en.ia.inboxSources.approvals,
+      en.ia.inboxSources.tickets,
+      en.ia.inboxSources.contacts,
+    ]) {
+      expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("link", { name: en.ia.inboxSources.outbox })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: en.ia.sections.customers })).not.toBeInTheDocument();
   });
 
   it("redirects legacy review requests bookmarks to Growth", async () => {
     state.search = "tab=reviewRequests";
     renderSection();
-    await screen.findByRole("tablist", { name: en.ia.sections.customers });
+    await screen.findByRole("navigation", { name: en.ia.sections.customers });
     expect(state.replace).toHaveBeenCalledWith("/dashboard/growth?tab=reviewRequests");
-    expect(screen.queryByRole("tab", { name: en.ia.tabs.reviewRequests })).not.toBeInTheDocument();
   });
 
   it("redirects legacy pipeline bookmarks to the inbox Leads filter", async () => {
     state.search = "tab=customersLeads&view=pipeline";
     renderSection();
-    await screen.findByRole("tablist", { name: en.ia.sections.customers });
+    await screen.findByRole("navigation", { name: en.ia.sections.customers });
     expect(state.replace).toHaveBeenCalledWith(
       "/dashboard/customers?tab=inbox&filter=leads",
     );
