@@ -5458,6 +5458,7 @@ const en = {
       unknown: "Unknown",
       hideArchived: "Hide archived",
       showArchived: "Show archived",
+      filterConversations: "Filter conversations",
       filterPlatform: "Filter by platform",
       allPlatforms: "All platforms",
       emptySearch: "No conversations match that search.",

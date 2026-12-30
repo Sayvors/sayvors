@@ -5462,6 +5462,7 @@ const ar: Dict = {
       unknown: "مجهول",
       hideArchived: "إخفاء المؤرشف",
       showArchived: "إظهار المؤرشف",
+      filterConversations: "تصفية المحادثات",
       filterPlatform: "تصفية حسب المنصة",
       allPlatforms: "كل المنصات",
       emptySearch: "لا تطابق أي محادثة هذا البحث.",

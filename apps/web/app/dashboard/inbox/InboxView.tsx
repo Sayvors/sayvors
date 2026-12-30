@@ -1605,6 +1605,17 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
     [threads, user],
   );
 
+  const filterSelectValue = showArchived ? "archived" : filter;
+  const onFilterSelectChange = (value: string) => {
+    if (value === "archived") {
+      setShowArchived(true);
+      setFilter("all");
+      return;
+    }
+    setShowArchived(false);
+    setFilter(value as Filter);
+  };
+
   const threadView = useMemo(() => {
     const q = threadQuery.trim().toLowerCase();
     if (!q) return messages;
@@ -1768,33 +1779,34 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
               aria-label={u.searchAria}
               className="input-field w-full"
             />
-            <div className="mt-2 flex flex-wrap items-center gap-1">
-              {([
-                { key: "all", label: u.all },
-                { key: "unread", label: unreadTotal ? `${u.unread} (${unreadTotal})` : u.unread },
-                { key: "important", label: importantTotal ? `${u.important} (${importantTotal})` : u.important },
-                { key: "leads", label: u.leads },
-                { key: "spam", label: u.spam },
-                { key: "mine", label: mineTotal ? `${u.mine} (${mineTotal})` : u.mine },
-                { key: "unknown", label: u.unknown },
-              ] as { key: Filter; label: string }[]).map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => setFilter(f.key)}
-                  aria-pressed={filter === f.key}
-                  className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
-                    filter === f.key ? "bg-deep-violet/10 text-deep-violet" : "text-ink/65 hover:text-ink/70 dark:text-fog/65"
-                  }`}
-                >
-                  {f.label}
-                </button>
-              ))}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <select
+                value={filterSelectValue}
+                onChange={(e) => onFilterSelectChange(e.target.value)}
+                aria-label={u.filterConversations}
+                className="min-w-0 flex-1 rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+              >
+                <option value="all">{u.all}</option>
+                <option value="unread">
+                  {unreadTotal ? `${u.unread} (${unreadTotal})` : u.unread}
+                </option>
+                <option value="important">
+                  {importantTotal ? `${u.important} (${importantTotal})` : u.important}
+                </option>
+                <option value="leads">{u.leads}</option>
+                <option value="spam">{u.spam}</option>
+                <option value="mine">
+                  {mineTotal ? `${u.mine} (${mineTotal})` : u.mine}
+                </option>
+                <option value="unknown">{u.unknown}</option>
+                <option value="archived">{u.showArchived}</option>
+              </select>
               {filter === "leads" && (
                 <select
                   value={leadCategory}
                   onChange={(e) => setLeadCategory(e.target.value)}
                   aria-label={u.allLeadCategories}
-                  className="rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+                  className="min-w-0 flex-1 rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
                 >
                   <option value="all">{u.allLeadCategories}</option>
                   {LEAD_CATEGORIES.map((cat) => (
@@ -1804,23 +1816,11 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   ))}
                 </select>
               )}
-              <button
-                type="button"
-                onClick={() => setShowArchived((v) => !v)}
-                aria-pressed={showArchived}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
-                  showArchived
-                    ? "border-deep-violet bg-deep-violet/10 text-deep-violet"
-                    : "border-ink/[0.08] bg-white text-ink/60 hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60"
-                }`}
-              >
-                {showArchived ? u.hideArchived : u.showArchived}
-              </button>
               <select
                 value={platformFilter}
                 onChange={(e) => setPlatformFilter(e.target.value)}
                 aria-label={u.filterPlatform ?? u.allPlatforms}
-                className="ml-auto rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+                className="min-w-0 flex-1 rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
               >
                 <option value="all">{u.allPlatforms}</option>
                 {platformsPresent.map((p) => (
