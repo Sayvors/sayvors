@@ -3,6 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch } from "@/lib/api-rag";
+import {
+  approveReply,
+  correctReviewMeaning,
+  editReply,
+  generateReply,
+  rejectReply,
+  type ReviewInsight,
+  type ReviewReplyDTO,
+} from "@/lib/api-analytics";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 type ApprovalStatus = "pending" | "approved" | "rejected" | "all";
@@ -52,6 +61,23 @@ interface DecisionResponse {
   message: string;
 }
 
+/** One review needing a human decision: either an AI draft to approve or a
+ *  low-confidence review that needs a reply generated or marked reviewed. */
+interface ReviewDecision {
+  review_id: string;
+  insight_id: string | null;
+  channel_id: string;
+  branch: string | null;
+  rating: number | null;
+  reviewer_name: string | null;
+  review_text: string | null;
+  draft: ReviewReplyDTO | null;
+  needs_human: boolean;
+  created_at: string;
+}
+
+type DecisionType = "all" | "reviews" | "actions";
+
 const COPY = {
   en: {
     title: "Approvals",
@@ -64,6 +90,21 @@ const COPY = {
       all: "All",
     } as Record<ApprovalStatus, string>,
     refresh: "Refresh",
+    allTypes: "All decisions",
+    reviewType: "Review decisions",
+    actionType: "AI actions",
+    reviewHeading: "Review decisions",
+    reviewDraft: "AI-drafted reply",
+    reviewNeedsHuman: "Needs a reply (low confidence)",
+    approvePublish: "Approve & publish",
+    discard: "Discard",
+    generateDraft: "Generate draft",
+    markReviewed: "Mark reviewed",
+    saveEdit: "Save edit",
+    reviewApproved: "Reply approved and published.",
+    reviewDiscarded: "Draft discarded. Nothing was published.",
+    reviewGenerated: "Draft generated. Approve it to publish.",
+    reviewReviewed: "Marked as reviewed.",
     loading: "Loading drafts…",
     loadMore: "Load more",
     empty: "No drafts match this filter.",
@@ -123,6 +164,21 @@ const COPY = {
       all: "الكل",
     } as Record<ApprovalStatus, string>,
     refresh: "تحديث",
+    allTypes: "كل القرارات",
+    reviewType: "قرارات التقييمات",
+    actionType: "إجراءات الذكاء الاصطناعي",
+    reviewHeading: "قرارات التقييمات",
+    reviewDraft: "رد مسوّد بالذكاء الاصطناعي",
+    reviewNeedsHuman: "يحتاج رداً (ثقة منخفضة)",
+    approvePublish: "موافقة ونشر",
+    discard: "تجاهل",
+    generateDraft: "إنشاء مسودة",
+    markReviewed: "تحديد كمُراجَع",
+    saveEdit: "حفظ التعديل",
+    reviewApproved: "تمت الموافقة على الرد ونشره.",
+    reviewDiscarded: "تم تجاهل المسودة. لم يُنشر شيء.",
+    reviewGenerated: "تم إنشاء المسودة. وافق عليها للنشر.",
+    reviewReviewed: "تم تحديده كمُراجَع.",
     loading: "جارٍ تحميل المسودات…",
     loadMore: "تحميل المزيد",
     empty: "لا توجد مسودات تطابق هذا الفلتر.",
@@ -333,7 +389,83 @@ export default function ApprovalsPage({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [typeFilter, setTypeFilter] = useState<DecisionType>("all");
+  const [reviewDecisions, setReviewDecisions] = useState<ReviewDecision[] | null>(null);
+  const [reviewEdits, setReviewEdits] = useState<Record<string, string>>({});
+  const [reviewBusy, setReviewBusy] = useState<string | null>(null);
   const requestSeq = useRef(0);
+
+  // Read the optional ?type=reviews deep link once (Reviews links here).
+  useEffect(() => {
+    const raw = new URLSearchParams(window.location.search).get("type");
+    if (raw === "reviews" || raw === "actions") setTypeFilter(raw);
+  }, []);
+
+  const loadReviewDecisions = useCallback(async () => {
+    try {
+      const [channelsData, insightsData] = await Promise.all([
+        apiFetch("/api/v1/channels?limit=100") as Promise<{
+          channels?: Array<{ id: string; display_name?: string | null }>;
+        }>,
+        apiFetch("/api/v1/analytics/reviews/insights?limit=200") as Promise<{
+          items?: ReviewInsight[];
+        }>,
+      ]);
+      const channels = channelsData.channels ?? [];
+      const insights = insightsData.items ?? [];
+      const branchOf = new Map(channels.map((c) => [c.id, c.display_name || null]));
+      const draftLists = await Promise.all(
+        channels.map(async (ch) => {
+          try {
+            const r = (await apiFetch(
+              `/api/v1/channels/${encodeURIComponent(ch.id)}/reviews?status=pending_approval&limit=100`,
+            )) as { replies?: ReviewReplyDTO[] };
+            return r.replies ?? [];
+          } catch {
+            return [];
+          }
+        }),
+      );
+      const byReview = new Map<string, ReviewDecision>();
+      for (const d of draftLists.flat()) {
+        const insight = insights.find((i) => i.review_id === d.review_id);
+        byReview.set(d.review_id, {
+          review_id: d.review_id,
+          insight_id: insight?.id ?? null,
+          channel_id: d.channel_id,
+          branch: branchOf.get(d.channel_id) ?? null,
+          rating: insight?.rating ?? null,
+          reviewer_name: insight?.reviewer_name ?? null,
+          review_text: insight?.review_text ?? null,
+          draft: d,
+          needs_human: false,
+          created_at: d.created_at || insight?.created_at || "",
+        });
+      }
+      // Low-confidence reviews without an existing draft become one actionable
+      // card each — no duplicate card for the same review.
+      for (const i of insights) {
+        if (!i.meaning?.needs_human || byReview.has(i.review_id)) continue;
+        byReview.set(i.review_id, {
+          review_id: i.review_id,
+          insight_id: i.id,
+          channel_id: i.channel_id,
+          branch: branchOf.get(i.channel_id) ?? null,
+          rating: i.rating,
+          reviewer_name: i.reviewer_name,
+          review_text: i.review_text,
+          draft: null,
+          needs_human: true,
+          created_at: i.created_at || "",
+        });
+      }
+      setReviewDecisions(
+        [...byReview.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+      );
+    } catch {
+      setReviewDecisions([]);
+    }
+  }, []);
 
   const loadPage = useCallback(
     async (
@@ -389,7 +521,44 @@ export default function ApprovalsPage({
     setEdits({});
     setNotes({});
     void loadPage(status, null, false);
-  }, [status, loadPage]);
+    void loadReviewDecisions();
+  }, [status, loadPage, loadReviewDecisions]);
+
+  const decideReview = async (row: ReviewDecision, action: "approve" | "discard" | "generate" | "reviewed") => {
+    if (reviewBusy) return;
+    setReviewBusy(row.review_id);
+    setError(null);
+    setNotice(null);
+    try {
+      if (action === "approve" && row.draft) {
+        const edited = (reviewEdits[row.review_id] || "").trim();
+        if (edited && edited !== row.draft.reply_text) {
+          await editReply(row.channel_id, row.draft.id, edited);
+        }
+        await approveReply(row.channel_id, row.draft.id);
+        setNotice(copy.reviewApproved);
+      } else if (action === "discard" && row.draft) {
+        await rejectReply(row.channel_id, row.draft.id);
+        setNotice(copy.reviewDiscarded);
+      } else if (action === "generate") {
+        await generateReply(row.channel_id, {
+          review_id: row.review_id,
+          rating: row.rating ?? 5,
+          review_text: row.review_text,
+          reviewer_name: row.reviewer_name,
+        });
+        setNotice(copy.reviewGenerated);
+      } else if (action === "reviewed" && row.insight_id) {
+        await correctReviewMeaning(row.insight_id, { needs_human: false });
+        setNotice(copy.reviewReviewed);
+      }
+      await loadReviewDecisions();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : copy.decideFail);
+    } finally {
+      setReviewBusy(null);
+    }
+  };
 
   const hasInFlight = (items || []).some(
     (item) => item.status === "queued" || item.status === "executing",
@@ -465,7 +634,10 @@ export default function ApprovalsPage({
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void loadPage(status, null, false)}
+          onClick={() => {
+            void loadPage(status, null, false);
+            void loadReviewDecisions();
+          }}
           disabled={loading}
           className="rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 transition hover:border-ink/25 disabled:opacity-50 dark:border-fog/[0.14] dark:bg-ink dark:text-fog/70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
         >
@@ -498,6 +670,16 @@ export default function ApprovalsPage({
             ),
           )}
         </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as DecisionType)}
+          aria-label={copy.allTypes}
+          className="rounded-[8px] border border-ink/[0.08] bg-white px-2.5 py-1.5 text-[12px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+        >
+          <option value="all">{copy.allTypes}</option>
+          <option value="reviews">{copy.reviewType}</option>
+          <option value="actions">{copy.actionType}</option>
+        </select>
       </div>
 
       {notice && (
@@ -524,23 +706,127 @@ export default function ApprovalsPage({
         </div>
       )}
 
-      {loading ? (
-        <div className="mt-4 space-y-3" aria-label={copy.loading}>
-          {[0, 1, 2].map((index) => (
-            <div
-              key={index}
-              aria-hidden
-              className="h-28 animate-pulse rounded-[12px] bg-[var(--ui-sunken)]"
-            />
-          ))}
-        </div>
-      ) : items && items.length === 0 ? (
-        <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
-          {copy.empty}
-        </p>
-      ) : (
-        <ul className="mt-3 space-y-3">
-          {(items || []).map((item) => {
+      {(() => {
+        const visibleReviews =
+          (status === "pending" || status === "all") && typeFilter !== "actions"
+            ? reviewDecisions ?? []
+            : [];
+        const visibleActions =
+          typeFilter !== "reviews" ? items ?? [] : [];
+        const showSkeleton = loading || reviewDecisions === null;
+        if (showSkeleton) {
+          return (
+            <div className="mt-4 space-y-3" aria-label={copy.loading}>
+              {[0, 1, 2].map((index) => (
+                <div
+                  key={index}
+                  aria-hidden
+                  className="h-28 animate-pulse rounded-[12px] bg-[var(--ui-sunken)]"
+                />
+              ))}
+            </div>
+          );
+        }
+        if (visibleReviews.length === 0 && visibleActions.length === 0) {
+          return (
+            <p className="mt-4 rounded-[12px] border border-ink/[0.07] bg-white px-4 py-8 text-center text-[12.5px] text-ink/65 dark:border-fog/[0.08] dark:bg-ink dark:text-fog/65">
+              {copy.empty}
+            </p>
+          );
+        }
+        return (
+          <>
+            {visibleReviews.length > 0 && (
+              <section className="mt-3 space-y-3" aria-label={copy.reviewHeading}>
+                <h2 className="text-[12px] font-bold uppercase tracking-wide text-ink/60 dark:text-fog/60">
+                  {copy.reviewHeading} ({visibleReviews.length})
+                </h2>
+                {visibleReviews.map((row) => {
+                  const busy = reviewBusy === row.review_id;
+                  const editValue =
+                    reviewEdits[row.review_id] ?? row.draft?.reply_text ?? "";
+                  return (
+                    <div
+                      key={row.review_id}
+                      className="rounded-[12px] border border-ink/[0.08] bg-white p-4 dark:border-fog/[0.1] dark:bg-ink"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-ink/65 dark:text-fog/65">
+                        <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-deep-violet">
+                          {row.draft ? copy.reviewDraft : copy.reviewNeedsHuman}
+                        </span>
+                        {row.branch && <span>{row.branch}</span>}
+                        {row.reviewer_name && <span>· {row.reviewer_name}</span>}
+                        {row.rating != null && <span>· {row.rating} ★</span>}
+                        <span className="ms-auto">{formatWhen(row.created_at, locale)}</span>
+                      </div>
+                      {row.review_text && (
+                        <p className="mt-2 text-[12.5px] text-ink dark:text-fog">
+                          {row.review_text}
+                        </p>
+                      )}
+                      {row.draft && (
+                        <textarea
+                          value={editValue}
+                          onChange={(e) =>
+                            setReviewEdits((prev) => ({
+                              ...prev,
+                              [row.review_id]: e.target.value,
+                            }))
+                          }
+                          rows={3}
+                          aria-label={copy.draftText}
+                          className="mt-3 w-full rounded-[8px] border border-ink/[0.1] bg-[var(--ui-surface)] p-2.5 text-[12px] text-ink outline-none focus:border-deep-violet/40 dark:border-fog/[0.12] dark:text-fog"
+                        />
+                      )}
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {row.draft ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "approve")}
+                              className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                            >
+                              {copy.approvePublish}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "discard")}
+                              className="rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 disabled:opacity-50 dark:border-fog/[0.12] dark:bg-ink dark:text-fog/70"
+                            >
+                              {copy.discard}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "generate")}
+                              className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                            >
+                              {copy.generateDraft}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "reviewed")}
+                              className="rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 disabled:opacity-50 dark:border-fog/[0.12] dark:bg-ink dark:text-fog/70"
+                            >
+                              {copy.markReviewed}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {visibleActions.length > 0 && (
+              <ul className="mt-3 space-y-3">
+                {visibleActions.map((item) => {
             const editing = item.editable && item.can_decide && item.status === "pending";
             const currentText =
               edits[item.id] !== undefined ? edits[item.id] : item.text || "";
@@ -782,8 +1068,11 @@ export default function ApprovalsPage({
               </li>
             );
           })}
-        </ul>
-      )}
+              </ul>
+            )}
+          </>
+        );
+      })()}
 
       {nextCursor && (
         <div className="mt-4 flex justify-center">
@@ -796,7 +1085,7 @@ export default function ApprovalsPage({
             {copy.loadMore}
           </button>
         </div>
-        )}
+      )}
       </div>
     </div>
   );

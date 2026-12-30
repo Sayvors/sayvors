@@ -107,8 +107,8 @@ const REVIEW_FETCH_LIMIT = 200;
 // still keeping counts/pages accurate for normal workspaces.
 const MAX_LOADED_REVIEWS = 1000;
 
-const PRIMARY_TABS: ReviewTab[] = ["all", "need_approval", "edited"];
-const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "negative", "needs_human", "abusive", "removed"];
+const PRIMARY_TABS: ReviewTab[] = ["all", "edited"];
+const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "negative", "abusive", "removed"];
 
 export default function ReviewsPage() {
   return (
@@ -185,7 +185,7 @@ function ReviewsInner() {
   useEffect(() => {
     if (!initialTabSet) {
       const t = searchParams.get("reviews_tab") ?? searchParams.get("tab");
-      if (t === "need_approval" || t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
+      if (t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
         setTab(t as ReviewTab);
       }
       setInitialTabSet(true);
@@ -1088,19 +1088,11 @@ function ReviewsInner() {
                             onClick={() => pickTab(tabKey)}
                             className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
                               tab === tabKey
-                                ? tabKey === "need_approval" && counts.need_approval > 0
-                                  ? "border-red-200 bg-red-50 text-red-600"
-                                  : "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
+                                ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
                                 : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
                             }`}
                           >
                             {rv.tabs[tabKey]} ({fmt(counts[tabKey])})
-                            {tabKey === "need_approval" && counts.need_approval > 0 && (
-                              <span aria-hidden className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-ink" />
-                              </span>
-                            )}
                           </button>
                         ))}
                         <div className="relative shrink-0">
@@ -1156,6 +1148,14 @@ function ReviewsInner() {
                           )}
                         </div>
                       </div>
+                      {counts.need_approval + counts.needs_human > 0 && (
+                        <Link
+                          href="/dashboard/approvals?type=reviews"
+                          className="shrink-0 rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 py-2 text-[12px] font-semibold text-deep-violet transition hover:bg-deep-violet/10"
+                        >
+                          {rv.header.needsDecision} ({fmt(counts.need_approval + counts.needs_human)})
+                        </Link>
+                      )}
                       {tab !== "need_approval" && (
                         <div className="ms-auto flex shrink-0 flex-nowrap items-end gap-2">
                           <FilterBar
@@ -1202,234 +1202,8 @@ function ReviewsInner() {
                   {/* Left column: 3/4 - Reviews list */}
                   <div className="col-span-12 lg:col-span-8 space-y-4">
 
-                    {tab === "need_approval" ? (
-                      pendingReplies.length === 0 ? (
-                        <div className="flex flex-col items-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-white/70 px-6 py-14 text-center backdrop-blur-sm dark:border-fog/[0.12] dark:bg-ink/60">
-                          <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-emerald/10 text-2xl">✓</span>
-                          <p className="mt-3 text-[14px] font-bold text-ink dark:text-fog">{ap.clearTitle}</p>
-                          <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-ink/65">
-                            {ap.clearBody}
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          {/* Queue header */}
-                          <div className="overflow-hidden rounded-[8px] border-2 border-white bg-gradient-to-r from-deep-violet/[0.08] via-magenta/[0.04] to-transparent p-4 backdrop-blur-sm">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
-                                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm shadow-deep-violet/30">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                                    <path d="M3 13h4l2 3h6l2-3h4" strokeLinecap="round" strokeLinejoin="round" />
-                                    <path d="M5 6h14l2 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5l2-7Z" strokeLinecap="round" strokeLinejoin="round" />
-                                  </svg>
-                                </span>
-                                <div>
-                                  <h3 className="text-[15px] font-bold text-ink dark:text-fog">
-                                    {ap.queueTitle}
-                                    <span className="ml-2 rounded-full bg-deep-violet px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">{fmt(pendingReplies.length)}</span>
-                                  </h3>
-                                  <p className="text-[12px] text-ink/65 dark:text-fog/65">
-                                    {pendingReplies.length === 1 ? ap.draftOne : fill(ap.draftN, { n: fmt(pendingReplies.length) })} {ap.draftSuffix}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                onClick={() => void approveAllDrafts()}
-                                disabled={approvingAllPending || approvingId !== null}
-                                className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
-                              >
-                                {approvingAllPending ? (
-                                  <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.approvingAll}</>
-                                ) : (
-                                  <>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5" aria-hidden>
-                                      <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                    {ap.approveAll}
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Draft cards */}
-                          <div className="space-y-3">
-                            {visiblePending.map((d) => {
-                              const busy = approvingId === d.id;
-                              const edited = isDraftEdited(d);
-                              const text = getDraftText(d);
-                              const parts = (d.reviewer_name ?? "Anonymous").trim().split(/\s+/).filter(Boolean);
-                              const initials = parts.length > 1
-                                ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-                                : (parts[0]?.slice(0, 2) ?? "A").toUpperCase();
-                              const days = d.created_at ? Math.floor((Date.now() - new Date(d.created_at).getTime()) / 86_400_000) : null;
-                              const when = days === null ? "" : days <= 0 ? ap.today : days === 1 ? ap.yesterday : days < 30 ? fill(ap.daysAgo, { n: fmt(days) }) : new Date(d.created_at).toLocaleDateString(dateLocale, { month: "short", day: "numeric" });
-                              return (
-                                <article
-                                  key={d.id}
-                                  className="rounded-[8px] border-2 border-white bg-white/90 p-4 shadow-sm backdrop-blur-sm transition duration-200 hover:border-deep-violet/20 hover:shadow-md hover:shadow-deep-violet/[0.07]"
-                                >
-                                  {/* Reviewer */}
-                                  <div className="flex items-start gap-3">
-                                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-deep-violet/10 text-[11px] font-bold text-deep-violet">
-                                      {initials}
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                        <p dir="auto" className="truncate text-[13px] font-bold text-ink dark:text-fog">{d.reviewer_name ?? ap.anonymous}</p>
-                                        <GoogleStars rating={d.rating} />
-                                      </div>
-                                                                            <p className="mt-0.5 text-[11px] text-ink/65">
-                                        {fill(ap.leftReview, { stars: fmt(d.rating) })} · {when}
-                                        {(d as ReviewReplyDTO & { review_url?: string }).review_url && (
-                                          <>
-                                            {" · "}
-                                            <a
-                                              href={(d as ReviewReplyDTO & { review_url?: string }).review_url}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              className="font-semibold text-deep-violet underline-offset-2 hover:underline"
-                                            >
-                                              {ap.viewOnGoogle}
-                                            </a>
-                                          </>
-                                        )}
-                                      </p>
-                                    </div>
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-600">
-                                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                      {ap.pending}
-                                    </span>
-                                  </div>
-
-                                  {/* Original review */}
-                                  {d.review_text && (
-                                    <blockquote className="mt-3 rounded-r-lg border-l-[3px] border-deep-violet/30 bg-ink/[0.025] py-2 pl-3 pr-2 dark:bg-fog/[0.04]">
-                                      <p dir="auto" className="line-clamp-3 text-[13px] italic leading-5 text-ink/65 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
-                                    </blockquote>
-                                  )}
-
-                                  {/* AI draft */}
-                                  <div className="mt-3 rounded-[8px] border border-deep-violet/[0.14] bg-deep-violet/[0.03] p-3">
-                                    <div className="mb-2 flex items-center justify-between gap-2">
-                                      <span className="inline-flex items-center gap-1.5">
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-deep-violet px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-2.5 w-2.5" aria-hidden>
-                                            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                          {ap.aiDraft}
-                                        </span>
-                                        {(d.generation_attempt ?? 1) > 1 && (
-                                          <span className="text-[10px] font-semibold text-ink/65 dark:text-fog/65">
-                                            {fill(ap.tryN, { n: fmt(d.generation_attempt ?? 1) })}
-                                          </span>
-                                        )}
-                                      </span>
-                                      <span className="inline-flex shrink-0 items-center gap-1">
-                                        <button
-                                          onClick={() => void regenDraft(d, true)}
-                                          disabled={regenId === d.id || busy || approvingAllPending}
-                                          title={ap.runEngineTitle}
-                                          className="inline-flex items-center gap-1 rounded-lg bg-deep-violet/[0.08] px-2 py-1 text-[11px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.15] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                        >
-                                          {regenId === d.id ? (
-                                            <><span className="h-3 w-3 animate-spin rounded-full border-2 border-deep-violet/30 border-t-deep-violet" /> {ap.engineBusy}</>
-                                          ) : (
-                                            <>
-                                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
-                                                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" />
-                                              </svg>
-                                              {ap.runEngine}
-                                            </>
-                                          )}
-                                        </button>
-                                        <button
-                                          onClick={() => void regenDraft(d)}
-                                          disabled={regenId === d.id || busy || approvingAllPending}
-                                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-deep-violet outline-none transition hover:bg-deep-violet/[0.08] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                        >
-                                          {regenId === d.id ? (
-                                            <><span className="h-3 w-3 animate-spin rounded-full border-2 border-deep-violet/30 border-t-deep-violet" /> {ap.rewriting}</>
-                                          ) : (
-                                            <>
-                                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
-                                                <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" strokeLinecap="round" strokeLinejoin="round" />
-                                              </svg>
-                                              {ap.rewrite}
-                                            </>
-                                          )}
-                                        </button>
-                                      </span>
-                                    </div>
-                                    <textarea
-                                      dir="auto"
-                                      value={text}
-                                      onChange={(e) => setDraftTexts((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                                      rows={3}
-                                      maxLength={1000}
-                                      aria-label={ap.draftAria}
-                                      className="w-full resize-y rounded-lg border border-deep-violet/[0.15] bg-white p-3 text-[13px] leading-6 text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/50 focus:ring-2 focus:ring-deep-violet/[0.12] dark:bg-ink dark:text-fog"
-                                    />
-                                    <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium">
-                                      <span className={edited ? "text-amber-600" : "text-ink/65"}>
-                                        {edited ? ap.editedHint : ap.groundedHint}
-                                      </span>
-                                      <span className="tabular-nums text-ink/65">{fmt(text.length)}/1000</span>
-                                    </div>
-                                  </div>
-
-                                  {/* Actions */}
-                                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                                    <button
-                                      onClick={() => void approveDraft(d)}
-                                      disabled={busy || approvingAllPending}
-                                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
-                                    >
-                                      {busy ? (
-                                        <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.publishing}</>
-                                      ) : (
-                                        <>
-                                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5" aria-hidden>
-                                            <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                          {ap.approvePublish}
-                                        </>
-                                      )}
-                                    </button>
-                                    {edited && (
-                                      <button
-                                        onClick={() => void saveDraft(d)}
-                                        disabled={busy}
-                                        className="rounded-[8px] bg-deep-violet/[0.07] px-3.5 py-2 text-[12px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.12] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                      >
-                                        {ap.saveEdits}
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => void discardDraft(d)}
-                                      disabled={busy || discardingId === d.id || approvingAllPending}
-                                      className="rounded-[8px] px-3.5 py-2 text-[12px] font-semibold text-rose-600 outline-none transition hover:bg-rose-500/[0.08] focus-visible:ring-2 focus-visible:ring-rose-500/40 disabled:opacity-50"
-                                    >
-                                      {discardingId === d.id ? ap.discarding : ap.discard}
-                                    </button>
-                                  </div>
-                                </article>
-                              );
-                            })}
-                          </div>
-
-                          {/* See more */}
-                          {visiblePending.length < pendingReplies.length && (
-                            <button
-                              onClick={() => setNeedApprovalPage((p) => p + 1)}
-                              className="w-full rounded-[8px] bg-deep-violet/[0.06] py-2.5 text-[12px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.1] focus-visible:ring-2 focus-visible:ring-deep-violet/40"
-                            >
-                              {fill(ap.seeMore, { left: fmt(pendingReplies.length - visiblePending.length) })}
-                            </button>
-                          )}
-                        </>
-                      )
-                    ) : filtered.length === 0 ? (
+                    {
+                    filtered.length === 0 ? (
                       <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
                           <p className="text-[14px] font-medium text-ink/65">
                             {ratingFilter || searchQuery.trim()

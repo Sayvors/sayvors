@@ -1524,6 +1524,7 @@ const en = {
       reconcile: "Reconcile",
       syncing: "Syncing...",
       tickets: "Tickets",
+      needsDecision: "Needs your decision",
       crumbDetail: "Review details",
       crumbStar: "{stars}★ details",
       crumbIntel: "Review Intelligence",

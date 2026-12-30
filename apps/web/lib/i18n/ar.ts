@@ -1524,6 +1524,7 @@ const ar: Dict = {
       reconcile: "تسوية",
       syncing: "جارٍ المزامنة...",
       tickets: "التذاكر",
+      needsDecision: "يحتاج قرارك",
       crumbDetail: "تفاصيل التقييم",
       crumbStar: "تفاصيل {stars}★",
       crumbIntel: "ذكاء التقييمات",
