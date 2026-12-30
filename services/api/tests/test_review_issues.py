@@ -1460,7 +1460,7 @@ async def test_notify_writes_one_row_and_announces_it(db, channel_id, user_id, m
     assert row.user_id == user_id
     assert row.type == "review_ticket_created"
     assert "TK-000001" in row.title
-    assert row.href == "/dashboard/reviews/issues"
+    assert row.href == "/dashboard/tickets?ticket_status=open"
     assert published and published[0][1]["notification"]["kind"] == "review_ticket"
 
 

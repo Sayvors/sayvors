@@ -12,6 +12,7 @@ import {
   type TicketPatch,
 } from "@/lib/api-tickets";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 /**
  * The unified ticket queue: complaints from reviews, comments, mentions and
@@ -356,6 +357,62 @@ function TicketCard({
   );
 }
 
+interface ReviewIssueRow {
+  id: string;
+  ticket_number: string | null;
+  status: string;
+  priority: string;
+  channel_id: string | null;
+  summary: string | null;
+  review_text: string | null;
+  created_at: string | null;
+}
+
+const ISSUE_STATUS_TO_TICKET: Record<string, Ticket["status"]> = {
+  new: "open",
+  open: "open",
+  in_progress: "acknowledged",
+  resolved: "resolved",
+  closed: "dismissed",
+};
+const TICKET_STATUS_TO_ISSUE: Record<string, string> = {
+  open: "open",
+  acknowledged: "in_progress",
+  resolved: "resolved",
+  dismissed: "closed",
+};
+const ISSUE_PRIORITY_TO_SEVERITY: Record<string, Ticket["severity"]> = {
+  critical: "critical",
+  high: "high",
+  medium: "medium",
+  low: "low",
+};
+
+/** Review-engine tickets (TK-000001...) are the ones announced in the bell. */
+function issueToTicket(row: ReviewIssueRow): Ticket {
+  const number = row.ticket_number || "Ticket";
+  return {
+    id: `issue:${row.id}`,
+    tenant_id: "",
+    channel_id: row.channel_id,
+    source: "review",
+    source_ref: number,
+    subject: `${number}: ${(row.summary || row.review_text || "Review issue").slice(0, 140)}`,
+    body: row.review_text || row.summary || "",
+    severity: ISSUE_PRIORITY_TO_SEVERITY[row.priority] || "medium",
+    status: ISSUE_STATUS_TO_TICKET[row.status] || "open",
+    sla_minutes: 0,
+    sla_due_at: null,
+    overdue: false,
+    first_response_at: null,
+    resolved_at: null,
+    assigned_to: null,
+    resolution_note: null,
+    created_at: row.created_at,
+    updated_at: row.created_at,
+  };
+}
+
 export default function TicketsPage({
   initialStatus = "open",
   initialSeverity = "",
@@ -367,7 +424,7 @@ export default function TicketsPage({
   initialBranch?: string;
   focusTicket?: string;
 } = {}) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"] as Copy;
   const queryClient = useQueryClient();
   const [status, setStatus] = useState(initialStatus);
@@ -403,9 +460,30 @@ export default function TicketsPage({
         channel_id: branch || undefined,
       }),
   });
+  // Bell announcements are ReviewIssue rows (TK-000001...), not the legacy
+  // tickets table. Show them in the same Open queue, all branches by default.
+  const issueQuery = useQuery({
+    queryKey: ["tickets", "review-issues"],
+    queryFn: () =>
+      apiFetch("/api/v1/reviews/issues?ticketed=true&limit=200") as Promise<{
+        issues: ReviewIssueRow[];
+        total: number;
+      }>,
+    staleTime: 30_000,
+  });
 
   const patch = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: TicketPatch }) => updateTicket(id, body),
+    mutationFn: ({ id, body }: { id: string; body: TicketPatch }) => {
+      if (id.startsWith("issue:")) {
+        const issueId = id.slice("issue:".length);
+        const issueStatus = body.status ? TICKET_STATUS_TO_ISSUE[body.status] : undefined;
+        return apiFetch(`/api/v1/reviews/issues/${encodeURIComponent(issueId)}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: issueStatus }),
+        });
+      }
+      return updateTicket(id, body);
+    },
     onSuccess: () => {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ["tickets"] });
@@ -419,12 +497,28 @@ export default function TicketsPage({
     (channelsQuery.data ?? []).map((c) => [c.id, c.display_name ?? c.platform]),
   );
   const stats = statsQuery.data;
-  const listItems = listQuery.data?.items ?? [];
+  const allIssueTickets = (issueQuery.data?.issues ?? []).map(issueToTicket);
+  const matchesFilters = (ticket: Ticket) =>
+    (!status || (status === "open"
+      ? ticket.status === "open" || ticket.status === "acknowledged"
+      : ticket.status === status)) &&
+    (!severity || ticket.severity === severity) &&
+    (!branch || ticket.channel_id === branch);
+  const issueItems = allIssueTickets.filter(matchesFilters);
+  const listItems = (listQuery.data?.items ?? []).filter(
+    (ticket) => !issueItems.some((issue) => issue.source_ref === ticket.source_ref),
+  );
   const focused = focusQuery.data;
+  const combined = [...issueItems, ...listItems];
   const items =
-    focused && !listItems.some((ticket) => ticket.id === focused.id)
-      ? [focused, ...listItems]
-      : listItems;
+    focused && !combined.some((ticket) => ticket.id === focused.id)
+      ? [focused, ...combined]
+      : combined;
+  const issueOpenCount = allIssueTickets.filter(
+    (ticket) =>
+      (ticket.status === "open" || ticket.status === "acknowledged") &&
+      (!branch || ticket.channel_id === branch),
+  ).length;
 
   const statusChips: { key: string; label: string }[] = [
     { key: "open", label: copy.open },
@@ -436,6 +530,12 @@ export default function TicketsPage({
   return (
     <div className="team-ui h-full overflow-y-auto">
       <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+        <Breadcrumbs
+          items={[
+            { label: t.nav.dashboard, href: "/dashboard" },
+            { label: t.ia.features.tickets },
+          ]}
+        />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
@@ -462,7 +562,7 @@ export default function TicketsPage({
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: copy.open, value: stats?.open ?? 0, tone: "text-[var(--ui-text)]" },
+            { label: copy.open, value: (stats?.open ?? 0) + issueOpenCount, tone: "text-[var(--ui-text)]" },
             { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-[var(--ui-text)]" },
             { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-[var(--ui-text)]" },
             {
