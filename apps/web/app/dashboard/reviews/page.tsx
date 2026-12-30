@@ -1074,9 +1074,11 @@ function ReviewsInner() {
 
 {view.kind === "list" && (
               <div className="w-full space-y-4">
-                {/* One toolbar row: review tabs + Rating/Search, aligned to the
-                    8-column reviews panel below rather than the full page. */}
-                <div className="flex flex-nowrap items-center gap-2 overflow-x-auto lg:w-[calc(66.6667%-5.333px)] lg:overflow-visible">
+                {/* One toolbar row: review tabs + Rating/Search, placed in the
+                    same 8-column grid track as the reviews panel below so it
+                    never extends into the Google Q&A column. */}
+                <div className="grid grid-cols-12 gap-4">
+                  <div className="col-span-12 flex flex-nowrap items-center gap-2 overflow-x-auto lg:col-span-8">
                   <div className="flex flex-nowrap items-center gap-1.5 pb-1" role="tablist" aria-label={rv.tabs.filtersAria}>
                         {PRIMARY_TABS.map((tabKey) => (
                           <button
@@ -1193,7 +1195,8 @@ function ReviewsInner() {
                           </label>
                         </div>
                       )}
-                    </div>
+                  </div>
+                </div>
 
                 <div className="grid grid-cols-12 gap-4">
                   {/* Left column: 3/4 - Reviews list */}
