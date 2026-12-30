@@ -41,6 +41,7 @@ from .schemas import (
     ConnectImportItemOut,
     ConnectImportProgressOut,
     ConnectImportPublish,
+    ConnectImportEstimateOut,
     ConnectImportSessionOut,
     ConnectImportStart,
     InboxSendRequest,
@@ -612,6 +613,7 @@ async def _import_session_out(
         id=session.id,
         status=session.status,
         scope_days=session.scope_days,
+        draft_choice=session.draft_choice,
         progress=ConnectImportProgressOut(
             total_locations=session.total_locations,
             fetched_locations=session.fetched_locations,
@@ -678,6 +680,29 @@ async def get_google_import_session(
     return await _import_session_out(db, session)
 
 
+@router.get(
+    "/google/import-sessions/{session_id}/estimate",
+    response_model=ConnectImportEstimateOut,
+)
+async def estimate_google_import_session(
+    session_id: str,
+    scope_days: int = Query(180, ge=0),
+    draft_choice: str = Query("no_drafts", max_length=24),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Count reviews that will get a draft and estimate credit before starting."""
+    from .connect_import import estimate_draft_cost, get_session
+
+    session = await get_session(db, tenant_id_of(ctx.user), session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Import session not found")
+    try:
+        return await estimate_draft_cost(db, session, scope_days, draft_choice)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post(
     "/google/import-sessions/{session_id}/start",
     response_model=ConnectImportSessionOut,
@@ -694,7 +719,9 @@ async def start_google_import_session(
     if session is None:
         raise HTTPException(status_code=404, detail="Import session not found")
     try:
-        session = await start_generation(db, session, int(body.scope_days))
+        session = await start_generation(
+            db, session, int(body.scope_days), body.draft_choice
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return await _import_session_out(db, session)

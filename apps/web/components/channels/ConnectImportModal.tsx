@@ -248,6 +248,7 @@ export default function ConnectImportModal({
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [scope, setScope] = useState(180);
+  const [draftChoice, setDraftChoice] = useState<"no_drafts" | "new_only" | "shorter_period">("no_drafts");
   const [message, setMessage] = useState<string | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -291,11 +292,15 @@ export default function ConnectImportModal({
     mutationFn: async () =>
       (await apiFetch(`/api/v1/channels/google/import-sessions/${sessionId}/start`, {
         method: "POST",
-        body: JSON.stringify({ scope_days: scope }),
+        body: JSON.stringify({ scope_days: scope, draft_choice: draftChoice }),
       })) as ImportSession,
     onSuccess: (next) => {
       queryClient.setQueryData(["connect-import", sessionId], next);
-      setMessage("Generating AI drafts. You can keep this open or run it in the background.");
+      setMessage(
+        draftChoice === "no_drafts"
+          ? "Reviews imported and analysed. No drafts were generated — you can draft any review later."
+          : "Generating AI drafts for the selected window. You can keep this open or run it in the background.",
+      );
     },
     onError: (error) => {
       setMessage(error instanceof Error ? error.message : "Could not start draft generation.");
@@ -457,6 +462,8 @@ export default function ConnectImportModal({
                     session={session}
                     scope={scope}
                     setScope={setScope}
+                    draftChoice={draftChoice}
+                    setDraftChoice={setDraftChoice}
                     busy={busy}
                     onStart={() => start.mutate()}
                   />
@@ -698,20 +705,55 @@ function FetchStage({ session }: { session: ImportSession }) {
   );
 }
 
+const DRAFT_OPTIONS = [
+  {
+    key: "no_drafts" as const,
+    label: "No drafts now",
+    hint: "Import and analyse reviews only. Draft any review later from the Reviews inbox.",
+  },
+  {
+    key: "new_only" as const,
+    label: "New reviews only",
+    hint: "Draft reviews received after you connected. Older reviews stay in the inbox for later replies.",
+  },
+  {
+    key: "shorter_period" as const,
+    label: "Shorter period (last 30 days)",
+    hint: "Draft only the last 30 days, even if you imported a longer history.",
+  },
+];
+
 function ScopeStage({
   session,
   scope,
   setScope,
+  draftChoice,
+  setDraftChoice,
   busy,
   onStart,
 }: {
   session: ImportSession;
   scope: number;
   setScope: (days: number) => void;
+  draftChoice: "no_drafts" | "new_only" | "shorter_period";
+  setDraftChoice: (choice: "no_drafts" | "new_only" | "shorter_period") => void;
   busy: boolean;
   onStart: () => void;
 }) {
-  const longRange = scope === 365 || scope === 0;
+  const estimate = useQuery({
+    queryKey: ["connect-import", session.id, "estimate", scope, draftChoice],
+    queryFn: () =>
+      apiFetch(
+        `/api/v1/channels/google/import-sessions/${session.id}/estimate?scope_days=${scope}&draft_choice=${draftChoice}`,
+      ) as Promise<{
+        draft_count: number;
+        estimated_tokens: number;
+        estimated_credit_cents: number;
+        wallet_balance_cents: number;
+      }>,
+    staleTime: 30_000,
+  }).data;
+
   return (
     <div className="space-y-4">
       <div className="rounded-[8px] border border-ink/[0.08] bg-white p-5">
@@ -719,8 +761,9 @@ function ScopeStage({
           {session.progress.fetched_reviews} reviews imported across {session.progress.fetched_locations} locations
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-ink/65">
-          Choose how far back the AI should automatically generate drafts. Every review is still listed
-          and can be handled individually.
+          Reviews for the selected period are already imported and analysed. Choose whether to
+          generate AI drafts now ? nothing is posted in bulk and older reviews stay in your Reviews
+          inbox so you can reply to them later.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -744,10 +787,40 @@ function ScopeStage({
           </button>
         ))}
       </div>
-      {longRange && (
-        <div className="rounded-[8px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12px] leading-relaxed text-amber-800">
-          A longer range means more AI calls and a slower first import. Drafts are still never
-          published automatically.
+      <div className="space-y-2">
+        <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink/60">
+          AI drafts at this step
+        </p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          {DRAFT_OPTIONS.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              onClick={() => setDraftChoice(option.key)}
+              className={`rounded-[8px] border p-3.5 text-left transition ${
+                draftChoice === option.key
+                  ? "border-deep-violet bg-deep-violet/[0.05]"
+                  : "border-ink/[0.08] bg-white hover:border-deep-violet/25"
+              }`}
+            >
+              <span className="text-[12.5px] font-bold text-ink">{option.label}</span>
+              <span className="mt-1 block text-[11px] leading-relaxed text-ink/65">
+                {option.hint}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {estimate && (
+        <div className="rounded-[8px] border border-deep-violet/20 bg-deep-violet/[0.04] px-4 py-3 text-[12px] text-ink">
+          <p className="font-bold">
+            {estimate.draft_count} review{estimate.draft_count === 1 ? "" : "s"} will get an AI draft
+          </p>
+          <p className="mt-1 text-ink/65">
+            Estimated ~{estimate.estimated_tokens.toLocaleString()} tokens ? ~$
+            {(estimate.estimated_credit_cents / 100).toFixed(2)} AI credit ? balance $
+            {(estimate.wallet_balance_cents / 100).toFixed(2)}
+          </p>
         </div>
       )}
       <button
@@ -756,7 +829,11 @@ function ScopeStage({
         disabled={busy}
         className="rounded-[8px] bg-deep-violet px-5 py-3 text-[13px] font-bold text-white transition active:translate-y-[2px] active:scale-[0.98] disabled:opacity-40"
       >
-        {busy ? "Starting…" : "Generate drafts"}
+        {busy
+          ? "Starting?"
+          : draftChoice === "no_drafts"
+            ? "Finish import (no drafts)"
+            : "Start AI drafts"}
       </button>
     </div>
   );

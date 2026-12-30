@@ -131,6 +131,7 @@ class ConnectImportSessionOut(BaseModel):
     id: str
     status: str
     scope_days: int
+    draft_choice: str | None = None
     progress: ConnectImportProgressOut
     locations: list[ConnectImportLocationOut] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
@@ -146,6 +147,17 @@ class ConnectImportLatestOut(BaseModel):
 
 class ConnectImportStart(BaseModel):
     scope_days: int = Field(..., description="30, 180, 365 or 0 for all time")
+    draft_choice: str = Field(
+        default="no_drafts",
+        description="no_drafts | new_only | shorter_period",
+    )
+
+
+class ConnectImportEstimateOut(BaseModel):
+    draft_count: int
+    estimated_tokens: int
+    estimated_credit_cents: int
+    wallet_balance_cents: int
 
 
 class ConnectImportPublish(BaseModel):

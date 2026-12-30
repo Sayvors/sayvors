@@ -1385,6 +1385,8 @@ class ConnectImportSession(Base):
     status: Mapped[str] = mapped_column(String(30), default="queued", index=True)
     # 30 / 180 / 365 / 0 (all time). Only controls automatic draft generation.
     scope_days: Mapped[int] = mapped_column(Integer, default=180)
+    # P2: no_drafts | new_only | shorter_period — explicit choice before drafting.
+    draft_choice: Mapped[str | None] = mapped_column(String(24), nullable=True)
     total_locations: Mapped[int] = mapped_column(Integer, default=0)
     fetched_locations: Mapped[int] = mapped_column(Integer, default=0)
     total_reviews: Mapped[int] = mapped_column(Integer, default=0)
