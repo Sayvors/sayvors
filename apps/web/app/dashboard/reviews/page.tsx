@@ -1454,6 +1454,18 @@ function ReviewsInner() {
                       </div>
                     ) : (
                       <>
+                        <TablePagination
+                          total={filtered.length}
+                          page={safePage}
+                          pageSize={pageSize}
+                          onPageChange={setPage}
+                          onPageSizeChange={(size) => {
+                            setPageSize(size);
+                            setPage(1);
+                          }}
+                          ariaLabel={`${rv.tabs.filtersAria} ? top`}
+                          className="rounded-[8px] border border-[var(--ui-line)]"
+                        />
                         <div className="space-y-2">
                           {paged.map((r) => (
                             <GoogleReviewCard

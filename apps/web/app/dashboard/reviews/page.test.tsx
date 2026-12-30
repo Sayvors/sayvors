@@ -136,22 +136,23 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     expect(
       await screen.findByText("13 total · 0 unanswered · 13 replied"),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+    expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–10 of 13",
     );
-    expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
+    expect(screen.getAllByTestId("table-pagination-summary")).toHaveLength(2);
+    expect(screen.getAllByText("Page 1 of 2")).toHaveLength(2);
     expect(screen.getAllByTestId("review-card")).toHaveLength(10);
 
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+    fireEvent.click(screen.getAllByRole("button", { name: "Next" })[0]);
+    expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 11–13 of 13",
     );
     expect(screen.getAllByTestId("review-card")).toHaveLength(3);
 
-    fireEvent.change(screen.getByLabelText("Rows per page"), {
+    fireEvent.change(screen.getAllByLabelText("Rows per page")[0], {
       target: { value: "20" },
     });
-    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+    expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–13 of 13",
     );
     expect(screen.getAllByTestId("review-card")).toHaveLength(13);
@@ -164,7 +165,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     fireEvent.change(screen.getByLabelText("Rating"), {
       target: { value: "1" },
     });
-    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+    expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–1 of 1",
     );
     expect(screen.getByText("Reviewer 6")).toBeInTheDocument();
@@ -182,7 +183,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     });
     expect(screen.getByText("No reviews match these filters.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getByTestId("table-pagination-summary")).toHaveTextContent(
+    expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–10 of 13",
     );
   });
