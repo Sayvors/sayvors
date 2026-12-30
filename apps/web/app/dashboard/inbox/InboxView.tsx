@@ -24,6 +24,7 @@ import {
   sendInboxSticker,
   setInboxThreadMode,
   setInboxThreadBlocked,
+  updateInboxThreadCategory,
   reactToInboxMessage,
   removeInboxMessage,
   resendInboxMessage,
@@ -44,14 +45,13 @@ import {
 } from "@/lib/inbox-window";
 import { setActiveThread } from "@/lib/active-thread";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import { leadCategoryLabelKnown } from "@/lib/lead-labels";
+import { LEAD_CATEGORIES, leadCategoryLabelKnown } from "@/lib/lead-labels";
 import {
   clearThreadTyping,
   setAiTyping,
   setCustomerAwaiting,
   useTypingSource,
 } from "@/lib/inbox-typing";
-import { leadCategoryLabel } from "@/lib/lead-labels";
 import { useInboxRealtime, type InboxRealtimeEvent } from "@/lib/use-inbox-realtime";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import TypingIndicator from "@/components/inbox/TypingIndicator";
@@ -62,7 +62,7 @@ import {
   type WhatsAppTemplate,
 } from "@/lib/api-whatsapp-templates";
 
-type Filter = "all" | "unread" | "important" | "mine" | "unknown";
+type Filter = "all" | "unread" | "important" | "leads" | "spam" | "mine" | "unknown";
 
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "🙏", "🎉", "👀"];
 
@@ -340,12 +340,20 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   const [loadingMoreThreads, setLoadingMoreThreads] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const searchParams = useSearchParams();
   const [search, setSearch] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useState(
+    searchParams.get("archived") === "1",
+  );
   const [deleteTarget, setDeleteTarget] = useState<InboxThread | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [listActionError, setListActionError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
+  const deepLinkFilter = searchParams.get("filter");
+  const [filter, setFilter] = useState<Filter>(
+    deepLinkFilter === "leads" || deepLinkFilter === "spam" ? deepLinkFilter : "all",
+  );
+  const [leadCategory, setLeadCategory] = useState<string>("all");
+  const [spamBusy, setSpamBusy] = useState(false);
   const [platformFilter, setPlatformFilter] = useState<string>(initialPlatform ?? "all");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [messages, setMessages] = useState<InboxMessage[]>([]);
@@ -431,7 +439,6 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
   // straight into a conversation. Captured once, applied on the first
   // threads load that contains the thread, then cleared so manual
   // navigation afterwards wins.
-  const searchParams = useSearchParams();
   const deepLinkRef = useRef<{ channel: string | null; key: string | null }>({
     channel: null,
     key: null,
@@ -441,6 +448,33 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
     const key = searchParams.get("key");
     if (ch && key) deepLinkRef.current = { channel: ch, key };
   }, [searchParams]);
+
+  const toggleSpam = async (thread: InboxThread) => {
+    const composite = `${thread.channel_id}:${thread.key}`;
+    const nextCategory =
+      (thread.category ?? "").trim().toLowerCase() === "spam" ? "normal" : "spam";
+    setSpamBusy(true);
+    setListActionError(null);
+    try {
+      await updateInboxThreadCategory(
+        thread.channel_id,
+        thread.contact_phone,
+        nextCategory,
+      );
+      setThreads((prev) =>
+        prev.map((t) =>
+          `${t.channel_id}:${t.key}` === composite ? { ...t, category: nextCategory } : t,
+        ),
+      );
+      await queryClient.invalidateQueries({ queryKey: ["inbox", "threads"] });
+    } catch (e) {
+      setListActionError(
+        e instanceof Error ? e.message : u.errors.spam,
+      );
+    } finally {
+      setSpamBusy(false);
+    }
+  };
 
   const togglePin = async (thread: InboxThread) => {
     const composite = `${thread.channel_id}:${thread.key}`;
@@ -1057,10 +1091,17 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
     return () => clearTimeout(t);
   }, [search]);
 
+  const serverCategory = filter === "spam" ? "spam" : null;
+  const serverLeadCategory =
+    filter === "leads" && leadCategory !== "all" ? leadCategory : null;
+
   const threadsQuery = useQuery({
-    queryKey: ["inbox", "threads", debouncedSearch, showArchived],
+    queryKey: ["inbox", "threads", debouncedSearch, showArchived, serverCategory, serverLeadCategory],
     queryFn: async () => {
-      const page = await fetchInboxThreads(debouncedSearch, showArchived);
+      const page = await fetchInboxThreads(debouncedSearch, showArchived, {
+        category: serverCategory,
+        lead_category: serverLeadCategory,
+      });
       // Deep-link handling: if a thread was requested via URL, select it.
       const deep = deepLinkRef.current;
       if (deep.channel && deep.key) {
@@ -1516,6 +1557,8 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
     try {
       const page = await fetchInboxThreads(debouncedSearch, showArchived, {
         cursor: nextThreadCursor,
+        category: serverCategory,
+        lead_category: serverLeadCategory,
       });
       setThreads((prev) => {
         const seen = new Set(prev.map((t) => `${t.channel_id}:${t.key}`));
@@ -1730,6 +1773,8 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                 { key: "all", label: u.all },
                 { key: "unread", label: unreadTotal ? `${u.unread} (${unreadTotal})` : u.unread },
                 { key: "important", label: importantTotal ? `${u.important} (${importantTotal})` : u.important },
+                { key: "leads", label: u.leads },
+                { key: "spam", label: u.spam },
                 { key: "mine", label: mineTotal ? `${u.mine} (${mineTotal})` : u.mine },
                 { key: "unknown", label: u.unknown },
               ] as { key: Filter; label: string }[]).map((f) => (
@@ -1744,6 +1789,21 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   {f.label}
                 </button>
               ))}
+              {filter === "leads" && (
+                <select
+                  value={leadCategory}
+                  onChange={(e) => setLeadCategory(e.target.value)}
+                  aria-label={u.allLeadCategories}
+                  className="rounded-lg border border-ink/[0.08] bg-white px-2 py-1 text-[11px] font-semibold text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog"
+                >
+                  <option value="all">{u.allLeadCategories}</option>
+                  {LEAD_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {leadCategoryLabelKnown(cat, locale) ?? cat}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button
                 type="button"
                 onClick={() => setShowArchived((v) => !v)}
@@ -1914,6 +1974,11 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                                 {t.lead_category && (
                                   <span className="shrink-0 rounded-full border border-ink/[0.08] px-1.5 py-0.5 text-[9px] font-semibold text-ink/60 dark:border-fog/[0.12] dark:text-fog/60">
                                     {leadCategoryLabelKnown(t.lead_category, locale) ?? t.lead_category}
+                                  </span>
+                                )}
+                                {(t.category ?? "").trim().toLowerCase() === "spam" && (
+                                  <span className="shrink-0 rounded-full border border-red-200 bg-red-50 px-1.5 py-0.5 text-[9px] font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-900/20 dark:text-red-300">
+                                    {u.spam}
                                   </span>
                                 )}
                                 {t.assigned_to && (
@@ -2104,6 +2169,17 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     </select>
                   </label>
                 )}
+                <button
+                  type="button"
+                  onClick={() => void toggleSpam(target)}
+                  disabled={spamBusy}
+                  aria-pressed={(target.category ?? "").trim().toLowerCase() === "spam"}
+                  className="hidden shrink-0 rounded-full border border-ink/[0.08] px-2.5 py-1 text-[10px] font-semibold text-ink/70 transition hover:border-deep-violet/30 disabled:opacity-50 md:inline-flex dark:border-fog/[0.12] dark:text-fog/70"
+                >
+                  {(target.category ?? "").trim().toLowerCase() === "spam"
+                    ? u.notSpam
+                    : u.markSpam}
+                </button>
                 {assigneeError && (
                   <span
                     role="alert"

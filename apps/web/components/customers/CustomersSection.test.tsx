@@ -31,9 +31,6 @@ vi.mock("@/components/LogoLoader", () => ({ default: () => null }));
 vi.mock("@/components/dashboard/CustomersTable", () => ({
   default: () => <div data-testid="customers-table" />,
 }));
-vi.mock("@/components/leads/LeadsBoard", () => ({
-  default: () => <div data-testid="leads-board" />,
-}));
 vi.mock("@/components/dashboard/ReviewFeedbackPanel", () => ({
   default: () => <div data-testid="feedback-panel" />,
 }));
@@ -105,7 +102,16 @@ describe("CustomersSection layout", () => {
     expect(screen.queryByRole("tab", { name: en.ia.tabs.reviewRequests })).not.toBeInTheDocument();
   });
 
-  it("gives customers & leads and feedback full-height wrappers too", async () => {
+  it("redirects legacy pipeline bookmarks to the inbox Leads filter", async () => {
+    state.search = "tab=customersLeads&view=pipeline";
+    renderSection();
+    await screen.findByRole("tablist", { name: en.ia.sections.customers });
+    expect(state.replace).toHaveBeenCalledWith(
+      "/dashboard/customers?tab=inbox&filter=leads",
+    );
+  });
+
+  it("gives customers & feedback full-height wrappers too", async () => {
     state.search = "tab=customersLeads";
     const first = renderSection();
     expect((await screen.findByTestId("customers-table")).parentElement?.parentElement?.className)

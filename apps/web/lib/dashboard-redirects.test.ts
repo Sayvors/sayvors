@@ -25,7 +25,10 @@ describe("dashboardRedirect legacy URL mapping", () => {
       "/dashboard/customers?tab=inbox&view=customer-feedback",
     );
     expect(dashboardRedirect("/dashboard/leads")).toBe(
-      "/dashboard/customers?tab=customersLeads&view=pipeline",
+      "/dashboard/customers?tab=inbox&filter=leads",
+    );
+    expect(dashboardRedirect("/dashboard/leads-archive")).toBe(
+      "/dashboard/customers?tab=inbox&filter=leads&archived=1",
     );
   });
 

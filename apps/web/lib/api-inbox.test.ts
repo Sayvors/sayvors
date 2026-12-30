@@ -127,6 +127,7 @@ describe("fetchInboxThreads", () => {
       category: "complaint",
       priority: "high",
       important: true,
+      lead_category: "wholesale",
       limit: 100,
     });
 
@@ -139,6 +140,7 @@ describe("fetchInboxThreads", () => {
     expect(url).toContain("category=complaint");
     expect(url).toContain("priority=high");
     expect(url).toContain("important=true");
+    expect(url).toContain("lead_category=wholesale");
     expect(url).toContain("limit=100");
   });
 });

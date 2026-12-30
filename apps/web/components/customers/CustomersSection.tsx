@@ -7,9 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import LogoLoader from "@/components/LogoLoader";
 import SectionTabs from "@/components/dashboard/SectionTabs";
-import PlanGate from "@/components/billing/PlanGate";
 import CustomersTable from "@/components/dashboard/CustomersTable";
-import LeadsBoard from "@/components/leads/LeadsBoard";
 import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
 import InboxView from "@/app/dashboard/inbox/InboxView";
 import ReviewsPage from "@/app/dashboard/reviews/page";
@@ -74,14 +72,18 @@ function CustomersInner() {
   });
   const features = entitlements?.features;
 
-  // Review requests moved from Customers to Growth: redirect legacy bookmarks
-  // rather than dropping the user on an unrelated Customers tab.
+  // Review requests moved to Growth and the Leads pipeline folded into the
+  // inbox's Leads filter: redirect legacy bookmarks instead of landing on an
+  // unrelated Customers tab.
   const rawTab = searchParams.get("tab");
+  const view = searchParams.get("view") || "";
   useEffect(() => {
     if (rawTab === "reviewRequests" || rawTab === "review-requests") {
       router.replace("/dashboard/growth?tab=reviewRequests");
+    } else if (view === "pipeline") {
+      router.replace("/dashboard/customers?tab=inbox&filter=leads");
     }
-  }, [rawTab, router]);
+  }, [rawTab, view, router]);
 
   const tab = resolveTab(
     SECTION.tabs,
@@ -89,9 +91,7 @@ function CustomersInner() {
     "inbox",
   );
   const visibleTabs = visibleTabsFor(SECTION, features);
-  const view = searchParams.get("view") || "";
   const reviewsTab = searchParams.get("reviews_tab");
-  const contactsView = searchParams.get("view") === "pipeline" ? "pipeline" : "contacts";
 
   const tabItems = visibleTabs.map((def) => ({
     key: def.key,
@@ -164,31 +164,9 @@ function CustomersInner() {
     return (
       <div className="team-ui h-full min-h-0 overflow-hidden">
         <div className="flex h-full flex-col gap-3 p-4 sm:p-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <TabLink
-              href={sectionHref(SECTION.href, "customersLeads", { view: "contacts" })}
-              active={contactsView === "contacts"}
-            >
-              {t.dashboard.customers.title}
-            </TabLink>
-            <TabLink
-              href={sectionHref(SECTION.href, "customersLeads", { view: "pipeline" })}
-              active={contactsView === "pipeline"}
-            >
-              {t.ia.inboxSources.leads}
-            </TabLink>
+          <div className="min-h-0 flex-1">
+            <CustomersTable />
           </div>
-          {contactsView === "pipeline" ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <PlanGate surface="/dashboard/leads">
-                <LeadsBoard />
-              </PlanGate>
-            </div>
-          ) : (
-            <div className="min-h-0 flex-1">
-              <CustomersTable />
-            </div>
-          )}
         </div>
       </div>
     );

@@ -120,14 +120,16 @@ export function dashboardRedirect(pathname: string, search = ""): string | null 
   }
   if (path === "/dashboard/leads") {
     return build("/dashboard/customers", params, {
-      tab: "customersLeads",
-      view: "pipeline",
+      tab: "inbox",
+      filter: "leads",
+      view: undefined,
     });
   }
   if (path === "/dashboard/leads-archive") {
     return build("/dashboard/customers", params, {
-      tab: "customersLeads",
-      view: "pipeline",
+      tab: "inbox",
+      filter: "leads",
+      view: undefined,
       archived: "1",
     });
   }

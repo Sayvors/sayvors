@@ -1749,6 +1749,7 @@ async def inbox_threads(
     category: str | None = Query(None, max_length=32),
     priority: str | None = Query(None, max_length=16),
     important: bool | None = Query(None),
+    lead_category: str | None = Query(None, max_length=32),
     include_archived: bool = Query(False),
     limit: int = Query(100, ge=1, le=500),
     cursor: str | None = Query(None, max_length=512),
@@ -1772,6 +1773,7 @@ async def inbox_threads(
             category=category,
             priority=priority,
             important=important,
+            lead_category=lead_category,
             visible_channel_ids=ctx.visible_channel_ids(),
         )
     except ValueError:
@@ -2391,6 +2393,19 @@ async def inbox_thread_update_category(
         update(ChannelMessage)
         .where(*conditions)
         .values(category=body.category, priority=body.priority)
+    )
+    # Keep the thread row in step: the inbox filter and server-side counts read
+    # ChannelThread.category/priority, not the per-message rows.
+    thread_values = {"category": body.category.strip().lower()[:32]}
+    if body.priority is not None:
+        thread_values["priority"] = body.priority.strip().lower()[:16]
+    await db.execute(
+        update(ChannelThread)
+        .where(
+            ChannelThread.channel_id == channel_id,
+            ChannelThread.contact_phone_hash == (phone_hash or "__unknown__"),
+        )
+        .values(**thread_values)
     )
     await db.commit()
     return {"channel_id": channel_id, "contact_phone": phone, "category": body.category, "priority": body.priority}
