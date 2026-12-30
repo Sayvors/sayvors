@@ -1073,12 +1073,9 @@ function ReviewsInner() {
           )}
 
 {view.kind === "list" && (
-              <div className="w-full">
-                <div className="grid grid-cols-12 gap-4">
-                  {/* Left column: 3/4 - Reviews list */}
-                  <div className="col-span-12 lg:col-span-8 space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-<div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label={rv.tabs.filtersAria}>
+              <div className="w-full space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label={rv.tabs.filtersAria}>
                         {PRIMARY_TABS.map((tabKey) => (
                           <button
                             key={tabKey}
@@ -1196,6 +1193,10 @@ function ReviewsInner() {
                         </div>
                       )}
                     </div>
+
+                <div className="grid grid-cols-12 gap-4">
+                  {/* Left column: 3/4 - Reviews list */}
+                  <div className="col-span-12 lg:col-span-8 space-y-4">
 
                     {tab === "need_approval" ? (
                       pendingReplies.length === 0 ? (
