@@ -4160,6 +4160,15 @@ async def approve_review_reply(
     except Exception:
         logger.warning("review.replied enqueue failed for %s", reply.review_id)
 
+    # Event hook: Today's materialized attention list is refreshed by the
+    # 5-minute sweep; flag dirty so a reply approval shows up immediately.
+    try:
+        from ..analytics.today_attention import mark_today_attention_dirty
+
+        await mark_today_attention_dirty(db, tenant_id_of(ctx.user))
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", ctx.user.id)
+
     await db.refresh(reply)
     return ReviewReplyResponse(
         id=reply.id,

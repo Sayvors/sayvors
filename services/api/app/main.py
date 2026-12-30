@@ -673,6 +673,7 @@ async def lifespan(app: FastAPI):
         from .modules.analytics.market_benchmarks_worker import run_market_benchmarks_worker
         from .modules.analytics.follower_snapshot_worker import run_follower_snapshot_worker
         from .modules.analytics.competitor_refresh_worker import run_competitor_refresh_worker
+        from .modules.analytics.today_attention import run_today_attention_sweep
         from .modules.channels.meta.meta_events_worker import run_meta_events_worker
         from .modules.channels.meta.comment_sync_worker import run_meta_comment_sync_worker
         from .modules.channels.meta.lead_action_worker import run_lead_action_worker
@@ -693,6 +694,7 @@ async def lifespan(app: FastAPI):
         bg_tasks.append(asyncio.create_task(run_market_benchmarks_worker()))
         bg_tasks.append(asyncio.create_task(run_follower_snapshot_worker()))
         bg_tasks.append(asyncio.create_task(run_competitor_refresh_worker()))
+        bg_tasks.append(asyncio.create_task(run_today_attention_sweep()))
         bg_tasks.append(asyncio.create_task(run_meta_events_worker()))
         bg_tasks.append(asyncio.create_task(run_meta_comment_sync_worker()))
         bg_tasks.append(asyncio.create_task(run_lead_action_worker()))

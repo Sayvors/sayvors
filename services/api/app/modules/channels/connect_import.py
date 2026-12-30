@@ -1048,7 +1048,14 @@ async def _publish_phase(db: AsyncSession, session: ConnectImportSession) -> Non
         ),
         "success" if not failed else "warning",
     )
-    await db.commit()
+    try:
+        from ..analytics.today_attention import mark_today_attention_dirty
+
+        await mark_today_attention_dirty(db, session.user_id)
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", session.user_id)
+    else:
+        await db.commit()
 
 
 async def _write_summary(db: AsyncSession, session: ConnectImportSession) -> None:
