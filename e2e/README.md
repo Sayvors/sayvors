@@ -57,7 +57,7 @@ Environment overrides: `E2E_WEB_URL`, `E2E_API_URL`, `E2E_ADMIN_URL`,
 | `--admin` | admin-console-flow |
 | `--mcp` | mcp-oauth-flow, mcp-pat-tokens, mcp-read-tools |
 | `--inbox` | inbox-thread-actions, inbox-ws-realtime |
-| `--reviews` | reviews-management, review-requests |
+| `--reviews` | reviews-management, review-requests, review-backfill-policy |
 | `--account` | account-export, account-settings |
 | `--posts` | posts-drafts |
 | `--rag` | databank-upload |

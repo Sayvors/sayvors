@@ -55,6 +55,7 @@ CHECK_HELP = {
     "inbox-thread-actions": "thread read/pin/archive/category persist; delete removes rows",
     "reviews-management": "review list/filters/UI, pending replies, no fabricated approval",
     "review-requests": "campaign -> review request -> public click -> failed/retry/cancel",
+    "review-backfill-policy": "P2: historical reviews stored without auto tickets/alerts/drafts; on-demand classify + draft",
     "account-export": "GDPR export returns real tenant data and no secrets",
     "account-settings": "prefs/sessions/notifications round-trip + 30-day deletion cancel",
     "posts-drafts": "post draft lifecycle + the exact create path the UI uses",
@@ -289,6 +290,7 @@ def _load_api_environment():
             Channel,
             ChannelMessage,
             ChannelThread,
+            ConnectImportSession,
             ReviewReply,
         )
         from app.modules.email.models import EmailOutbox
@@ -377,6 +379,7 @@ def _load_api_environment():
         "IngestJob": IngestJob,
         "AutoReplyConfig": AutoReplyConfig,
         "BusinessService": BusinessService,
+        "ConnectImportSession": ConnectImportSession,
         "Channel": Channel,
         "ChannelMessage": ChannelMessage,
         "ChannelThread": ChannelThread,
@@ -706,6 +709,7 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     McpToolCall = env["McpToolCall"]
     AutoReplyConfig = env["AutoReplyConfig"]
     BusinessService = env["BusinessService"]
+    ConnectImportSession = env["ConnectImportSession"]
     ReviewInsight = env["ReviewInsight"]
     ReviewReply = env["ReviewReply"]
     ReviewCampaign = env["ReviewCampaign"]
@@ -841,6 +845,11 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
             )
             await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
         for uid in user_ids:
+            await db.execute(
+                delete(ConnectImportSession).where(
+                    ConnectImportSession.user_id == uid
+                )
+            )
             await db.execute(
                 delete(RefreshToken).where(RefreshToken.user_id == uid)
             )

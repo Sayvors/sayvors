@@ -65,6 +65,7 @@ from .e2e_reviews import (
     _check_reviews_management,
     _check_review_requests,
 )
+from .e2e_backfill import _check_review_backfill_policy
 from .e2e_account import (
     _check_account_export,
     _check_account_settings,
@@ -134,7 +135,7 @@ SUITE_CHECKS = {
     "admin": ["admin-console-flow"],
     "mcp": ["mcp-oauth-flow", "mcp-pat-tokens", "mcp-read-tools"],
     "inbox": ["inbox-thread-actions", "inbox-ws-realtime"],
-    "reviews": ["reviews-management", "review-requests"],
+    "reviews": ["reviews-management", "review-requests", "review-backfill-policy"],
     "account": ["account-export", "account-settings"],
     "posts": ["posts-drafts"],
     "rag": ["databank-upload"],
@@ -435,6 +436,17 @@ def main() -> int:
                         browser,
                         args.api_url,
                         args.web_url,
+                        fixtures,
+                        artifacts_dir,
+                    ),
+                ),
+                (
+                    "review-backfill-policy",
+                    lambda: _check_review_backfill_policy(
+                        browser,
+                        args.api_url,
+                        args.web_url,
+                        runtime,
                         fixtures,
                         artifacts_dir,
                     ),
