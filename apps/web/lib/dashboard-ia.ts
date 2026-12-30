@@ -73,8 +73,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     href: "/dashboard",
     minRole: "staff",
     tabs: [
-      { key: "needsDecision", aliases: ["needs-decision"] },
       { key: "branchPulse", aliases: ["branch-pulse"] },
+      { key: "needsDecision", aliases: ["needs-decision"] },
     ],
   },
   {

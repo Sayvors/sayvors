@@ -1,10 +1,10 @@
 /**
- * Today dashboard tabs. Branch pulse is the default view; Needs decision is
- * the first tab only when explicitly selected (or via `?tab=needsDecision`).
+ * Today dashboard tabs. Branch pulse is the default and first tab; Needs
+ * attention (key `needsDecision` for legacy deep links) is the second tab.
  */
 export type TodayTab = "needsDecision" | "branchPulse";
 
-export const TODAY_TABS: TodayTab[] = ["needsDecision", "branchPulse"];
+export const TODAY_TABS: TodayTab[] = ["branchPulse", "needsDecision"];
 
 export const DEFAULT_TODAY_TAB: TodayTab = "branchPulse";
 

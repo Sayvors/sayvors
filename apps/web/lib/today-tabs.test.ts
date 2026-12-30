@@ -5,7 +5,7 @@ import { DEFAULT_TODAY_TAB, TODAY_TABS, resolveTodayTab } from "./today-tabs";
 describe("Today tabs", () => {
   it("defaults to Branch pulse", () => {
     expect(DEFAULT_TODAY_TAB).toBe("branchPulse");
-    expect(TODAY_TABS).toEqual(["needsDecision", "branchPulse"]);
+    expect(TODAY_TABS).toEqual(["branchPulse", "needsDecision"]);
   });
 
   it("resolves current and legacy query aliases", () => {

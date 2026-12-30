@@ -60,7 +60,7 @@ export default function TodayDecisionLinks() {
   if (signals.length === 0) return null;
 
   return (
-    <section aria-label={t.ia.tabs.needsDecision} className="grid gap-3 sm:grid-cols-2">
+    <section aria-label={t.ia.tabs.needsAttention} className="grid gap-3 sm:grid-cols-2">
       {signals.map((signal) => (
         <Link
           key={signal.key}

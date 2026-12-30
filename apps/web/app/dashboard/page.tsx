@@ -119,7 +119,7 @@ function AttentionQueue() {
     );
   }
   return (
-    <section aria-label={t.ia.tabs.needsDecision} className="space-y-3">
+    <section aria-label={t.ia.tabs.needsAttention} className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-ink/60 dark:text-fog/60">
         <span>{data?.stale ? t.ia.attention.stale : ""}</span>
         {data?.refreshed_at && (
@@ -547,7 +547,7 @@ export default function DashboardPage() {
         </p>
       </header>
 
-      {/* Today: two tabs — decisions first, branch health second. */}
+      {/* Today: two tabs — Branch pulse is the default first tab, Needs attention second. */}
       <div
         role="tablist"
         aria-label={t.ia.sections.today}
@@ -555,8 +555,8 @@ export default function DashboardPage() {
       >
         {(
           [
-            { key: "needsDecision", label: t.ia.tabs.needsDecision },
             { key: "branchPulse", label: t.ia.tabs.branchPulse },
+            { key: "needsDecision", label: t.ia.tabs.needsAttention },
           ] as const
         ).map((item) => (
           <button
