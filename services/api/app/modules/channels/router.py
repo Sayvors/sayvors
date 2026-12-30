@@ -4212,7 +4212,7 @@ async def approve_review_reply(
     )
 
 
-@router.post("/{channel_id}/reviews/{review_id}/classify")
+@router.post("/{channel_id}/reviews/{review_id:path}/classify")
 async def classify_review_on_demand(
     channel_id: str,
     review_id: str,
@@ -4228,6 +4228,8 @@ async def classify_review_on_demand(
     from ..analytics.today_attention import mark_today_attention_dirty
     from ..channels.meta.lead_engine import normalize_lead_settings
     from ..review_engine.graph import run_review_pipeline
+    from ..review_engine.schemas import ReviewEngineRequest
+    from ..review_engine.service import _resolve_engine_model
     from ..users.models import User
 
     if not ctx.can_edit_channel(channel_id):
@@ -4250,6 +4252,14 @@ async def classify_review_on_demand(
         subcats = normalize_lead_settings(urow).get("review_issue_subcategories") or []
     except Exception:
         subcats = []
+    try:
+        model, _ = await _resolve_engine_model(
+            ReviewEngineRequest(rating=insight.rating, channel_id=channel.id),
+            channel.user_id,
+            db,
+        )
+    except Exception:
+        model = None
     outcome = await run_review_pipeline(
         db,
         tenant_id=channel.user_id,
@@ -4258,6 +4268,7 @@ async def classify_review_on_demand(
         rating=insight.rating,
         review_text=insight.review_text,
         reviewer_name=insight.reviewer_name,
+        model=model,
         tenant_subcategories=subcats,
     )
     try:
