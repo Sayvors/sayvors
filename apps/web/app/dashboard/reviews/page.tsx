@@ -22,6 +22,7 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import ReviewSummaryCards, { type ReviewSummaryKey } from "@/components/reviews/ReviewSummaryCards";
 import type { Dict } from "@/lib/i18n/en";
 
 type IntelDict = Dict["reviews"]["intel"];
@@ -376,6 +377,10 @@ function ReviewsInner() {
   // set only, so a review Google dropped never inflates a number the merchant
   // is judged on.
   const live = useMemo(() => reviews.filter((r) => !r.removed), [reviews]);
+  const avgRating = useMemo(
+    () => (live.length ? live.reduce((sum, r) => sum + r.rating, 0) / live.length : null),
+    [live],
+  );
 
   const counts = useMemo(() => ({
     all: live.length,
@@ -940,32 +945,34 @@ function ReviewsInner() {
     <div className="flex h-full flex-col">
       <div className="mx-4 mt-3 grid shrink-0 grid-cols-12 items-start gap-4 sm:mx-6">
         <div className="col-span-12 rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.06] dark:bg-ink sm:px-4 sm:py-4 lg:col-span-8" data-tour="reviews-header">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-[18px] font-bold text-ink dark:text-fog">{rv.header.title}</h1>
-            <p className="text-[12px] text-ink/65 dark:text-fog/65">
-              {fill(rv.header.summary, { total: fmt(counts.all), unanswered: fmt(counts.unanswered), replied: fmt(counts.replied) })}
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div className="relative w-full sm:w-auto">
-              <select value={selectedId ?? ""} onChange={(e) => { setSelectedId(e.target.value); setPage(1); setView({ kind: "list" }); }}
-                className="w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] font-medium text-ink outline-none dark:border-fog/[0.1] dark:bg-ink dark:text-fog sm:w-52">
-                <option value={ALL_BRANCHES}>{locations.length > 0 ? fill(rv.header.allBranchesCount, { n: fmt(locations.length) }) : rv.header.allBranches}</option>
-                {groups
-                  .map((g) => ({
-                    id: g.id,
-                    name: g.name,
-                    n: g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length,
-                  }))
-                  .filter((g) => g.n > 0)
-                  .map((g) => <option key={g.id} value={groupValue(g.id)}>{g.name} ({g.n})</option>)}
-                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </div>
-          </div>
-        </div>
+          <ReviewSummaryCards
+            counts={counts}
+            avgRating={avgRating}
+            active={(["all", "unanswered", "flagged", "replied", "positive", "negative", "abusive", "removed"].includes(tab) ? tab : "all") as ReviewSummaryKey}
+            onSelect={(key) => { pickTab(key); setView({ kind: "list" }); }}
+            locale={locale}
+            headerRight={
+              <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                <div className="relative w-full sm:w-auto">
+                  <select value={selectedId ?? ""} onChange={(e) => { setSelectedId(e.target.value); setPage(1); setView({ kind: "list" }); }}
+                    aria-label={rv.header.allBranches}
+                    className="w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] font-medium text-ink outline-none dark:border-fog/[0.1] dark:bg-ink dark:text-fog sm:w-52">
+                    <option value={ALL_BRANCHES}>{locations.length > 0 ? fill(rv.header.allBranchesCount, { n: fmt(locations.length) }) : rv.header.allBranches}</option>
+                    {groups
+                      .map((g) => ({
+                        id: g.id,
+                        name: g.name,
+                        n: g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length,
+                      }))
+                      .filter((g) => g.n > 0)
+                      .map((g) => <option key={g.id} value={groupValue(g.id)}>{g.name} ({g.n})</option>)}
+                    {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                  </select>
+                  <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                </div>
+              </div>
+            }
+          />
           {banner && (
             <div className={`mt-3 rounded-lg px-3 py-1.5 text-[12px] font-medium ${banner.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{banner.text}</div>
           )}
@@ -1002,6 +1009,18 @@ function ReviewsInner() {
               <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
               <span className="font-semibold text-ink dark:text-fog">{rv.header.crumbIntel}</span>
+            </nav>
+          )}
+
+          {view.kind === "list" && tab !== "all" && (
+            <nav aria-label={rv.tabs.filtersAria} className="mb-3 flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
+              <button onClick={() => pickTab("all")} className="font-medium hover:text-deep-violet">
+                {rv.header.title}
+              </button>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              <span className="font-semibold text-ink dark:text-fog">
+                {rv.tabs[tab]} ({fmt(counts[tab as keyof typeof counts] ?? 0)})
+              </span>
             </nav>
           )}
 

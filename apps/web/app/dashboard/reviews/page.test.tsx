@@ -133,9 +133,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
   it("shows accurate review counts and paginated pages using the shared pagination control", async () => {
     renderReviews();
 
-    expect(
-      await screen.findByText("13 total · 0 unanswered · 13 replied"),
-    ).toBeInTheDocument();
+    await screen.findAllByTestId("review-card");
     expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–10 of 13",
     );
@@ -160,7 +158,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
 
   it("filters by rating and search and clears filters", async () => {
     renderReviews();
-    await screen.findByText("13 total · 0 unanswered · 13 replied");
+    await screen.findAllByTestId("review-card");
 
     fireEvent.change(screen.getByLabelText("Rating"), {
       target: { value: "1" },
@@ -218,7 +216,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     });
 
     renderReviews();
-    expect(await screen.findByText("3 total · 0 unanswered · 3 replied")).toBeInTheDocument();
+    await screen.findAllByTestId("review-card");
     expect(screen.getAllByTestId("review-card")).toHaveLength(3);
     await waitFor(() =>
       expect(api.apiFetch).toHaveBeenCalledWith(
@@ -229,7 +227,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
 
   it("routes the ask-for-review shortcut to the Review requests tab instead of duplicating it", async () => {
     renderReviews();
-    await screen.findByText("13 total · 0 unanswered · 13 replied");
+    await screen.findAllByTestId("review-card");
     expect(screen.getByRole("link", { name: /Ask for a review/ })).toHaveAttribute(
       "href",
       "/dashboard/growth?tab=reviewRequests",
@@ -252,7 +250,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
       { id: "r3", review_id: "r3", channel_id: "ch-1", reviewer_name: "Gamma", rating: 4, review_text: "mid", created_at: "2026-06-01T10:00:00Z", replied: true },
     ]);
     renderReviews();
-    await screen.findByText("3 total · 0 unanswered · 3 replied");
+    await screen.findAllByTestId("review-card");
     const names = () =>
       screen.getAllByTestId("review-card").map((c) => c.querySelector("h3")?.textContent);
     expect(names()).toEqual(["Beta", "Gamma", "Alpha"]);
@@ -271,5 +269,20 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
       target: { value: "2025" },
     });
     expect(names()).toEqual(["Alpha"]);
+  });
+
+  it("opens a filtered review slice with a breadcrumb when a summary card is clicked", async () => {
+    renderReviews();
+    await screen.findAllByTestId("review-card");
+    const positiveTile = screen
+      .getAllByRole("button", { name: /^Positive/ })
+      .find((b) => b.hasAttribute("aria-pressed"));
+    expect(positiveTile).toBeTruthy();
+    fireEvent.click(positiveTile!);
+    expect(screen.getAllByText("Positive (12)").length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId("review-card")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Reviews" }));
+    expect(screen.queryAllByText("Positive (12)")).toHaveLength(0);
+    expect(screen.getAllByText("Showing 1–10 of 13").length).toBeGreaterThan(0);
   });
 });
