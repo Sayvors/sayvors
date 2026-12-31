@@ -30,7 +30,6 @@ import pytest_asyncio
 from sqlalchemy import event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
 
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
@@ -80,14 +79,10 @@ def _remove_test_sqlite_files() -> None:
 
 _remove_test_sqlite_files()
 atexit.register(_remove_test_sqlite_files)
-# NullPool: pytest-asyncio gives each test its own event loop, so a pooled
-# aiosqlite connection would be reused on a different loop after its owning
-# loop closed. That leaves unawaited `Connection._cancel` coroutines and stale
-# WAL snapshots that intermittently hide a just-committed row from the next
-# test on the same xdist worker. One fresh connection per session avoids both.
 TEST_ENGINE = create_async_engine(
     URL.create("sqlite+aiosqlite", database=_TEST_SQLITE_PATH),
-    poolclass=NullPool,
+    pool_size=5,
+    max_overflow=15,
     connect_args={"check_same_thread": False, "timeout": 30},
     echo=False,
 )
