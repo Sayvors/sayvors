@@ -133,9 +133,13 @@ export default function UsagePage() {
     queryKey: queryKeys.usage.summary(days),
     queryFn: () => getUsageSummary(days),
     staleTime: 30 * 1000,
+    // Keep the current period's cards mounted while the next period loads.
+    // Swapping the whole page to a skeleton on every period change caused a
+    // full relayout (and an occasional doubled frame on iPad Safari).
+    placeholderData: (previous) => previous,
   });
   const data = summaryQuery.data ?? null;
-  const loading = summaryQuery.isPending;
+  const loading = summaryQuery.isPending && data === null;
   const error = summaryQuery.isError
     ? summaryQuery.error instanceof Error
       ? summaryQuery.error.message
@@ -187,9 +191,9 @@ export default function UsagePage() {
         </div>
 
         {loading ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-24 animate-pulse rounded-[8px] border-2 border-white bg-white/60 dark:border-fog/[0.06] dark:bg-fog/[0.04]" />
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-[93px] rounded-[8px] border-2 border-white bg-white/60 dark:border-fog/[0.06] dark:bg-fog/[0.04]" />
             ))}
           </div>
         ) : error ? (
