@@ -92,7 +92,7 @@ async def test_worker_crawls_only_selected_pages(monkeypatch):
 
     monkeypatch.setattr("app.modules.rag.crawler._conditional_fetch", site)
     monkeypatch.setattr("app.modules.rag.crawler._fetch_robots_text", lambda url: site(url, etag=None, last_modified=None)[2].decode("utf-8", errors="ignore"))
-    monkeypatch.setattr("app.core.http.resolve_public_ips", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr("app.core.http.resolve_public_ips", lambda host, *, allow_mixed=False: ["93.184.216.34"])
 
     source_id, bank_id = await _seed_due_source(selected=["/", "/about"])
 
@@ -132,7 +132,7 @@ async def test_worker_reuses_etag_for_unchanged_pages(monkeypatch):
 
     monkeypatch.setattr("app.modules.rag.crawler._conditional_fetch", site)
     monkeypatch.setattr("app.modules.rag.crawler._fetch_robots_text", lambda url: site(url, etag=None, last_modified=None)[2].decode("utf-8", errors="ignore"))
-    monkeypatch.setattr("app.core.http.resolve_public_ips", lambda host: ["93.184.216.34"])
+    monkeypatch.setattr("app.core.http.resolve_public_ips", lambda host, *, allow_mixed=False: ["93.184.216.34"])
 
     source_id, bank_id = await _seed_due_source(selected=["/"], enabled=True, interval_minutes=60)
 

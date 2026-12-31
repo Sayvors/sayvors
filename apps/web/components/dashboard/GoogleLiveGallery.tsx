@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api-rag";
 import { queryKeys } from "@/lib/query-keys";
 import LogoLoader from "@/components/LogoLoader";
+import TablePagination from "@/components/shared/TablePagination";
 import Modal from "@/components/dashboard/media/Modal";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 
@@ -44,7 +45,9 @@ const CATEGORY_FILTERS: { value: string; label: string }[] = [
   { value: "ADDITIONAL", label: "Additional" },
 ];
 
-export default function GoogleLiveGallery() {
+export default function GoogleLiveGallery({
+  initialBranchId,
+}: { initialBranchId?: string } = {}) {
   const { t } = useI18n();
   const gl = t.googleLive ?? {
     removeTitleOne: "Remove this photo from Google?",
@@ -66,8 +69,13 @@ export default function GoogleLiveGallery() {
   };
   const queryClient = useQueryClient();
   const { groups } = useLocationGroups();
-  const [selectedId, setSelectedId] = useState<string>(ALL_BRANCHES);
+  const [selectedId, setSelectedId] = useState<string>(() =>
+    initialBranchId ? "" : ALL_BRANCHES,
+  );
+  const branchAppliedRef = useRef(false);
   const [category, setCategory] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -97,6 +105,16 @@ export default function GoogleLiveGallery() {
   useEffect(() => {
     if (!loading && locations.length > 0 && !selectedId) setSelectedId(ALL_BRANCHES);
   }, [loading, locations.length, selectedId]);
+
+  // Branch profile context: open on the selected branch's Google gallery.
+  useEffect(() => {
+    if (branchAppliedRef.current || !initialBranchId || loading) return;
+    branchAppliedRef.current = true;
+    const match = locations.find(
+      (loc) => loc.id === initialBranchId || loc.channelId === initialBranchId,
+    );
+    setSelectedId(match ? match.channelId : ALL_BRANCHES);
+  }, [initialBranchId, loading, locations]);
 
   const selectedGroupId = parseGroupValue(selectedId);
   const selectedGroup = selectedGroupId ? groups.find((g) => g.id === selectedGroupId) ?? null : null;
@@ -136,6 +154,12 @@ export default function GoogleLiveGallery() {
   });
 
   const items = useMemo(() => mediaQuery.data ?? [], [mediaQuery.data]);
+  const safePage = Math.min(
+    Math.max(1, page),
+    Math.max(1, Math.ceil(items.length / pageSize)),
+  );
+  const pageStart = (safePage - 1) * pageSize;
+  const pagedItems = items.slice(pageStart, pageStart + pageSize);
   const galleryLoading = mediaQuery.isFetching;
   const error = mediaQuery.error instanceof Error ? mediaQuery.error.message.slice(0, 220) : mediaQuery.error ? "Could not load Google gallery." : null;
   const lastRefresh = mediaQuery.dataUpdatedAt ? new Date(mediaQuery.dataUpdatedAt) : null;
@@ -223,7 +247,7 @@ export default function GoogleLiveGallery() {
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-deep-violet/10 text-[24px]">📍</div>
         <h3 className="mt-4 text-[17px] font-bold text-ink">No Google locations connected</h3>
         <p className="mt-1 text-[13px] text-ink/65">Connect a Google Business Profile location to see live photos.</p>
-        <Link href="/dashboard/channels" className="mt-5 inline-flex rounded-[8px] bg-deep-violet px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)] transition hover:bg-deep-violet/90">Connect Google</Link>
+        <Link href="/dashboard/settings?tab=connections" className="mt-5 inline-flex rounded-[8px] bg-deep-violet px-5 py-2.5 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)] transition hover:bg-deep-violet/90">Connect Google</Link>
       </div>
     );
   }
@@ -296,7 +320,7 @@ export default function GoogleLiveGallery() {
         <div className="relative">
           <select
             value={selectedId}
-            onChange={(e) => { setSelectedId(e.target.value || ALL_BRANCHES); setSelectionMode(false); setSelected(new Set()); }}
+            onChange={(e) => { setSelectedId(e.target.value || ALL_BRANCHES); setSelectionMode(false); setSelected(new Set()); setPage(1); }}
             className="w-72 max-w-full appearance-none rounded-[8px] border border-ink/10 bg-white py-2.5 pl-4 pr-9 text-[13px] font-semibold text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/25 dark:bg-white/[0.04] dark:text-fog"
           >
             <option value={ALL_BRANCHES}>
@@ -328,7 +352,7 @@ export default function GoogleLiveGallery() {
               <button
                 key={c.value || "all"}
                 type="button"
-                onClick={() => setCategory(c.value)}
+                onClick={() => { setCategory(c.value); setPage(1); }}
                 className={`shrink-0 whitespace-nowrap rounded-[8px] px-3.5 py-2 text-[12px] font-bold transition duration-200 active:scale-[0.97] ${active ? "bg-deep-violet text-white shadow-[0_10px_20px_-12px_rgba(61,29,110,0.9)]" : "bg-ink/[0.04] text-ink/65 hover:bg-ink/[0.08] dark:bg-white/[0.06] dark:text-fog/70"}`}
               >
                 {c.label} <span className={active ? "opacity-80" : "opacity-60"}>({count})</span>
@@ -364,8 +388,9 @@ export default function GoogleLiveGallery() {
           </p>
         </div>
       ) : (
+        <>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
-          {items.map((m) => {
+          {pagedItems.map((m) => {
             const key = itemKey(m);
             const isSelected = selected.has(key);
             const isProfile = m.category === "PROFILE";
@@ -436,6 +461,20 @@ export default function GoogleLiveGallery() {
             );
           })}
         </div>
+        <div className="overflow-hidden rounded-[8px] border border-ink/10">
+          <TablePagination
+            total={items.length}
+            page={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            ariaLabel="Live on Google photos"
+          />
+        </div>
+        </>
       )}
 
       {selectionMode && selected.size > 0 && (

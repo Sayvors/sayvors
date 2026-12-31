@@ -434,10 +434,16 @@ def _encode_attribute_value(
         urls = _split_urls(token)
         if not urls or (len(urls) > 1 and not info.get("repeatable")):
             return _INVALID
+        normalized: list[str] = []
         for url in urls:
-            if len(url) > 2048 or not re.match(r"^https?://", url, re.IGNORECASE):
+            # Google rejects plain http:// on URL attributes with
+            # INVALID_ARGUMENT; upgrade instead of failing the whole push.
+            if url.lower().startswith("http://"):
+                url = "https://" + url[len("http://"):]
+            if len(url) > 2048 or not url.lower().startswith("https://"):
                 return _INVALID
-        return {"name": resource, "uriValues": [{"uri": url} for url in urls]}
+            normalized.append(url)
+        return {"name": resource, "uriValues": [{"uri": url} for url in normalized]}
 
     allowed = [
         str(option.get("value"))

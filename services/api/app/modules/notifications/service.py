@@ -50,10 +50,11 @@ async def notify(
 ) -> str | None:
     """Persist one notification row. Returns its id (None on failure).
 
-    The insert runs inside a SAVEPOINT: on failure only the savepoint rolls
-    back. Rolling back the caller's whole session here would expire every
-    ORM object it holds, and the caller's next attribute access would raise
-    MissingGreenlet ("greenlet_spawn has not been called").
+    The insert runs inside a SAVEPOINT, then commits immediately so the FK
+    lock on `users` is released before the caller runs LLM/credit reservation
+    (`SELECT users ... FOR UPDATE` in another session — holding that lock
+    caused 20s+ LockNotAvailableError timeouts on review polls). The session
+    uses expire_on_commit=False, so caller ORM objects stay usable.
     """
     try:
         nid = str(uuid.uuid4())
@@ -69,11 +70,11 @@ async def notify(
         async with db.begin_nested():
             db.add(notification)
             await db.flush()
+        await db.commit()
         return nid
     except Exception as e:
         logger.warning("notify failed (%s): %s", type, e)
         try:
-            # Drop the failed row so the next autoflush doesn't retry it.
             db.expunge(notification)
         except Exception:
             pass

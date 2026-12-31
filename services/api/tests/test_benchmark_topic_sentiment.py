@@ -106,6 +106,39 @@ async def test_refresh_multi_place_batch_no_missing_greenlet(db, monkeypatch):
     assert result["refreshed"] >= 2
 
 
+async def test_outer_session_transaction_closed_before_slow_work(db, monkeypatch):
+    """The outer read transaction must be released before model inference.
+
+    Otherwise Postgres' idle_in_transaction_session_timeout kills the outer
+    connection while per-place sessions run, and the worker crashes when its
+    ``async with async_session()`` block exits.
+    """
+    saved = await service.save_place(
+        db,
+        "11111111-1111-1111-1111-111111111111",
+        place_id="topic-outer-tx",
+        label="Outer tx",
+        review_count=1,
+    )
+    saved.review_topics = []
+    saved.reviews = []
+    await db.commit()
+
+    outer_in_tx = []
+
+    async def _fake_refresh(_place_db, _saved, _window_days):
+        outer_in_tx.append(db.in_transaction())
+        return True
+
+    monkeypatch.setattr(topic_sentiment, "_refresh_saved", _fake_refresh)
+
+    result = await topic_sentiment.refresh_due_topic_sentiment(db, limit=10)
+
+    assert result["places"] >= 1
+    assert outer_in_tx
+    assert all(in_tx is False for in_tx in outer_in_tx)
+
+
 async def test_no_data_place_is_sentineled_and_stops_looping(db, monkeypatch):
     """A place with no reviews must be marked processed, not stay due forever."""
     now = datetime.now(timezone.utc)

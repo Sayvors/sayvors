@@ -153,14 +153,17 @@ async def test_tenant_summary_math(engine, db, usage_factory):
     ])
     await db.commit()
 
-    s = await get_tenant_summary(db, "t1")
+    s = await get_tenant_summary(db, "t1", include_engineering=True)
     assert s["totals"]["calls"] == 2
     assert s["totals"]["total_tokens"] == 450
     assert s["totals"]["prompt_tokens"] == 300
     assert s["totals"]["avg_latency_ms"] == 1500
-    assert len(s["by_model"]) == 1 and s["by_model"][0]["model"] == "groq:oss-120b"
-    assert {p["purpose"] for p in s["by_purpose"]} == {"review_engine.generate", "review_engine.analysis"}
+    assert len(s["engineering"]["by_model"]) == 1 and s["engineering"]["by_model"][0]["model"] == "groq:oss-120b"
+    assert {p["purpose"] for p in s["engineering"]["by_purpose"]} == {"review_engine.generate", "review_engine.analysis"}
     assert len(s["daily"]) == 1 and s["daily"][0]["total_tokens"] == 450
+
+    owner = await get_tenant_summary(db, "t1")
+    assert owner["engineering"] is None
 
 
 async def test_admin_overview_math(engine, db, usage_factory):
@@ -193,7 +196,69 @@ async def test_usage_summary_endpoint(client, db, user_id, usage_factory):
     assert res.status_code == 200, res.text
     data = res.json()
     assert data["totals"]["total_tokens"] == 15
-    assert data["by_model"][0]["model"] == "groq:oss-120b"
+    assert data["owner"]["replies_drafted"] == 0
+    assert data["owner"]["reviews_analysed"] == 0
+    assert data["owner"]["credit_used_cents"] == 0
+    assert data["engineering"] is None
+
+
+async def test_usage_owner_counters_exclude_failed_calls_and_match_ledger(db, user_id):
+    from app.modules.billing.models import BillingEvent
+    from app.modules.llm.usage import get_tenant_summary
+
+    db.add_all([
+        LLMUsageEvent(tenant_id=user_id, provider="groq", model_id="groq:x",
+                      api_model="y", purpose="review_engine.generate", status="ok",
+                      prompt_tokens=100, completion_tokens=50, total_tokens=150, latency_ms=100),
+        LLMUsageEvent(tenant_id=user_id, provider="groq", model_id="groq:x",
+                      api_model="y", purpose="review_engine.generate", status="error",
+                      prompt_tokens=0, completion_tokens=0, total_tokens=0, latency_ms=10),
+    ])
+    db.add(BillingEvent(
+        tenant_id=user_id, kind="ai_usage", status="settled",
+        amount_cents=-5, amount_micro_usd=-50000,
+    ))
+    await db.commit()
+
+    s = await get_tenant_summary(db, user_id)
+    assert s["totals"]["calls"] == 1
+    assert s["totals"]["total_tokens"] == 150
+    assert s["owner"]["credit_used_cents"] == 5
+    assert s["engineering"] is None
+
+
+async def test_usage_summary_engineering_only_for_sayvors_staff(
+    client, db, user_id
+):
+    import jwt
+    from datetime import datetime, timedelta, timezone
+
+    from app.config import settings
+
+    admin_token = jwt.encode(
+        {
+            "sub": "operator-1",
+            "type": "admin",
+            "exp": datetime.now(timezone.utc) + timedelta(minutes=10),
+        },
+        settings.JWT_SECRET,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    res_staff = client.get(
+        "/api/v1/llm/usage/summary?days=30",
+        headers={"host": "localhost"},
+        cookies={settings.ADMIN_COOKIE_NAME: admin_token},
+    )
+    assert res_staff.status_code == 200, res_staff.text
+    assert res_staff.json()["engineering"] is not None
+
+    res_bad = client.get(
+        "/api/v1/llm/usage/summary?days=30",
+        headers={"host": "localhost"},
+        cookies={settings.ADMIN_COOKIE_NAME: "not-a-token"},
+    )
+    assert res_bad.status_code == 200
+    assert res_bad.json()["engineering"] is None
 
 
 async def test_voice_events_excluded_from_token_overviews(db, usage_factory):

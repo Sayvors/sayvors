@@ -221,9 +221,11 @@ function PostedCard({ r, branchName, showBranch }: {
 
 type OutboxTab = "pending" | "posted" | "failed" | "flagged";
 
-export default function OutboxPage() {
+export default function OutboxPage({
+  initialTab = "pending",
+}: { initialTab?: OutboxTab } = {}) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<OutboxTab>("pending");
+  const [tab, setTab] = useState<OutboxTab>(initialTab);
   const [busy, setBusy] = useState<string | null>(null);
   // Verification rewrites reply rows, so it takes `reviews.reply`; a read-only
   // member never sees a button that can only answer 403.

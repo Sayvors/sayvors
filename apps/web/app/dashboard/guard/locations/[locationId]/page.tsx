@@ -751,10 +751,20 @@ function alertChanges(alert: GuardAlertRow): Array<Record<string, unknown>> {
     .slice(0, 5);
 }
 
-export default function GuardLocationPage() {
+export default function GuardLocationPage({
+  channelId,
+  backHref,
+}: {
+  /** Set when rendered inside Protection → Branch changes. */
+  channelId?: string;
+  /** Where the back link leads. Defaults to the Guard hub. */
+  backHref?: string;
+} = {}) {
   const params = useParams<{ locationId: string }>();
   const rawId = params?.locationId;
-  const channelRef = decodeURIComponent(Array.isArray(rawId) ? rawId[0] : rawId || "");
+  const channelRef = decodeURIComponent(
+    channelId || (Array.isArray(rawId) ? rawId[0] : rawId || ""),
+  );
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const localizedOpenStatus = (value: string): string => {
@@ -972,7 +982,7 @@ export default function GuardLocationPage() {
       <div className="team-ui h-full overflow-y-auto">
         <div className="w-full space-y-3 px-4 py-4 sm:px-6 sm:py-6">
           <Link
-            href="/dashboard/guard"
+            href={backHref ?? "/dashboard/guard"}
             className="text-[12px] font-bold text-deep-violet hover:underline"
           >
             ← {copy.back}
@@ -1102,7 +1112,7 @@ export default function GuardLocationPage() {
       <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Link
-            href="/dashboard/guard"
+            href={backHref ?? "/dashboard/guard"}
             className="text-[12px] font-bold text-deep-violet hover:underline"
           >
             ← {copy.back}

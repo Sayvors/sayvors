@@ -24,7 +24,7 @@ def _public_dns_for_crawler_tests(monkeypatch):
     network-free: any host resolves to one public IP (nothing is ever
     actually fetched — the FakeSite fetcher replaces the HTTP layer)."""
     monkeypatch.setattr(
-        "app.core.http.resolve_public_ips", lambda host: ["93.184.216.34"]
+        "app.core.http.resolve_public_ips", lambda host, *, allow_mixed=False: ["93.184.216.34"]
     )
 
 

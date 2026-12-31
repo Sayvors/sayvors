@@ -41,6 +41,7 @@ from .schemas import (
     ConnectImportItemOut,
     ConnectImportProgressOut,
     ConnectImportPublish,
+    ConnectImportEstimateOut,
     ConnectImportSessionOut,
     ConnectImportStart,
     InboxSendRequest,
@@ -612,6 +613,7 @@ async def _import_session_out(
         id=session.id,
         status=session.status,
         scope_days=session.scope_days,
+        draft_choice=session.draft_choice,
         progress=ConnectImportProgressOut(
             total_locations=session.total_locations,
             fetched_locations=session.fetched_locations,
@@ -678,6 +680,29 @@ async def get_google_import_session(
     return await _import_session_out(db, session)
 
 
+@router.get(
+    "/google/import-sessions/{session_id}/estimate",
+    response_model=ConnectImportEstimateOut,
+)
+async def estimate_google_import_session(
+    session_id: str,
+    scope_days: int = Query(180, ge=0),
+    draft_choice: str = Query("no_drafts", max_length=24),
+    ctx: TenantContext = Depends(require_perm("channels.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Count reviews that will get a draft and estimate credit before starting."""
+    from .connect_import import estimate_draft_cost, get_session
+
+    session = await get_session(db, tenant_id_of(ctx.user), session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Import session not found")
+    try:
+        return await estimate_draft_cost(db, session, scope_days, draft_choice)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post(
     "/google/import-sessions/{session_id}/start",
     response_model=ConnectImportSessionOut,
@@ -694,7 +719,9 @@ async def start_google_import_session(
     if session is None:
         raise HTTPException(status_code=404, detail="Import session not found")
     try:
-        session = await start_generation(db, session, int(body.scope_days))
+        session = await start_generation(
+            db, session, int(body.scope_days), body.draft_choice
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return await _import_session_out(db, session)
@@ -1722,6 +1749,7 @@ async def inbox_threads(
     category: str | None = Query(None, max_length=32),
     priority: str | None = Query(None, max_length=16),
     important: bool | None = Query(None),
+    lead_category: str | None = Query(None, max_length=32),
     include_archived: bool = Query(False),
     limit: int = Query(100, ge=1, le=500),
     cursor: str | None = Query(None, max_length=512),
@@ -1745,6 +1773,7 @@ async def inbox_threads(
             category=category,
             priority=priority,
             important=important,
+            lead_category=lead_category,
             visible_channel_ids=ctx.visible_channel_ids(),
         )
     except ValueError:
@@ -2364,6 +2393,19 @@ async def inbox_thread_update_category(
         update(ChannelMessage)
         .where(*conditions)
         .values(category=body.category, priority=body.priority)
+    )
+    # Keep the thread row in step: the inbox filter and server-side counts read
+    # ChannelThread.category/priority, not the per-message rows.
+    thread_values = {"category": body.category.strip().lower()[:32]}
+    if body.priority is not None:
+        thread_values["priority"] = body.priority.strip().lower()[:16]
+    await db.execute(
+        update(ChannelThread)
+        .where(
+            ChannelThread.channel_id == channel_id,
+            ChannelThread.contact_phone_hash == (phone_hash or "__unknown__"),
+        )
+        .values(**thread_values)
     )
     await db.commit()
     return {"channel_id": channel_id, "contact_phone": phone, "category": body.category, "priority": body.priority}
@@ -3593,10 +3635,23 @@ async def get_autoreply_config(
         db.add(config)
         await db.commit()
         await db.refresh(config)
-    return _config_response(config)
+    return await _config_response(config, db)
 
 
-def _config_response(config: AutoReplyConfig) -> AutoReplyConfigResponse:
+async def _tenant_whatsapp_number_for_config(
+    db: AsyncSession, config: AutoReplyConfig
+) -> str | None:
+    from ..review_engine.handoff import tenant_whatsapp_number
+
+    channel = await db.get(Channel, config.channel_id)
+    if channel is None:
+        return None
+    return await tenant_whatsapp_number(db, tenant_id=channel.user_id)
+
+
+async def _config_response(
+    config: AutoReplyConfig, db: AsyncSession
+) -> AutoReplyConfigResponse:
     return AutoReplyConfigResponse(
         channel_id=config.channel_id,
         enabled=config.enabled,
@@ -3617,6 +3672,8 @@ def _config_response(config: AutoReplyConfig) -> AutoReplyConfigResponse:
         promo_max_ctas=config.promo_max_ctas
         if config.promo_max_ctas is not None else 1,
         handoff_link_enabled=bool(getattr(config, "handoff_link_enabled", True)),
+        handoff_link_active=bool(getattr(config, "handoff_link_enabled", True))
+        and bool(await _tenant_whatsapp_number_for_config(db, config)),
         handoff_code_ttl_days=max(
             1, min(30, int(getattr(config, "handoff_code_ttl_days", 1) or 1))
         ),
@@ -3721,7 +3778,7 @@ async def update_autoreply_config(
 
     await db.commit()
     await db.refresh(config)
-    return _config_response(config)
+    return await _config_response(config, db)
 
 
 # ── Review replies ──────────────────────────────────────
@@ -4160,6 +4217,15 @@ async def approve_review_reply(
     except Exception:
         logger.warning("review.replied enqueue failed for %s", reply.review_id)
 
+    # Event hook: Today's materialized attention list is refreshed by the
+    # 5-minute sweep; flag dirty so a reply approval shows up immediately.
+    try:
+        from ..analytics.today_attention import mark_today_attention_dirty
+
+        await mark_today_attention_dirty(db, tenant_id_of(ctx.user))
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", ctx.user.id)
+
     await db.refresh(reply)
     return ReviewReplyResponse(
         id=reply.id,
@@ -4174,6 +4240,76 @@ async def approve_review_reply(
         error=reply.error,
         created_at=reply.created_at.isoformat(),
     )
+
+
+@router.post("/{channel_id}/reviews/{review_id:path}/classify")
+async def classify_review_on_demand(
+    channel_id: str,
+    review_id: str,
+    ctx: TenantContext = Depends(require_perm("reviews.reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Explicitly classify one stored review into a ticket (P2 on-demand path).
+
+    Historical reviews are skipped by automatic classification at connection;
+    the owner can still open a ticket for any of them from the Reviews inbox.
+    """
+    from ..analytics.models import ReviewInsight
+    from ..analytics.today_attention import mark_today_attention_dirty
+    from ..channels.meta.lead_engine import normalize_lead_settings
+    from ..review_engine.graph import run_review_pipeline
+    from ..review_engine.schemas import ReviewEngineRequest
+    from ..review_engine.service import _resolve_engine_model
+    from ..users.models import User
+
+    if not ctx.can_edit_channel(channel_id):
+        raise HTTPException(status_code=403, detail="No edit access to this channel")
+    channel = await _get_owned_channel(channel_id, ctx.user, db)
+    insight = (
+        await db.execute(
+            select(ReviewInsight).where(
+                ReviewInsight.channel_id == channel.id,
+                ReviewInsight.review_id == review_id,
+            ).limit(1)
+        )
+    ).scalar_one_or_none()
+    if insight is None:
+        raise HTTPException(status_code=404, detail="Review not found")
+    try:
+        urow = (await db.execute(
+            select(User.lead_settings).where(User.id == channel.user_id)
+        )).scalar_one_or_none()
+        subcats = normalize_lead_settings(urow).get("review_issue_subcategories") or []
+    except Exception:
+        subcats = []
+    try:
+        model, _ = await _resolve_engine_model(
+            ReviewEngineRequest(rating=insight.rating, channel_id=channel.id),
+            channel.user_id,
+            db,
+        )
+    except Exception:
+        model = None
+    outcome = await run_review_pipeline(
+        db,
+        tenant_id=channel.user_id,
+        channel_id=channel.id,
+        review_id=review_id,
+        rating=insight.rating,
+        review_text=insight.review_text,
+        reviewer_name=insight.reviewer_name,
+        model=model,
+        tenant_subcategories=subcats,
+    )
+    try:
+        await mark_today_attention_dirty(db, channel.user_id)
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", channel.user_id)
+    return {
+        "classified": not bool(outcome.get("classification_error")),
+        "ticket_number": outcome.get("ticket_number"),
+        "error": outcome.get("classification_error"),
+    }
 
 
 @router.post("/{channel_id}/reviews/generate", response_model=ReviewReplyResponse, status_code=status.HTTP_201_CREATED)

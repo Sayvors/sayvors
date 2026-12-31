@@ -463,3 +463,26 @@ async def test_removed_reviews_are_hidden_from_the_default_listing(
     gone, gone_total = await list_insights(db, user_id, channel_id=channel_id, removed=True)
     assert gone_total == 2
     assert {r.review_id for r in gone} == {"reviews/dead1", "reviews/dead2"}
+
+
+@pytest.mark.asyncio
+async def test_list_insights_sorts_newest_review_first_not_newest_import(
+    db, user_id, channel_id
+):
+    from app.modules.analytics.service import list_insights
+
+    # Import inserted the older review last, so ingestion order is the reverse
+    # of the actual review chronology.
+    await _insight(
+        db, user_id, channel_id, "reviews/aug",
+        review_updated_at=datetime(2022, 8, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+    await _insight(
+        db, user_id, channel_id, "reviews/sep",
+        review_updated_at=datetime(2022, 9, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    rows, total = await list_insights(db, user_id, channel_id=channel_id)
+    assert total == 2
+    assert [r.review_id for r in rows] == ["reviews/sep", "reviews/aug"]

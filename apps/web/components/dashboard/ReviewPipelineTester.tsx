@@ -225,7 +225,7 @@ export default function ReviewPipelineTester() {
                 Public review reply preview
               </h4>
               <span className="rounded-[8px] bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
-                Not published
+                Reply is not published
               </span>
             </div>
             {result.reply_preview ? (

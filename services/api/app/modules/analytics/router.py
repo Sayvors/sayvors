@@ -62,6 +62,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 
 
+@router.get("/today/attention")
+async def get_today_attention_feed(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Materialized Today → Needs attention items (one tenant-scoped DB read)."""
+    from .today_attention import get_today_attention
+
+    return await get_today_attention(db, tenant_id_of(user))
+
+
 # ── Review Campaigns (FACT-9) ────────────────────────────────────────────
 
 class CampaignIn(BaseModel):

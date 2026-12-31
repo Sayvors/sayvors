@@ -126,9 +126,9 @@ const COPY = {
       "Adds the sayvors:publish scope: the assistant can REQUEST sends/publishes. Each one still requires your approval in Sayvors before anything runs.",
     createAutoPilot: "Grant all permissions + turn on Auto Pilot",
     createAutoPilotHint:
-      "Shortcut for this new connection: grants all four scopes (read, drafts, ticket actions, publish requests) and turns on every Workspace MCP Auto Pilot area. The feature list above applies to all connections.",
+      "Shortcut for this new connection: grants all four scopes (read, drafts, ticket actions, publish requests) and turns on every Workspace MCP Auto Pilot area. Workspace Auto Pilot settings apply to all connections.",
     scopesLabel: "Permissions for this new connection",
-    scopeLabel: "Locations this connection can access",
+    scopeLabel: "Locations & channels this connection can access",
     scopeHint:
       "Leave all unchecked to allow every location. Select specific locations to restrict this connection to them — every MCP tool and card is then limited to those branches.",
     scopeAll: "All locations",
@@ -181,6 +181,9 @@ const COPY = {
     usageTopTools: "Top tools",
     usageLastCall: "Last call",
     create: "Create connection",
+    newConnection: "New connection",
+    configure: "Configure",
+    hide: "Hide",
     creating: "Creating…",
     tokenOnce: "Copy this now - it is shown once and never again.",
     copy: "Copy",
@@ -238,9 +241,9 @@ const COPY = {
       "يضيف صلاحية sayvors:publish: يمكن للمساعد طلب الإرسال/النشر فقط. كل طلب يحتاج موافقتك في Sayvors قبل التنفيذ.",
     createAutoPilot: "منح كل الصلاحيات + تفعيل الطيار الآلي",
     createAutoPilotHint:
-      "اختصار لهذا الاتصال الجديد: يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل كل مناطق الطيار الآلي لـ MCP في مساحة العمل. قائمة المناطق أعلاه تنطبق على جميع الاتصالات.",
+      "اختصار لهذا الاتصال الجديد: يمنح الصلاحيات الأربع (القراءة والمسودات وإجراءات التذاكر وطلبات النشر) ويفعّل كل مناطق الطيار الآلي لـ MCP في مساحة العمل. إعدادات الطيار الآلي تنطبق على جميع الاتصالات.",
     scopesLabel: "صلاحيات هذا الاتصال الجديد",
-    scopeLabel: "المواقع التي يمكن لهذا الاتصال الوصول إليها",
+    scopeLabel: "المواقع والقنوات التي يمكن لهذا الاتصال الوصول إليها",
     scopeHint:
       "اتركها كلها غير محددة للسماح بجميع المواقع. اختر مواقع محددة لحصر هذا الاتصال بها — ستُقيَّد جميع أدوات MCP والبطاقات بهذه الفروع.",
     scopeAll: "جميع المواقع",
@@ -294,6 +297,9 @@ const COPY = {
     usageLastCall: "آخر استدعاء",
     create: "إنشاء اتصال",
     creating: "جارٍ الإنشاء…",
+    newConnection: "اتصال جديد",
+    configure: "إعداد",
+    hide: "إخفاء",
     tokenOnce: "انسخه الآن — يُعرض مرة واحدة ولا يعود.",
     copy: "نسخ",
     copied: "تم النسخ",
@@ -362,6 +368,8 @@ export default function McpConnections() {
   const [allowPublish, setAllowPublish] = useState(false);
   const [createAutoPilot, setCreateAutoPilot] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [autoPilotOpen, setAutoPilotOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -542,6 +550,15 @@ export default function McpConnections() {
   }, [confirmId]);
 
   useEffect(() => {
+    if (!createOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) setCreateOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [createOpen, busy]);
+
+  useEffect(() => {
     if (!confirmConnId) return;
     const id = window.setTimeout(() => setConfirmConnId(null), 4000);
     return () => window.clearTimeout(id);
@@ -595,6 +612,7 @@ export default function McpConnections() {
       setAllowPublish(false);
       setCreateAutoPilot(false);
       setScopeIds([]);
+      setCreateOpen(false);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : copy.createFail);
@@ -628,19 +646,11 @@ export default function McpConnections() {
   };
 
   return (
-    <section
-      id="mcp-connections"
-      className="scroll-mt-24 rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.07] dark:bg-ink sm:p-5"
-    >
-      <h3 className="text-[14px] font-semibold text-ink dark:text-fog">{copy.title}</h3>
-      <p className="mt-0.5 max-w-2xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-        {copy.sub}
-      </p>
-
+    <div id="mcp-connections" className="scroll-mt-24 space-y-4">
       {planInactive && (
         <div
           role="status"
-          className="mt-3 max-w-2xl rounded-[8px] border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-100"
+          className="rounded-[8px] border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/25 dark:text-amber-100"
         >
           <p className="font-semibold">{copy.accessInactiveTitle}</p>
           <p className="mt-0.5">{inactiveMessage}</p>
@@ -653,375 +663,274 @@ export default function McpConnections() {
         </div>
       )}
 
-      {error && (
-        <p role="alert" className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
-          {error}
-        </p>
-      )}
-
-      <div
-        className={`mt-3 max-w-2xl rounded-[8px] border p-3 ${
-          autoFeatures.length
-            ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
-            : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
-        }`}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* Connections list */}
+      <section className="rounded-[10px] border border-ink/[0.07] bg-white p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] dark:border-fog/[0.07] dark:bg-ink dark:shadow-none sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="block text-[12px] font-semibold text-ink dark:text-fog">
-              {copy.autoPilotTitle}
-            </span>
-            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-              {copy.autoPilotHint}
-            </span>
+            <h2 className="text-[15px] font-bold text-ink dark:text-fog">{copy.title}</h2>
+            <p className="mt-0.5 max-w-3xl text-[12px] leading-relaxed text-ink/65 dark:text-fog/65">
+              {copy.sub}
+            </p>
           </div>
-          <div className="flex shrink-0 gap-1.5">
-            <button
-              type="button"
-              disabled={settingsLoading || settingsBusy || autoApprove}
-              onClick={() => void saveFeatures([...ALL_FEATURE_KEYS])}
-              className="rounded-[8px] border border-amber-300 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-900/50 dark:bg-ink dark:text-amber-200"
-            >
-              {copy.autoPilotTurnOnAll}
-            </button>
-            <button
-              type="button"
-              disabled={settingsLoading || settingsBusy || autoFeatures.length === 0}
-              onClick={() => void saveFeatures([])}
-              className="rounded-[8px] border border-ink/[0.12] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-ink/70 disabled:opacity-40 dark:border-fog/[0.15] dark:bg-ink dark:text-fog/75"
-            >
-              {copy.autoPilotTurnOffAll}
-            </button>
-          </div>
-        </div>
-        {!settingsLoading && (
-          <span
-            className={`mt-1.5 block text-[10.5px] font-semibold ${
-              autoFeatures.length
-                ? "text-amber-800 dark:text-amber-200"
-                : "text-ink/65 dark:text-fog/65"
-            }`}
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setCreateOpen(true);
+            }}
+            disabled={planInactive}
+            aria-haspopup="dialog"
+            className="inline-flex h-9 shrink-0 items-center rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white shadow-sm transition hover:bg-deep-violet/90 disabled:opacity-40"
           >
-            {autoApprove
-              ? copy.autoPilotOn
-              : autoPartial
-                ? copy.autoPilotPartial
-                    .replace("{n}", String(autoFeatures.length))
-                    .replace("{total}", String(ALL_FEATURE_KEYS.length))
-                : copy.autoPilotOff}
-          </span>
-        )}
-        <div className="mt-2.5 grid gap-1.5 sm:grid-cols-2">
-          {AUTOPILOT_FEATURES.map((feature) => (
-            <label
-              key={feature.key}
-              className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-white/70 p-2 dark:border-fog/[0.1] dark:bg-ink/40"
-            >
-              <input
-                type="checkbox"
-                checked={autoFeatures.includes(feature.key)}
-                disabled={settingsLoading || settingsBusy}
-                onChange={(event) =>
-                  toggleFeature(feature.key, event.target.checked)
-                }
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
-              />
-              <span className="min-w-0">
-                <span className="block text-[11.5px] font-semibold text-ink dark:text-fog">
-                  {copy[feature.labelKey]}
-                </span>
-                <span className="mt-0.5 block text-[10px] leading-relaxed text-ink/65 dark:text-fog/65">
-                  {copy[feature.hintKey]}
-                </span>
-              </span>
-            </label>
-          ))}
+            + {copy.newConnection}
+          </button>
         </div>
-        {settingsError && (
+
+        {error && !createOpen && (
           <p
             role="alert"
-            className="mt-2 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-700 dark:bg-red-950/30 dark:text-red-300"
+            className="mt-3 rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200"
           >
-            {settingsError}
+            {error}
           </p>
         )}
-      </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <label className="block">
-          <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-            {copy.nameLabel}
-          </span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void create();
-            }}
-            placeholder={copy.namePh}
-            maxLength={80}
-            disabled={planInactive}
-            className="h-9 w-[220px] rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 disabled:opacity-50 dark:border-fog/10 dark:bg-ink dark:text-fog"
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() => void create()}
-          disabled={busy || !name.trim() || planInactive}
-          className="h-9 rounded-[8px] bg-deep-violet px-4 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
-        >
-          {busy ? copy.creating : copy.create}
-        </button>
-      </div>
-
-      <div className="mt-3 max-w-2xl">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-            {copy.scopeLabel}
-          </p>
-          <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
-            {scopeIds.length === 0
-              ? copy.scopeAll
-              : copy.scopeSelected.replace("{n}", String(scopeIds.length))}
-          </span>
-        </div>
-        <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-          {copy.scopeHint}
-        </p>
-        {scopeLoading ? (
-          <div className="mt-2 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
-        ) : scopeError ? (
-          <p className="mt-2 rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900/50">
-            {scopeError}
-          </p>
-        ) : scopeOptions.length > 0 ? (
-          <div className="mt-2 grid max-h-44 gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2">
-            {scopeOptions.map((channel) => (
-              <label
-                key={channel.id}
-                className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
-              >
-                <input
-                  type="checkbox"
-                  checked={scopeIds.includes(channel.id)}
-                  onChange={(event) =>
-                    setScopeIds((prev) =>
-                      event.target.checked
-                        ? [...new Set([...prev, channel.id])]
-                        : prev.filter((id) => id !== channel.id),
-                    )
-                  }
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
-                    {channel.name}
-                  </span>
-                  <span className="block text-[9.5px] uppercase tracking-wide text-ink/65 dark:text-fog/65">
-                    {channel.platform.replace("_", " ")} · {channel.status}
-                  </span>
-                </span>
-              </label>
-            ))}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="mt-2 max-w-2xl">
-        <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-          {copy.scopesLabel}
-        </p>
-      </div>
-      <div className="max-w-2xl space-y-1.5">
-        <label
-          className={`flex cursor-pointer items-start gap-2 rounded-[8px] border p-2.5 ${
-            createAutoPilot
-              ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
-              : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={createAutoPilot}
-            onChange={(event) => setCreateAutoPilot(event.target.checked)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-          />
-          <span className="min-w-0">
-            <span className="block text-[12px] font-semibold text-ink dark:text-fog">
-              {copy.createAutoPilot}
-            </span>
-            <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-              {copy.createAutoPilotHint}
-            </span>
-          </span>
-        </label>
-        {[
-          {
-            checked: allowDrafts,
-            set: setAllowDrafts,
-            label: copy.allowDrafts,
-            hint: copy.allowDraftsHint,
-          },
-          {
-            checked: allowWrite,
-            set: setAllowWrite,
-            label: copy.allowWrite,
-            hint: copy.allowWriteHint,
-          },
-          {
-            checked: allowPublish,
-            set: setAllowPublish,
-            label: copy.allowPublish,
-            hint: copy.allowPublishHint,
-          },
-        ].map((item) => (
-          <label
-            key={item.label}
-            className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
-          >
-            <input
-              type="checkbox"
-              checked={createAutoPilot || item.checked}
-              disabled={createAutoPilot}
-              onChange={(event) => item.set(event.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
-            />
-            <span className="min-w-0">
-              <span className="block text-[12px] font-semibold text-ink dark:text-fog">
-                {item.label}
-              </span>
-              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-                {item.hint}
-              </span>
-            </span>
-          </label>
-        ))}
-      </div>
-
-      {created && (
-        <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3">
-          <p className="text-[11.5px] font-bold text-deep-violet">{copy.tokenOnce}</p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[12px] text-ink dark:bg-ink dark:text-fog">
-              {created.token}
-            </code>
-            <button
-              type="button"
-              onClick={() => void copyValue(created.token, "token")}
-              className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
-            >
-              {copied === "token" ? copy.copied : copy.copy}
-            </button>
-          </div>
-          <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-            {copy.url}
-          </p>
-          <div className="mt-1 flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2 py-1.5 font-sans text-[11.5px] text-ink dark:bg-ink dark:text-fog">
-              {created.mcp_url}
-            </code>
-            <button
-              type="button"
-              onClick={() => void copyValue(created.mcp_url, "url")}
-              className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
-            >
-              {copied === "url" ? copy.copied : copy.copy}
-            </button>
-          </div>
-          <div className="mt-3 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2.5 dark:border-fog/[0.1] dark:bg-ink">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-                  {copy.museNoteTitle}
-                </p>
-                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-                  {copy.museNote}
-                </p>
-              </div>
+        {created && (
+          <div className="mt-4 rounded-[8px] border border-deep-violet/25 bg-deep-violet/[0.05] p-3.5">
+            <p className="text-[12px] font-bold text-deep-violet">{copy.tokenOnce}</p>
+            <div className="mt-2 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2.5 py-1.5 font-sans text-[12px] text-ink dark:bg-ink dark:text-fog">
+                {created.token}
+              </code>
               <button
                 type="button"
-                onClick={() =>
-                  void copyValue(musePrompt(created.mcp_url, created.token), "muse")
-                }
-                className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-deep-violet/90"
+                onClick={() => void copyValue(created.token, "token")}
+                className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
               >
-                {copied === "muse" ? copy.copied : copy.copyMusePrompt}
+                {copied === "token" ? copy.copied : copy.copy}
               </button>
             </div>
+            <p className="mt-2 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+              {copy.url}
+            </p>
+            <div className="mt-1 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-[8px] bg-white px-2.5 py-1.5 font-sans text-[11.5px] text-ink dark:bg-ink dark:text-fog">
+                {created.mcp_url}
+              </code>
+              <button
+                type="button"
+                onClick={() => void copyValue(created.mcp_url, "url")}
+                className="shrink-0 rounded-[8px] border border-deep-violet/30 px-3 py-1.5 text-[11.5px] font-semibold text-deep-violet"
+              >
+                {copied === "url" ? copy.copied : copy.copy}
+              </button>
+            </div>
+            <div className="mt-3 rounded-[8px] border border-ink/[0.08] bg-white px-3 py-2.5 dark:border-fog/[0.1] dark:bg-ink">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                    {copy.museNoteTitle}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+                    {copy.museNote}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void copyValue(musePrompt(created.mcp_url, created.token), "muse")
+                  }
+                  className="shrink-0 rounded-[8px] bg-deep-violet px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:bg-deep-violet/90"
+                >
+                  {copied === "muse" ? copy.copied : copy.copyMusePrompt}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {rows === null ? (
-        <div className="mt-4 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
-      ) : rows.length === 0 ? (
-        <p className="mt-3 rounded-[8px] bg-ink/[0.03] px-3 py-4 text-center text-[12px] text-ink/65 dark:bg-fog/[0.05] dark:text-fog/65">
-          {copy.empty}
-        </p>
-      ) : (
-        <ul className="mt-3 divide-y divide-ink/[0.06] dark:divide-fog/[0.08]">
-          {rows.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center gap-2 py-2.5">
-              <span className="min-w-[10rem] flex-1">
-                <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
-                  {row.name}{" "}
-                  <span className="font-sans text-[10.5px] font-normal text-ink/65 dark:text-fog/65">
-                    {row.prefix}…
+        {rows === null ? (
+          <div
+            className="mt-4 h-16 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]"
+            aria-hidden
+          />
+        ) : rows.length === 0 ? (
+          <p className="mt-4 rounded-[8px] border border-dashed border-ink/[0.12] bg-[var(--ui-sunken)]/40 px-3 py-6 text-center text-[12px] text-ink/65 dark:border-fog/[0.1] dark:bg-fog/[0.04] dark:text-fog/65">
+            {copy.empty}
+          </p>
+        ) : (
+          <ul className="mt-4 divide-y divide-ink/[0.06] overflow-hidden rounded-[8px] border border-ink/[0.08] dark:divide-fog/[0.08] dark:border-fog/[0.1]">
+            {rows.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-wrap items-center gap-3 px-3.5 py-3 transition hover:bg-ink/[0.02] dark:hover:bg-fog/[0.03]"
+              >
+                <span className="min-w-[12rem] flex-1">
+                  <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
+                    {row.name}{" "}
+                    <span className="font-sans text-[10.5px] font-normal text-ink/65 dark:text-fog/65">
+                      {row.prefix}…
+                    </span>
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] text-ink/65 dark:text-fog/65">
+                    {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
+                    {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))} ·{" "}
+                    {(row.scopes?.length ? row.scopes : ["sayvors:read"])
+                      .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
+                      .join(", ")}
+                  </span>
+                  <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
+                    {copy.tokenScopeLine.replace("{value}", scopeText(row.channel_scope))}
                   </span>
                 </span>
-                <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
-                  {copy.created.replace("{when}", when(row.created_at, copy.never))} ·{" "}
-                  {copy.lastUsed.replace("{when}", when(row.last_used_at, copy.never))} ·{" "}
-                  {(row.scopes?.length ? row.scopes : ["sayvors:read"])
-                    .map((scope) => scopeShortLabel(scope, locale === "ar" ? "ar" : "en"))
-                    .join(", ")}
-                </span>
-                <span className="block text-[10.5px] text-ink/65 dark:text-fog/65">
-                  {copy.tokenScopeLine.replace("{value}", scopeText(row.channel_scope))}
-                </span>
-              </span>
-              <span
-                className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${
-                  row.revoked_at
-                    ? "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
-                    : "bg-emerald-500/10 text-emerald-600"
-                }`}
-              >
-                {row.revoked_at ? copy.revoked : copy.active}
-              </span>
-              {!row.revoked_at && (
-                <button
-                  type="button"
-                  onClick={() => void revoke(row.id)}
-                  className={`shrink-0 rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${
-                    confirmId === row.id
-                      ? "bg-red-600 text-white"
-                      : "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${
+                    row.revoked_at
+                      ? "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
+                      : "bg-emerald-500/10 text-emerald-600"
                   }`}
                 >
-                  {confirmId === row.id ? copy.reallyRevoke : copy.revoke}
-                </button>
-              )}
-              {confirmId === row.id && (
+                  {row.revoked_at ? copy.revoked : copy.active}
+                </span>
+                {!row.revoked_at && (
+                  <button
+                    type="button"
+                    onClick={() => void revoke(row.id)}
+                    className={`shrink-0 rounded-[8px] px-2.5 py-1 text-[11px] font-semibold transition ${
+                      confirmId === row.id
+                        ? "bg-red-600 text-white"
+                        : "text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                    }`}
+                  >
+                    {confirmId === row.id ? copy.reallyRevoke : copy.revoke}
+                  </button>
+                )}
+                {confirmId === row.id && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmId(null)}
+                    className="text-[11px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
+                  >
+                    {copy.cancel}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-4 rounded-[8px] bg-[var(--ui-sunken)] px-3.5 py-3 text-[11.5px] leading-relaxed text-ink/65 dark:bg-fog/[0.04] dark:text-fog/65">
+          <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+            {copy.howTitle}
+          </p>
+          <ol className="mt-1.5 list-inside list-decimal space-y-0.5">
+            <li>{copy.how1}</li>
+            <li>{copy.how2}</li>
+            <li>{copy.how3}</li>
+          </ol>
+        </div>
+      </section>
+
+      {/* Workspace MCP Auto Pilot */}
+      <section className="rounded-[10px] border border-ink/[0.07] bg-white p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] dark:border-fog/[0.07] dark:bg-ink dark:shadow-none sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-ink dark:text-fog">
+              {copy.autoPilotTitle}
+              <span
+                className={`rounded-full px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide ${
+                  autoFeatures.length
+                    ? "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                    : "bg-ink/[0.05] text-ink/65 dark:bg-fog/[0.06] dark:text-fog/65"
+                }`}
+              >
+                {autoApprove
+                  ? copy.autoPilotOn
+                  : autoPartial
+                    ? copy.autoPilotPartial
+                        .replace("{n}", String(autoFeatures.length))
+                        .replace("{total}", String(ALL_FEATURE_KEYS.length))
+                    : copy.autoPilotOff}
+              </span>
+            </h2>
+            <p className="mt-0.5 max-w-3xl text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+              {copy.autoPilotHint}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-expanded={autoPilotOpen}
+            onClick={() => setAutoPilotOpen((open) => !open)}
+            className="h-8 shrink-0 rounded-[8px] border border-ink/[0.1] bg-white px-3 text-[11.5px] font-semibold text-ink/70 transition hover:bg-ink/[0.04] dark:border-fog/[0.12] dark:bg-ink dark:text-fog/70 dark:hover:bg-fog/[0.06]"
+          >
+            {autoPilotOpen ? copy.hide : copy.configure}
+          </button>
+        </div>
+        {autoPilotOpen && (
+          <div className="mt-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <div className="flex shrink-0 gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setConfirmId(null)}
-                  className="text-[11px] font-semibold text-ink/65 underline underline-offset-2 dark:text-fog/65"
+                  disabled={settingsLoading || settingsBusy || autoApprove}
+                  onClick={() => void saveFeatures([...ALL_FEATURE_KEYS])}
+                  className="rounded-[8px] border border-amber-300 bg-white px-2.5 py-1 text-[10.5px] font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-900/50 dark:bg-ink dark:text-amber-200"
                 >
-                  {copy.cancel}
+                  {copy.autoPilotTurnOnAll}
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                <button
+                  type="button"
+                  disabled={settingsLoading || settingsBusy || autoFeatures.length === 0}
+                  onClick={() => void saveFeatures([])}
+                  className="rounded-[8px] border border-ink/[0.12] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-ink/70 disabled:opacity-40 dark:border-fog/[0.15] dark:bg-ink dark:text-fog/75"
+                >
+                  {copy.autoPilotTurnOffAll}
+                </button>
+              </div>
+            </div>
+            <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+              {AUTOPILOT_FEATURES.map((feature) => (
+                <label
+                  key={feature.key}
+                  className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)]/50 p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={autoFeatures.includes(feature.key)}
+                    disabled={settingsLoading || settingsBusy}
+                    onChange={(event) =>
+                      toggleFeature(feature.key, event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-[11.5px] font-semibold text-ink dark:text-fog">
+                      {copy[feature.labelKey]}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] leading-relaxed text-ink/65 dark:text-fog/65">
+                      {copy[feature.hintKey]}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            {settingsError && (
+              <p
+                role="alert"
+                className="mt-2 rounded-[8px] bg-red-50 px-2.5 py-1.5 text-[11px] font-medium text-red-700 dark:bg-red-950/30 dark:text-red-300"
+              >
+                {settingsError}
+              </p>
+            )}
+          </div>
+        )}
+      </section>
 
-      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
+      {/* MCP usage */}
+      <section className="rounded-[10px] border border-ink/[0.07] bg-white p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] dark:border-fog/[0.07] dark:bg-ink dark:shadow-none sm:p-5">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-            {copy.usageTitle}
-          </p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
+          <h2 className="text-[15px] font-bold text-ink dark:text-fog">{copy.usageTitle}</h2>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
             {copy.usageSub}
           </p>
         </div>
@@ -1134,13 +1043,12 @@ export default function McpConnections() {
             )}
           </div>
         ) : null}
-      </div>
+      </section>
 
-      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-          {copy.connectedTitle}
-        </p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
+      {/* Connected AI apps (OAuth) */}
+      <section className="rounded-[10px] border border-ink/[0.07] bg-white p-4 shadow-[0_16px_40px_-36px_rgba(26,18,48,0.5)] dark:border-fog/[0.07] dark:bg-ink dark:shadow-none sm:p-5">
+        <h2 className="text-[15px] font-bold text-ink dark:text-fog">{copy.connectedTitle}</h2>
+        <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
           {copy.connectedSub}
         </p>
         {connectionsError && (
@@ -1161,11 +1069,11 @@ export default function McpConnections() {
             {copy.connectedEmpty}
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-ink/[0.06] dark:divide-fog/[0.08]">
+          <ul className="mt-2 divide-y divide-ink/[0.06] overflow-hidden rounded-[8px] border border-ink/[0.08] dark:divide-fog/[0.08] dark:border-fog/[0.1]">
             {connections.map((conn) => (
               <li
                 key={conn.id}
-                className="flex flex-wrap items-center gap-2 py-2.5"
+                className="flex flex-wrap items-center gap-2 px-3.5 py-3"
               >
                 <span className="min-w-[10rem] flex-1">
                   <span className="block truncate text-[12.5px] font-semibold text-ink dark:text-fog">
@@ -1217,18 +1125,214 @@ export default function McpConnections() {
             ))}
           </ul>
         )}
-      </div>
+      </section>
 
-      <div className="mt-4 border-t border-ink/[0.06] pt-3 dark:border-fog/[0.08]">
-        <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
-          {copy.howTitle}
-        </p>
-        <ol className="mt-1.5 list-inside list-decimal space-y-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-          <li>{copy.how1}</li>
-          <li>{copy.how2}</li>
-          <li>{copy.how3}</li>
-        </ol>
-      </div>
-    </section>
+      {/* Create connection dialog */}
+      {createOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-ink/50 p-4"
+          role="presentation"
+          onClick={() => {
+            if (!busy) setCreateOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mcp-create-title"
+            onClick={(event) => event.stopPropagation()}
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[12px] border border-ink/[0.07] bg-[var(--ui-surface)] shadow-2xl dark:border-fog/[0.07]"
+          >
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-ink/[0.06] px-4 py-3 dark:border-fog/[0.08] sm:px-5">
+              <div className="min-w-0">
+                <h2 id="mcp-create-title" className="text-[15px] font-bold text-ink dark:text-fog">
+                  {copy.create}
+                </h2>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+                  {copy.sub}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                disabled={busy}
+                aria-label={copy.cancel}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-[18px] leading-none text-ink/60 transition hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40 dark:text-fog/60 dark:hover:bg-fog/[0.06] dark:hover:text-fog"
+              >
+                ×
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+              {error && (
+                <p role="alert" className="rounded-[8px] bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 ring-1 ring-red-200">
+                  {error}
+                </p>
+              )}
+              <label className="block">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                  {copy.nameLabel}
+                </span>
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void create();
+                  }}
+                  placeholder={copy.namePh}
+                  maxLength={80}
+                  disabled={planInactive}
+                  className="h-9 w-full rounded-[8px] border border-ink/10 bg-white px-3 text-[12.5px] text-ink outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-ink/20 disabled:opacity-50 dark:border-fog/10 dark:bg-ink dark:text-fog"
+                />
+              </label>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                    {copy.scopeLabel}
+                  </p>
+                  <span className="rounded-full bg-ink/[0.05] px-2 py-0.5 text-[10px] font-semibold text-ink/65 dark:bg-fog/[0.08] dark:text-fog/60">
+                    {scopeIds.length === 0
+                      ? copy.scopeAll
+                      : copy.scopeSelected.replace("{n}", String(scopeIds.length))}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+                  {copy.scopeHint}
+                </p>
+                {scopeLoading ? (
+                  <div className="mt-2 h-12 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-hidden />
+                ) : scopeError ? (
+                  <p className="mt-2 rounded-[8px] bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700 ring-1 ring-red-200 dark:bg-red-950/30 dark:text-red-300 dark:ring-red-900/50">
+                    {scopeError}
+                  </p>
+                ) : scopeOptions.filter((channel) => channel.status === "active").length > 0 ? (
+                  <div className="mt-2 grid max-h-52 gap-1.5 overflow-y-auto pe-1 sm:grid-cols-2">
+                    {scopeOptions
+                      .filter((channel) => channel.status === "active")
+                      .map((channel) => (
+                      <label
+                        key={channel.id}
+                        className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={scopeIds.includes(channel.id)}
+                          onChange={(event) =>
+                            setScopeIds((prev) =>
+                              event.target.checked
+                                ? [...new Set([...prev, channel.id])]
+                                : prev.filter((id) => id !== channel.id),
+                            )
+                          }
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-[11.5px] font-semibold text-ink dark:text-fog">
+                            {channel.name}
+                          </span>
+                          <span className="block text-[9.5px] uppercase tracking-wide text-ink/65 dark:text-fog/65">
+                            {channel.platform.replace("_", " ")} · {channel.status}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              <div>
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-ink-2)]">
+                  {copy.scopesLabel}
+                </p>
+                <div className="space-y-1.5">
+                  <label
+                    className={`flex cursor-pointer items-start gap-2 rounded-[8px] border p-2.5 ${
+                      createAutoPilot
+                        ? "border-amber-300 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/25"
+                        : "border-ink/[0.08] bg-[var(--ui-sunken)] dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={createAutoPilot}
+                      onChange={(event) => setCreateAutoPilot(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+                        {copy.createAutoPilot}
+                      </span>
+                      <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+                        {copy.createAutoPilotHint}
+                      </span>
+                    </span>
+                  </label>
+                  {[
+                    {
+                      checked: allowDrafts,
+                      set: setAllowDrafts,
+                      label: copy.allowDrafts,
+                      hint: copy.allowDraftsHint,
+                    },
+                    {
+                      checked: allowWrite,
+                      set: setAllowWrite,
+                      label: copy.allowWrite,
+                      hint: copy.allowWriteHint,
+                    },
+                    {
+                      checked: allowPublish,
+                      set: setAllowPublish,
+                      label: copy.allowPublish,
+                      hint: copy.allowPublishHint,
+                    },
+                  ].map((item) => (
+                    <label
+                      key={item.label}
+                      className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ink/[0.08] bg-[var(--ui-sunken)] p-2.5 dark:border-fog/[0.1] dark:bg-fog/[0.04]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={createAutoPilot || item.checked}
+                        disabled={createAutoPilot}
+                        onChange={(event) => item.set(event.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#3D1D6E] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40 disabled:opacity-50"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[12px] font-semibold text-ink dark:text-fog">
+                          {item.label}
+                        </span>
+                        <span className="mt-0.5 block text-[10.5px] leading-relaxed text-ink/65 dark:text-fog/65">
+                          {item.hint}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-ink/[0.06] bg-[var(--ui-surface)] px-4 py-3 dark:border-fog/[0.08] sm:px-5">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                disabled={busy}
+                className="rounded-[8px] border border-ink/[0.1] px-3.5 py-2 text-[12px] font-semibold text-ink/70 disabled:opacity-40 dark:border-fog/[0.12] dark:text-fog/70"
+              >
+                {copy.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => void create()}
+                disabled={busy || !name.trim() || planInactive}
+                className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
+              >
+                {busy ? copy.creating : copy.create}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -366,6 +366,11 @@ async def refresh_due_topic_sentiment(
     if not pending_ids:
         return {"places": 0, "refreshed": 0}
 
+    # The query above opened a transaction on the outer session. Close it before
+    # the per-place loop: the slow work (LLM + ONNX inference) can exceed the
+    # DB idle-in-transaction timeout, and the outer connection would be killed
+    # before the worker's ``async with async_session()`` block closes it.
+    await db.commit()
     session_factory = async_sessionmaker(db.bind, expire_on_commit=False)
     refreshed = 0
     for place_id in pending_ids:

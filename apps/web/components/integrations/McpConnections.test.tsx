@@ -184,9 +184,7 @@ describe("MCP Auto Pilot features", () => {
     expect(
       await screen.findByText("Workspace MCP Auto Pilot"),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Permissions for this new connection"),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Configure" }));
     const reviews = await screen.findByRole("checkbox", {
       name: /^Review replies/,
     });
@@ -268,14 +266,25 @@ describe("MCP connections create form", () => {
       "href",
       "/dashboard/plans",
     );
-    expect(screen.getByPlaceholderText("e.g. ChatGPT")).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Create connection" }),
+      screen.getByRole("button", { name: /New connection/ }),
     ).toBeDisabled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  async function openCreateDialog() {
+    fireEvent.click(
+      await screen.findByRole("button", { name: /New connection/ }),
+    );
+    return screen.findByRole("dialog", { name: "Create connection" });
+  }
 
   it("autopilot grants every scope and turns on Auto Pilot with one click", async () => {
     render(<McpConnections />);
+    await openCreateDialog();
+    expect(
+      screen.getByText("Permissions for this new connection"),
+    ).toBeInTheDocument();
     const nameInput = await screen.findByPlaceholderText("e.g. ChatGPT");
     fireEvent.change(nameInput, { target: { value: "Muse" } });
 
@@ -321,6 +330,7 @@ describe("MCP connections create form", () => {
 
   it("creates a branch-scoped token when a location is selected", async () => {
     render(<McpConnections />);
+    await openCreateDialog();
     const nameInput = await screen.findByPlaceholderText("e.g. ChatGPT");
     fireEvent.change(nameInput, { target: { value: "Malaz Muse" } });
     const branch = await screen.findByRole("checkbox", {
@@ -346,6 +356,7 @@ describe("MCP connections create form", () => {
 
   it("unchecking autopilot restores the manual scope selection", async () => {
     render(<McpConnections />);
+    await openCreateDialog();
     const nameInput = await screen.findByPlaceholderText("e.g. ChatGPT");
     fireEvent.change(nameInput, { target: { value: "Claude" } });
 

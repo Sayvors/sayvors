@@ -178,6 +178,26 @@ def categorize_message(
             return "feedback", "normal"
         return "feedback", "low"
 
+    # Conservative spam signals for chat messages. These are phrases and link
+    # patterns that a real customer asking about a business does not send;
+    # false positives would hide genuine leads behind the Spam inbox filter.
+    spam_phrases = (
+        "crypto giveaway",
+        "free money",
+        "click here to claim",
+        "earn $",
+        "buy followers",
+        "buy likes",
+        "lottery winner",
+        "guaranteed profit",
+        "free gift card",
+        "send your otp",
+        "verify your account now",
+        "work from home and earn",
+    )
+    if any(phrase in text for phrase in spam_phrases) or text.count("http") >= 2:
+        return "spam", "low"
+
     # Keyword-based heuristics for chat messages.
     complaint_words = {
         "complaint", "issue", "problem", "broken", "not working",
@@ -2973,7 +2993,11 @@ THREAD_PAGE_SORTS = frozenset({"pinned", "recent", "important", "messages"})
 
 
 def _thread_row_matches(
-    row: dict, category: str | None, priority: str | None, important: bool | None
+    row: dict,
+    category: str | None,
+    priority: str | None,
+    important: bool | None,
+    lead_category: str | None = None,
 ) -> bool:
     if category and (row.get("category") or "normal").strip().lower() != category.strip().lower():
         return False
@@ -2981,7 +3005,38 @@ def _thread_row_matches(
         return False
     if important is not None and bool(row.get("important")) is not important:
         return False
+    if lead_category and (row.get("lead_category") or "").strip().lower() != lead_category.strip().lower():
+        return False
     return True
+
+
+_LEAD_FILTER_CHUNK = 500
+
+
+async def _lead_category_thread_pairs(
+    db, tenant_id: str, lead_category: str
+) -> set[tuple[str, str]]:
+    """(channel_id, contact_phone_hash) pairs for leads in one category.
+
+    Lead.contact_id holds the plaintext contact while ChannelThread stores
+    only its hash. Hashing the matched leads here lets the thread query stay
+    in SQL with bounded IN clauses instead of paging unrelated threads.
+    """
+    rows = (
+        await db.execute(
+            select(Lead.channel_id, Lead.contact_id).where(
+                Lead.tenant_id == tenant_id,
+                Lead.merged_into_id.is_(None),
+                func.lower(func.coalesce(Lead.category, ""))
+                == lead_category.strip().lower(),
+            )
+        )
+    ).all()
+    return {
+        (channel_id, hash_contact_phone(contact_id))
+        for channel_id, contact_id in rows
+        if contact_id
+    }
 
 
 def _iso_ts(value: object) -> float:
@@ -3002,6 +3057,7 @@ async def list_inbox_threads_page(
     category: str | None = None,
     priority: str | None = None,
     important: bool | None = None,
+    lead_category: str | None = None,
     platform: str | None = None,
     visible_channel_ids: set[str] | None = None,
     sort: str = "pinned",
@@ -3057,7 +3113,7 @@ async def list_inbox_threads_page(
         rows = [
             r
             for r in rows
-            if _thread_row_matches(r, category, priority, important)
+            if _thread_row_matches(r, category, priority, important, lead_category)
         ]
         if sort == "important":
             rows.sort(
@@ -3094,6 +3150,25 @@ async def list_inbox_threads_page(
     if important is not None:
         importance = _thread_importance_expr()
         filters.append(importance if important else ~importance)
+    if lead_category and lead_category.strip():
+        pairs = sorted(
+            await _lead_category_thread_pairs(
+                db, tenant_id_of(user), lead_category
+            )
+        )
+        if not pairs:
+            return [], 0, None
+        # Bounded IN clauses keep the query plan stable for large lead sets.
+        filters.append(
+            or_(
+                *[
+                    tuple_(ChannelThread.channel_id, ChannelThread.contact_phone_hash).in_(
+                        pairs[i : i + _LEAD_FILTER_CHUNK]
+                    )
+                    for i in range(0, len(pairs), _LEAD_FILTER_CHUNK)
+                ]
+            )
+        )
     if needle:
         keys = await _search_thread_keys(db, channel_ids, needle)
         if not keys:

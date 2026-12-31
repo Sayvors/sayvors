@@ -1,28 +1,36 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import PublishedPosts from "@/components/dashboard/PublishedPosts";
 import PublishComposer from "@/components/dashboard/publish/PublishComposer";
 import GoogleLiveGallery from "@/components/dashboard/GoogleLiveGallery";
 import RecommendationsPanel from "@/components/dashboard/RecommendationsPanel";
+import FoodicsMenu from "@/components/integrations/FoodicsMenu";
+import FoodicsProducts from "@/components/integrations/FoodicsProducts";
 import { apiFetch } from "@/lib/api-rag";
+import { useI18n } from "@/lib/i18n/I18nProvider";
 import LogoLoader from "@/components/LogoLoader";
 
 type View = "feed" | "compose";
-type Tab = "posts" | "google" | "recommend";
+type Tab = "posts" | "google" | "recommend" | "foodics";
 
 function normalizeTab(v: string | null): Tab {
   if (v === "google") return "google";
   if (v === "recommend") return "recommend";
+  if (v === "foodics" || v === "menu" || v === "products") return "foodics";
   return "posts";
 }
 
 function PostsMediaInner() {
+  const { t } = useI18n();
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const [view, setView] = useState<View>("feed");
-  const [tab, setTab] = useState<Tab>(() => normalizeTab(searchParams.get("tab")));
+  const [tab, setTab] = useState<Tab>(() =>
+    normalizeTab(searchParams.get("view") ?? searchParams.get("tab")),
+  );
   const [scheduleDate, setScheduleDate] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // The recommendation the draft came from: marked published only after the
@@ -32,8 +40,14 @@ function PostsMediaInner() {
   const changeTab = (next: Tab) => {
     setTab(next);
     const params = new URLSearchParams(searchParams.toString());
-    params.set("tab", next);
-    router.replace(`/dashboard/posts-media?${params.toString()}`, { scroll: false });
+    if (pathname.startsWith("/dashboard/growth")) {
+      params.set("tab", "content");
+      params.set("view", next);
+      router.replace(`/dashboard/growth?${params.toString()}`, { scroll: false });
+    } else {
+      params.set("tab", next);
+      router.replace(`/dashboard/posts-media?${params.toString()}`, { scroll: false });
+    }
   };
 
   if (view === "compose") {
@@ -117,20 +131,30 @@ function PostsMediaInner() {
                   </svg>
                 ),
               },
-            ] as const).map((t) => (
+              {
+                key: "foodics",
+                label: t.ia.menuProducts,
+                icon: (
+                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                    <path d="M5 4h14v16H5z" strokeLinejoin="round" />
+                    <path d="M8 8h8M8 12h8M8 16h5" strokeLinecap="round" />
+                  </svg>
+                ),
+              },
+            ] as const).map((item) => (
               <button
-                key={t.key}
+                key={item.key}
                 type="button"
-                onClick={() => changeTab(t.key)}
-                aria-current={tab === t.key ? "page" : undefined}
+                onClick={() => changeTab(item.key)}
+                aria-current={tab === item.key ? "page" : undefined}
                 className={`flex items-center gap-2 rounded-[8px] px-5 py-2 text-[13px] font-bold transition duration-200 active:translate-y-0.5 active:scale-[0.98] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-deep-violet/40 ${
-                  tab === t.key
+                  tab === item.key
                     ? "bg-white text-deep-violet shadow-[0_8px_18px_-12px_rgba(61,29,110,0.55)] dark:bg-fog/10 dark:text-fog"
                     : "text-ink/65 hover:bg-ink/[0.03] hover:text-ink dark:text-fog/65"
                 }`}
               >
-                {t.icon}
-                {t.label}
+                {item.icon}
+                {item.label}
               </button>
             ))}
           </nav>
@@ -156,6 +180,11 @@ function PostsMediaInner() {
               setView("compose");
             }}
           />
+        ) : tab === "foodics" ? (
+          <div className="mx-auto w-full max-w-[1320px] space-y-6 px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
+            <FoodicsProducts />
+            <FoodicsMenu />
+          </div>
         ) : (
           <div className="w-full px-4 pb-24 pt-4 sm:px-6 sm:pt-6">
             <GoogleLiveGallery />

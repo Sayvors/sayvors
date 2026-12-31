@@ -181,6 +181,14 @@ def _check_account_settings(
             "/api/v1/profile/preferences",
             {"theme": "light", "language": "en"},
         )
+        # The raw API patch bypasses the UI locale state: if the page read
+        # /auth/me while the language was "ar" it adopted Arabic and saved it
+        # in localStorage. Clear it and reload so the English labels are back.
+        page.evaluate(
+            "() => { try { window.localStorage.removeItem('sayvors.locale'); } catch (e) {} }"
+        )
+        page.reload(wait_until="domcontentloaded", timeout=60000)
+        page.locator("#dashboard-sidebar").wait_for(state="visible", timeout=60000)
         _log("notification toggle, sessions and preferences verified")
 
         # 4) Deletion requires the literal confirmation.

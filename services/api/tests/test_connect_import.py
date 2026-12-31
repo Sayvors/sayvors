@@ -192,7 +192,7 @@ async def test_start_generation_applies_scope_only_to_pending_items(db, user_id,
     db.add_all([recent, old])
     await db.commit()
 
-    await ci.start_generation(db, session, 30)
+    await ci.start_generation(db, session, 30, "shorter_period")
     await db.refresh(session)
     await db.refresh(recent)
     await db.refresh(old)
@@ -315,7 +315,7 @@ async def test_start_generation_retries_failed_items_in_scope(db, user_id, chann
     db.add(failed)
     await db.commit()
 
-    await ci.start_generation(db, session, 180)
+    await ci.start_generation(db, session, 180, "shorter_period")
     await db.refresh(session)
     await db.refresh(failed)
 

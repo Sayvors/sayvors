@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
-QUEUE_HREF = "/dashboard/reviews/issues"
+QUEUE_HREF = "/dashboard/tickets?ticket_status=open"
 
 # Event actions. Stable strings: the browser switches on them.
 CREATED = "created"

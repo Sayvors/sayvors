@@ -15,6 +15,7 @@ behaviours were broken: jobs were inserted as `accepted` (which nothing
 promoted) and the runner's transactions were never committed (so the
 claim evaporated the moment the session closed).
 """
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -213,3 +214,38 @@ async def test_the_reaper_leaves_a_healthy_lease_alone():
     row = await _row(job.id)
     assert row.status == JobStatus.running.value
     assert row.lease_owner == "live-worker"
+
+
+@pytest.mark.asyncio
+async def test_handler_that_completes_itself_is_not_rolled_back(monkeypatch):
+    """A handler calling complete_job() (post.publish, rag.ingest) must stay succeeded.
+
+    The runner's ownership re-check used to autoflush the handler's dirty
+    `status='succeeded'` object before locking, conclude the lease was lost,
+    and roll back a successful publish, leaving the job stuck at 10%.
+    """
+    from app.modules.jobs import runner as runner_module
+    from app.modules.jobs.runner import JobRunner
+    from app.modules.jobs.service import complete_job
+
+    async def _self_completing_handler(job, db):
+        await complete_job(db, job=job, result={"id": "published"})
+        return {"id": "published"}
+
+    monkeypatch.setitem(runner_module.HANDLERS, JobType.post_publish.value, _self_completing_handler)
+    monkeypatch.setattr(runner_module, "async_session", TEST_SESSION)
+    monkeypatch.setattr(JobRunner, "_admit_tenant", lambda self, tenant_id: asyncio.sleep(0, result=True))
+
+    job = await _submit()
+    async with TEST_SESSION() as db:
+        await claim_due_jobs(db, lane="publishing", worker_id="unit-worker", limit=10)
+        await db.commit()
+
+    claimed = await _row(job.id)
+    worker = JobRunner(lane="publishing", worker_id="unit-worker")
+    await worker._process_job(claimed)
+
+    done = await _row(job.id)
+    assert done.status == JobStatus.succeeded.value
+    assert done.result == {"id": "published"}
+    assert done.lease_owner is None

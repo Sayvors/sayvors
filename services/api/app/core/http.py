@@ -51,6 +51,21 @@ class UnsafeUrlError(ValueError):
 
 _LOCAL_NAMES = {"localhost", "localhost.", "local", "local.", "internal", "internal."}
 
+# Google's own CDN hosts serving Business Profile cover/profile images. Behind
+# NAT64/proxy DNS these can resolve to a mix of global and non-global addresses;
+# for these hosts only, drop the non-global addresses rather than rejecting the
+# entire host. Still fail closed when no globally routable IP remains.
+TRUSTED_GOOGLE_MEDIA_HOSTS = frozenset({
+    "lh3.googleusercontent.com",
+    "lh4.googleusercontent.com",
+    "lh5.googleusercontent.com",
+    "lh6.googleusercontent.com",
+})
+
+
+def is_trusted_google_media_host(host: str) -> bool:
+    return (host or "").strip().rstrip(".").lower() in TRUSTED_GOOGLE_MEDIA_HOSTS
+
 
 def assert_public_http_url(url: str) -> str:
     """Validate `url` for server-side fetching. Returns the stripped URL.
@@ -73,12 +88,12 @@ def assert_public_http_url(url: str) -> str:
         raise UnsafeUrlError("URL has no host")
     if host.lower() in _LOCAL_NAMES:
         raise UnsafeUrlError(f"host {host!r} is not public")
-    if not resolve_public_ips(host):
+    if not resolve_public_ips(host, allow_mixed=is_trusted_google_media_host(host)):
         raise UnsafeUrlError(f"host {host!r} resolves to no public IP")
     return cleaned
 
 
-def resolve_public_ips(host: str) -> list[str]:
+def resolve_public_ips(host: str, *, allow_mixed: bool = False) -> list[str]:
     """Return the host's globally routable IPs, or [] if none / unresolvable.
 
     Literal IPs never touch DNS. Every resolved address must be public —
@@ -101,6 +116,10 @@ def resolve_public_ips(host: str) -> list[str]:
             except ValueError:
                 continue
     public = [str(c) for c in candidates if c.is_global and not c.is_multicast]
+    if allow_mixed:
+        # Trusted Google CDN hosts may include NAT64/proxy non-global records;
+        # keep only globally routable addresses, never dial a private one.
+        return public
     if len(public) != len(candidates):
         return []
     return public

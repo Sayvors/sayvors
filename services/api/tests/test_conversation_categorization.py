@@ -143,3 +143,13 @@ def test_a_reviewer_with_no_identity_still_gets_a_thread():
     key = _key(review)
     assert key.startswith("google:")
     assert key != _key(_Review("r-other-id"))
+
+
+def test_clear_spam_is_categorised_as_spam_not_a_complaint():
+    """Spam must be filterable in the inbox without inflating Important."""
+    assert categorize_message("CLICK HERE TO CLAIM your free gift card") == ("spam", "low")
+    assert categorize_message("visit https://a.example and https://b.example") == ("spam", "low")
+    assert is_important("low", "spam") is False
+    # Ordinary customer questions and complaints never trip the spam rule.
+    assert categorize_message("what time do you open") == ("normal", "normal")
+    assert categorize_message("this is a scam, terrible service")[0] == "complaint"

@@ -142,17 +142,17 @@ def _check_ai_visibility_prompts(
         ):
             raise AssertionError("Re-activated prompt did not reappear: " + json.dumps(active))
 
-        # The AI Visibility route is currently a redirect to /dashboard, so the
-        # UI assertion is limited to the API round-trips above (which already
-        # proved the data is real and persisted). The redirect itself is
-        # verified so a future un-hide of the page is caught here.
+        # The AI Visibility route has no page of its own: under the dashboard
+        # IA it redirects to Growth > Visibility (see apps/web/lib/dashboard-redirects.ts).
         page.goto(
             f"{web}/dashboard/ai-visibility",
             wait_until="domcontentloaded",
             timeout=90000,
         )
-        page.wait_for_url(re.compile(r"/dashboard(?:$|\?)"), timeout=30000)
-        _log("AI Visibility route redirects to /dashboard as documented")
+        page.wait_for_url(
+            re.compile(r"/dashboard/growth\?(?=.*tab=visibility)"), timeout=30000
+        )
+        _log("AI Visibility route redirects to /dashboard/growth?tab=visibility")
 
         deleted = _browser_fetch(
             page, "DELETE", f"/api/v1/ai-visibility/prompts/{prompt_id}"

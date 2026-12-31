@@ -48,6 +48,11 @@ const COPY = {
 export default function FoodicsChannelCard() {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
+  // Q8: Foodics is a pilot integration, not a live connection by default.
+  // Keep the card hidden unless the deployment explicitly enables it; the
+  // pilot deep link (/settings?tab=connections&channel=foodics) still works.
+  const enabled = process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED === "true";
+  if (!enabled) return null;
   // undefined = still loading, null = no connection
   const [connection, setConnection] = useState<Connection | null | undefined>(undefined);
   const [lockedFeature, setLockedFeature] = useState<string | null>(null);
@@ -95,7 +100,7 @@ export default function FoodicsChannelCard() {
         <PlanRequiredCard feature={lockedFeature} compact />
       ) : (
       <Link
-        href="/dashboard/channels/foodics"
+        href="/dashboard/settings?tab=connections&channel=foodics&view=settings"
         className="flex items-center gap-3 rounded-[8px] border border-ink/[0.06] bg-white p-4 transition hover:border-deep-violet/30 hover:bg-ink/[0.02] focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-[var(--ui-ink)] dark:border-fog/[0.06] dark:bg-ink dark:hover:bg-fog/[0.04]"
       >
         <span

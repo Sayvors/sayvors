@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SlidingWindowLimiter } from "@/lib/rate-limit";
+import { dashboardRedirect } from "@/lib/dashboard-redirects";
 
 // Best-effort flood protection only. The backend owns auth and API limits.
 // A spoofed X-Forwarded-For can move the bucket, each replica has its own map,
@@ -24,6 +25,16 @@ function clientKey(request: NextRequest): string {
 
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+
+  // Dashboard IA migration: legacy routes keep working via mapped redirects
+  // (new section, tab, view/filter; unknown params preserved). Skip Next's
+  // internal data requests and static assets; they never carry these paths.
+  if (pathname.startsWith("/dashboard")) {
+    const destination = dashboardRedirect(pathname, request.nextUrl.search);
+    if (destination) {
+      return NextResponse.redirect(new URL(destination, request.url));
+    }
+  }
 
   // API routes have their own backend limits; page/RSC and media traffic get
   // separate, generous buckets so one image-heavy page cannot exhaust a

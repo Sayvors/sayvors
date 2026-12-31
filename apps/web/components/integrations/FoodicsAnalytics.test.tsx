@@ -72,7 +72,7 @@ describe("Foodics analytics cards", () => {
     expect(await screen.findByText(/Foodics is not connected yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Connect Foodics" })).toHaveAttribute(
       "href",
-      "/dashboard/channels/foodics",
+      "/dashboard/settings?tab=connections&channel=foodics&view=settings",
     );
     expect(screen.queryByText("Orders today")).not.toBeInTheDocument();
   });

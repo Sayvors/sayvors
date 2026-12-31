@@ -53,7 +53,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
-function ConnectHub() {
+function ConnectHub({ embedded = false }: { embedded?: boolean } = {}) {
   const params = useSearchParams();
   const { t } = useI18n();
   const ch = t.dashboard.channels;
@@ -205,14 +205,16 @@ function ConnectHub() {
   const needsReconnect = googleExpired.length > 0 || (googleActive.length === 0 && googleDisconnected.length > 0);
 
   return (
-    <div className="h-full overflow-y-auto p-4 pb-24 space-y-5 sm:p-6">
+    <div className={embedded ? "space-y-5" : "h-full overflow-y-auto p-4 pb-24 space-y-5 sm:p-6"}>
       <div className="w-full space-y-5">
+      {!embedded && (
       <div>
         <h1 className="text-[20px] font-bold text-ink dark:text-fog">{ch.hub.title}</h1>
         <p className="mt-0.5 text-[13px] text-ink/65 dark:text-fog/65">
           {ch.hub.subtitle}
         </p>
       </div>
+      )}
 
       {activeBanner && (
         <div
@@ -375,10 +377,16 @@ function ConnectHub() {
   );
 }
 
-export default function ChannelsPage() {
+export default function ChannelsPage({
+  embedded = false,
+}: {
+  /** Rendered inside Settings → Connections: drop the hub's own page chrome
+   *  and scroll container so the Settings page scrolls. */
+  embedded?: boolean;
+} = {}) {
   return (
     <Suspense>
-      <ConnectHub />
+      <ConnectHub embedded={embedded} />
     </Suspense>
   );
 }

@@ -53,6 +53,11 @@ MAX_ITEMS = 5000
 
 SCOPE_CHOICES = (30, 180, 365, 0)  # 0 = all time
 DEFAULT_SCOPE_DAYS = 180
+# P2: drafting is opt-in and bounded; old reviews stay in the inbox for later.
+DRAFT_CHOICES = ("no_drafts", "new_only", "shorter_period")
+DEFAULT_DRAFT_CHOICE = "no_drafts"
+SHORTER_PERIOD_DAYS = 30
+FALLBACK_TOKENS_PER_REVIEW = 3500
 
 _GENERATE_GLOBAL_SEMAPHORE = asyncio.Semaphore(GENERATE_GLOBAL)
 
@@ -202,27 +207,134 @@ async def session_items(
     return list(result.scalars().all())
 
 
-async def start_generation(
-    db: AsyncSession, session: ConnectImportSession, scope_days: int
-) -> ConnectImportSession:
-    """Apply the merchant's scope choice and queue draft generation."""
+def _as_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+async def auto_action_cutoff(db: AsyncSession, user_id: str) -> datetime | None:
+    """Cutoff for automatic ticket/alert/draft generation on historical reviews.
+
+    Legacy tenants (no connection import session) keep their existing behavior.
+    Connected tenants only get automatic AI work for reviews updated after the
+    connection (or the last 30 days for `shorter_period`), so a 2022 backfill
+    cannot flood tickets, bell alerts or LLM spend. Older reviews stay in the
+    Reviews inbox and can be classified or drafted on demand.
+    """
+    row = (
+        await db.execute(
+            select(ConnectImportSession)
+            .where(ConnectImportSession.user_id == user_id)
+            .order_by(ConnectImportSession.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    choice = row.draft_choice or DEFAULT_DRAFT_CHOICE
+    connected_at = _as_utc(row.created_at) if row.created_at else datetime.now(timezone.utc)
+    if choice == "shorter_period":
+        # Shorter of the selected import period and the last 30 days.
+        return datetime.now(timezone.utc) - timedelta(days=SHORTER_PERIOD_DAYS)
+    return connected_at
+
+
+def _draft_cutoff(
+    session: ConnectImportSession, scope_days: int, draft_choice: str
+) -> datetime | None:
+    """Cutoff for automatic drafts, derived from the P3 merchant choice.
+
+    `no_drafts` returns a sentinel in the future so no item is queued;
+    `new_only` uses the connection timestamp; `shorter_period` caps drafts
+    to the shorter of the selected scope and SHORTER_PERIOD_DAYS.
+    """
+    if draft_choice == "no_drafts":
+        return datetime.now(timezone.utc) + timedelta(days=36500)
+    if draft_choice == "new_only":
+        return _as_utc(session.created_at) if session.created_at else datetime.now(timezone.utc)
+    if draft_choice == "shorter_period":
+        selected = _cutoff(scope_days)
+        short = datetime.now(timezone.utc) - timedelta(days=SHORTER_PERIOD_DAYS)
+        return max(selected, short) if selected is not None else short
+    raise ValueError(f"Unsupported draft_choice: {draft_choice}")
+
+
+def _draft_count(items: list, cutoff: datetime | None) -> int:
+    return sum(
+        1
+        for item in items
+        if item.status not in ("draft_ready", "published", "publish_failed", "already_replied")
+        and (
+            cutoff is None
+            or item.review_time is None
+            or _as_utc(item.review_time) >= cutoff
+        )
+    )
+
+
+async def estimate_draft_cost(
+    db: AsyncSession,
+    session: ConnectImportSession,
+    scope_days: int,
+    draft_choice: str,
+) -> dict[str, int]:
+    """Show the owner how many reviews get a draft and what it costs first."""
+    from ..billing.budget import RESERVE_CENTS
+    from ..billing.ledger import wallet_micro_usd
+    from ..llm.models import LLMUsageEvent
+
     if scope_days not in SCOPE_CHOICES:
         raise ValueError("scope_days must be one of 30, 180, 365 or 0")
+    if draft_choice not in DRAFT_CHOICES:
+        raise ValueError(f"draft_choice must be one of {', '.join(DRAFT_CHOICES)}")
+    items = await session_items(db, session.id)
+    cutoff = _draft_cutoff(session, scope_days, draft_choice)
+    draft_count = _draft_count(items, cutoff)
+    avg = (
+        await db.execute(
+            select(func.avg(LLMUsageEvent.prompt_tokens + LLMUsageEvent.completion_tokens))
+            .where(LLMUsageEvent.tenant_id == session.user_id)
+        )
+    ).scalar()
+    tokens_per_review = int(avg) if avg and avg > 0 else FALLBACK_TOKENS_PER_REVIEW
+    balance_cents = int((wallet_micro_usd(session.user_id) or 0) // 10000)
+    estimated_credit_cents = draft_count * RESERVE_CENTS
+    return {
+        "draft_count": draft_count,
+        "estimated_tokens": draft_count * tokens_per_review,
+        "estimated_credit_cents": estimated_credit_cents,
+        "wallet_balance_cents": balance_cents,
+        # Upfront budget check: never let a large backfill silently spend the
+        # whole wallet and mark the remaining reviews as failed drafts.
+        "affordable_drafts": min(draft_count, balance_cents // RESERVE_CENTS),
+        "shortfall_cents": max(0, estimated_credit_cents - balance_cents),
+    }
+
+
+async def start_generation(
+    db: AsyncSession,
+    session: ConnectImportSession,
+    scope_days: int,
+    draft_choice: str = DEFAULT_DRAFT_CHOICE,
+) -> ConnectImportSession:
+    """Apply the merchant's scope + draft choice without drafting old reviews."""
+    if scope_days not in SCOPE_CHOICES:
+        raise ValueError("scope_days must be one of 30, 180, 365 or 0")
+    if draft_choice not in DRAFT_CHOICES:
+        raise ValueError(f"draft_choice must be one of {', '.join(DRAFT_CHOICES)}")
     if session.status != "awaiting_scope":
         raise ValueError("This import is not waiting for a scope choice")
 
     session.scope_days = scope_days
-    cutoff = _cutoff(scope_days)
+    session.draft_choice = draft_choice
+    cutoff = _draft_cutoff(session, scope_days, draft_choice)
     items = await session_items(db, session.id)
     for item in items:
-        # `failed` and `outside_scope` rows are re-evaluated too: the merchant
-        # just asked for drafts, and a previous pass that died mid-draft (or a
-        # narrower range chosen on an earlier attempt) must not strand a review
-        # as permanently "nothing to do". Keeping them out made a rerun report
-        # zero work and jump straight to the summary.
+        # Reviews outside the drafting window are retained (not deleted): they
+        # remain visible in the Reviews inbox and can be drafted later one by
+        # one via request_item_generation.
         if item.status not in ("pending", "failed", "outside_scope"):
             continue
-        if cutoff is not None and item.review_time is not None and item.review_time < cutoff:
+        if cutoff is not None and item.review_time is not None and _as_utc(item.review_time) < cutoff:
             item.status = "outside_scope"
         else:
             item.status = "pending"
@@ -230,15 +342,16 @@ async def start_generation(
     session.total_drafts = sum(1 for item in items if item.status == "pending")
     session.drafts_ready = 0
     session.drafts_failed = 0
-    session.status = "generating"
-    label = "your full history" if not scope_days else (
-        "the last 30 days" if scope_days == 30 else
-        "the last 6 months" if scope_days == 180 else
-        "the last 12 months"
-    )
+    session.status = "ready" if draft_choice == "no_drafts" else "generating"
+    label = {
+        "no_drafts": "no automatic drafts",
+        "new_only": "reviews received after connection",
+        "shorter_period": f"the last {SHORTER_PERIOD_DAYS} days",
+    }[draft_choice]
     await _log(
         db, session.id,
-        f"Writing AI replies for {_plural(session.total_drafts, 'review')} from {label}.",
+        f"Queued {_plural(session.total_drafts, 'AI draft')} for {label}. "
+        "Older reviews stay in your Reviews inbox for later replies.",
     )
     session.locked_until = None
     await db.commit()
@@ -784,16 +897,16 @@ async def _generate_one(session_id: str, item_id: str, semaphore: asyncio.Semaph
                         return
                     item.status = "failed"
                     item.error = (
-                        "AI credits are used up. Add credit to keep writing replies."
+                        "AI credits are used up, so the reply is not drafted. Add credit to keep writing replies."
                         if isinstance(e, BudgetExhausted)
-                        else str(e)[:2000]
+                        else f"Reply is not drafted: {str(e)[:1900]}"
                     )
                     await _log(
                         db, session_id,
                         (
-                            f"AI credits are used up, so we couldn't write a reply for {item.reviewer_name or 'a reviewer'}."
+                            f"AI credits are used up, so the reply is not drafted for {item.reviewer_name or 'a reviewer'}."
                             if isinstance(e, BudgetExhausted)
-                            else f"We couldn't write a reply for {item.reviewer_name or 'a reviewer'} yet. You can try again from the list."
+                            else f"The reply is not drafted for {item.reviewer_name or 'a reviewer'} yet. You can try again from the list."
                         ),
                         "warning",
                     )
@@ -876,7 +989,7 @@ async def _generate_phase(db: AsyncSession, session: ConnectImportSession) -> No
             ConnectImportItem.session_id == session.id,
             ConnectImportItem.status == "generating",
         )
-        .values(status="failed", error="Generation interrupted")
+        .values(status="failed", error="Reply is not drafted: generation was interrupted")
     )
     await db.refresh(session)
     session.status = "ready"
@@ -923,7 +1036,7 @@ async def _publish_one(session_id: str, item_id: str, semaphore: asyncio.Semapho
             reply = await db.get(ReviewReply, item.reply_id) if item.reply_id else None
             if channel is None or reply is None:
                 item.status = "publish_failed"
-                item.error = "Draft or channel no longer exists"
+                item.error = "Reply is not published: the draft or channel no longer exists."
                 await db.commit()
                 return
             access_token = decrypt_token(channel.access_token) if channel.access_token else None
@@ -990,15 +1103,15 @@ async def _publish_one(session_id: str, item_id: str, semaphore: asyncio.Semapho
                 if item is None:
                     return
                 item.status = "publish_failed"
-                item.error = str(e)[:2000]
+                item.error = f"Reply is not published: {str(e)[:1900]}"
                 reply = await db.get(ReviewReply, item.reply_id) if item.reply_id else None
                 if reply is not None:
                     reply.status = "failed"
-                    reply.error = str(e)[:2000]
+                    reply.error = item.error
                 await _log(
                     db,
                     session_id,
-                    f"We couldn't post your reply to {item.reviewer_name or 'a reviewer'}. You can try again.",
+                    f"The reply is not published for {item.reviewer_name or 'a reviewer'}. You can try again.",
                     "warning",
                 )
                 await db.commit()
@@ -1048,7 +1161,14 @@ async def _publish_phase(db: AsyncSession, session: ConnectImportSession) -> Non
         ),
         "success" if not failed else "warning",
     )
-    await db.commit()
+    try:
+        from ..analytics.today_attention import mark_today_attention_dirty
+
+        await mark_today_attention_dirty(db, session.user_id)
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", session.user_id)
+    else:
+        await db.commit()
 
 
 async def _write_summary(db: AsyncSession, session: ConnectImportSession) -> None:

@@ -917,7 +917,13 @@ function RoleBuilder({ editing, catalog, onDone }: { editing: TeamRoleOption | n
   );
 }
 
-export default function TeamPage() {
+export default function TeamPage({
+  embedded = false,
+}: {
+  /** Rendered inside Settings → Account & team: drop the page chrome and
+   *  its own scroll container so the Settings page scrolls. */
+  embedded?: boolean;
+} = {}) {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
@@ -1115,13 +1121,29 @@ export default function TeamPage() {
   const inviteableRoles = roles;
 
   return (
-    <div className="team-ui relative h-full space-y-8 overflow-y-auto p-4 pb-24 sm:p-6">
+    <div
+      className={
+        embedded
+          ? "team-ui relative space-y-5"
+          : "team-ui relative h-full space-y-8 overflow-y-auto p-4 pb-24 sm:p-6"
+      }
+    >
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-bold text-[var(--ui-text)]">{tm.title}</h1>
-          <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
-            {tm.sub}
-          </p>
+          <h1
+            className={
+              embedded
+                ? "text-[18px] font-bold text-[var(--ui-text)] sm:text-[20px]"
+                : "text-[20px] font-bold text-[var(--ui-text)]"
+            }
+          >
+            {tm.title}
+          </h1>
+          {!embedded && (
+            <p className="mt-0.5 text-[13px] text-[var(--ui-ink-2)]">
+              {tm.sub}
+            </p>
+          )}
         </div>
         {context && (
           <p className="text-[12px] text-[var(--ui-ink-2)]">
@@ -1134,7 +1156,7 @@ export default function TeamPage() {
       {loading ? (
         <p className="text-[13px] text-[var(--ui-ink-2)]">{tm.loading}</p>
       ) : (
-        <div className="space-y-10">
+        <div className={embedded ? "space-y-4" : "space-y-10"}>
           {notice && (
             <p
               role="status"
@@ -1152,7 +1174,7 @@ export default function TeamPage() {
           )}
 
           {/* Employees (review recognition) */}
-          <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
+          <section className={`ui-panel bg-[var(--ui-surface)] ${embedded ? "p-4 sm:p-5" : "p-8"}`}>
             <h2 className="text-[16px] font-bold text-[var(--ui-text)]">Employees</h2>
             <p className="mt-0.5 text-[12px] text-[var(--ui-ink-2)]">
               Reviews that name an employee are counted for them — see who is working hard under Analytics &rarr; Staff.
@@ -1165,7 +1187,7 @@ export default function TeamPage() {
           </section>
 
           {/* Members */}
-          <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
+          <section className={`ui-panel bg-[var(--ui-surface)] ${embedded ? "p-4 sm:p-5" : "p-8"}`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.membersTitle}</h2>
               <div className="flex items-center gap-2">
@@ -1313,7 +1335,7 @@ export default function TeamPage() {
           </section>
 
           {/* Invite member */}
-          <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
+          <section className={`ui-panel bg-[var(--ui-surface)] ${embedded ? "p-4 sm:p-5" : "p-8"}`}>
             <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.inviteTitle}</h2>
             <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
               {tm.inviteSub}
@@ -1333,7 +1355,7 @@ export default function TeamPage() {
           </section>
 
           {/* Roles */}
-          <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
+          <section className={`ui-panel bg-[var(--ui-surface)] ${embedded ? "p-4 sm:p-5" : "p-8"}`}>
             <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">{tm.rolesTitle}</h2>
             <p className="mt-0.5 text-[11px] text-[var(--ui-ink-2)]">
               {tm.rolesSub}
@@ -1360,7 +1382,7 @@ export default function TeamPage() {
           </section>
 
           {/* Role builder */}
-          <section className={`ui-panel bg-[var(--ui-surface)] p-8`}>
+          <section className={`ui-panel bg-[var(--ui-surface)] ${embedded ? "p-4 sm:p-5" : "p-8"}`}>
             <h2 className="text-[15px] font-semibold text-[var(--ui-text)]">
               {editingRole ? fill(tm.builderEditing, { name: editingRole.name }) : tm.builderTitle}
             </h2>

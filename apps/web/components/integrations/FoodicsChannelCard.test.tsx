@@ -17,7 +17,10 @@ vi.mock("next/link", () => ({
 
 const mockedFetch = vi.mocked(apiFetch);
 
-beforeEach(() => mockedFetch.mockResolvedValue([] as never));
+beforeEach(() => {
+  process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED = "true";
+  mockedFetch.mockResolvedValue([] as never);
+});
 
 afterEach(() => {
   cleanup();
@@ -33,12 +36,18 @@ describe("Foodics row on Channels", () => {
 
     expect(await screen.findByText("MenteE")).toBeInTheDocument();
     expect(screen.getByText("Connected")).toBeInTheDocument();
-    expect(screen.getByRole("link")).toHaveAttribute("href", "/dashboard/channels/foodics");
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/dashboard/settings?tab=connections&channel=foodics&view=settings");
   });
 
   it("shows not connected when there is no connection", async () => {
     render(<FoodicsChannelCard />);
 
     expect(await screen.findByText("Not connected")).toBeInTheDocument();
+  });
+
+  it("is hidden unless the Foodics pilot flag is enabled", () => {
+    delete process.env.NEXT_PUBLIC_FOODICS_CONNECT_ENABLED;
+    const { container } = render(<FoodicsChannelCard />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

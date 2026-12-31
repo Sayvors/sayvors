@@ -5,6 +5,7 @@ per-section failure containment, the provider seam, and the opening-date
 round trip. Live-API verification happens when GBP access lands; until
 then every external shape is asserted exactly as coded.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -204,6 +205,59 @@ async def test_update_attributes_patch_contract(monkeypatch):
         "name": "locations/123/attributes",
         "attributes": [{"name": "attributes/wi_fi", "values": ["free_wi_fi"]}],
     }
+
+
+def test_url_attribute_upgrades_http_to_https():
+    metadata = [{"parent": "attributes/url_twitter", "valueType": "URL"}]
+    entries, mask, skipped, unsupported = build_attributes(
+        {"url_twitter": "http://x.com/sayvors"}, metadata=metadata
+    )
+    assert entries == [
+        {"name": "attributes/url_twitter", "uriValues": [{"uri": "https://x.com/sayvors"}]}
+    ]
+    assert mask == ["url_twitter"]
+    assert skipped == []
+    assert unsupported == []
+
+
+@pytest.mark.asyncio
+async def test_update_attributes_error_surfaces_field_violations(monkeypatch):
+    from types import SimpleNamespace
+    from app.modules.channels.google_business import GoogleBusinessClient
+    from app.modules.channels.google_reviews import GoogleReviewsError
+
+    body = {
+        "error": {
+            "code": 400,
+            "message": "Request contains an invalid argument.",
+            "status": "INVALID_ARGUMENT",
+            "details": [{
+                "@type": "type.googleapis.com/google.rpc.BadRequest",
+                "fieldViolations": [{
+                    "field": "attributes[1].uriValues[0].uri",
+                    "description": "URI must use https://",
+                }],
+            }],
+        }
+    }
+    resp = SimpleNamespace(status_code=400, text=json.dumps(body), json=lambda: body)
+
+    async def _request(self, method, url, params=None, json=None):
+        return resp
+
+    monkeypatch.setattr(GoogleBusinessClient, "_authed_request", _request)
+    client = GoogleBusinessClient("tok", None)
+    try:
+        with pytest.raises(GoogleReviewsError) as exc:
+            await client.update_attributes(
+                "123",
+                [{"name": "attributes/url_twitter", "uriValues": [{"uri": "https://x.com/sayvors"}]}],
+            )
+    finally:
+        await client.close()
+    reason = str(exc.value)
+    assert "attributes[1].uriValues[0].uri: URI must use https://" in reason
+    assert "@type" not in reason
 
 
 @pytest.mark.asyncio

@@ -38,6 +38,13 @@ GOOGLE_SYNCED_FIELDS = [
 ]
 
 
+def _https_attribute_url(value: str) -> str:
+    """Upgrade plain http:// attribute links so Google accepts URL attributes."""
+    if value.lower().startswith("http://"):
+        return "https://" + value[len("http://"):]
+    return value
+
+
 def _section_family(section: str) -> str:
     if section.startswith("categories"):
         return "categories"
@@ -749,7 +756,8 @@ async def update_profile(
             # local save; clearing that list must diff against those values.
             old_attributes = dict(meta_for_old.get("attributes") or {})
         merged_attributes = {
-            str(k)[:120]: str(v)[:500] for k, v in list(attributes.items())[:100]
+            str(k)[:120]: _https_attribute_url(str(v)[:500])
+            for k, v in list(attributes.items())[:100]
         }
         if (
             force_push

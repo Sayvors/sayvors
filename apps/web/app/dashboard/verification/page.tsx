@@ -108,7 +108,7 @@ function statusTone(status: string): string {
   return "bg-ink/[0.06] text-ink/60";
 }
 
-function VerificationPageContent() {
+function VerificationPageContent({ embedded = false }: { embedded?: boolean }) {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const requestedChannel = searchParams.get("channel") ?? "";
@@ -261,22 +261,32 @@ function VerificationPageContent() {
   const brandSteps = [vf.steps.location, vf.steps.method, vf.steps.review, vf.steps.verified];
 
   return (
-    <div className="team-ui h-full overflow-y-auto">
-      <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
+    <div className={embedded ? "team-ui" : "team-ui h-full overflow-y-auto"}>
+      <div className={embedded ? "w-full space-y-4 px-4 pb-6 pt-4 sm:px-6" : "w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6"}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[var(--ui-ink-2)]">
-              <GoogleBusinessLogo size={20} />
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
-                {vf.eyebrow}
-              </span>
-            </div>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
-              {vf.title}
-            </h1>
-            <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-              {vf.sub}
-            </p>
+            {!embedded && (
+              <div className="flex items-center gap-2 text-[var(--ui-ink-2)]">
+                <GoogleBusinessLogo size={20} />
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                  {vf.eyebrow}
+                </span>
+              </div>
+            )}
+            {embedded ? (
+              <h2 className="text-[15px] font-bold tracking-tight text-[var(--ui-text)]">
+                {vf.title}
+              </h2>
+            ) : (
+              <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
+                {vf.title}
+              </h1>
+            )}
+            {!embedded && (
+              <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
+                {vf.sub}
+              </p>
+            )}
             <Link
               href="/dashboard/help#verification"
               className="mt-1.5 inline-flex text-[11px] font-semibold text-deep-violet underline underline-offset-2"
@@ -702,7 +712,7 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-export default function VerificationPage() {
+export default function VerificationPage({ embedded = false }: { embedded?: boolean }) {
   // Plan-gated by this route's layout.tsx — the page never mounts without it.
-  return <VerificationPageContent />;
+  return <VerificationPageContent embedded={embedded} />;
 }

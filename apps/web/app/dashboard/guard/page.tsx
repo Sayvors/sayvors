@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import GuardBrandProtection from "@/components/dashboard/GuardBrandProtection";
+import GuardBrandProtection, {
+  BRAND_PROTECTION_HOW,
+} from "@/components/dashboard/GuardBrandProtection";
 import { getEntitlements } from "@/lib/api-billing";
 import { apiFetch } from "@/lib/api-rag";
 import { formatGuardValue } from "@/lib/guard-format";
@@ -187,6 +189,10 @@ const COPY = {
     noLocations: "No Google locations are connected yet.",
     connect: "Connect Google",
     noChanges: "No profile changes detected in the last 90 days.",
+    noChangesFor: "No changes detected for {name} in the last 90 days.",
+    branch: "Branch",
+    seeMore: "See more ({n})",
+    showLess: "Show less",
     loading: "Loading…",
     refresh: "Refresh",
     checkNow: "Check now",
@@ -337,6 +343,10 @@ const COPY = {
     noLocations: "لم يتم ربط أي موقع Google بعد.",
     connect: "ربط Google",
     noChanges: "لم تُكتشف تغييرات على الملف خلال آخر 90 يوماً.",
+    noChangesFor: "لا توجد تغييرات على {name} خلال آخر 90 يوماً.",
+    branch: "الفرع",
+    seeMore: "عرض المزيد ({n})",
+    showLess: "عرض أقل",
     loading: "جارٍ التحميل…",
     refresh: "تحديث",
     checkNow: "افحص الآن",
@@ -432,7 +442,192 @@ function preview(value: unknown, empty: string): string {
 
 type GuardTab = "monitoring" | "brand";
 
-export default function GuardPage() {
+type GuardCopy = (typeof COPY)["en"] | (typeof COPY)["ar"];
+
+/** Documentation-only guide for the Protection → Info tab. */
+function GuardGuide({
+  copy,
+  locale,
+}: {
+  copy: GuardCopy;
+  locale: "en" | "ar";
+}) {
+  const brandDocs = BRAND_PROTECTION_HOW[locale];
+  return (
+    <>
+    <section
+      aria-labelledby="guard-guide-title"
+      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+        {copy.guideEyebrow}
+      </p>
+      <h2
+        id="guard-guide-title"
+        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
+      >
+        {copy.guideTitle}
+      </h2>
+      <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+        {copy.guideSub}
+      </p>
+
+      <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+        {copy.useCases.map((useCase, index) => (
+          <article
+            key={useCase.title}
+            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
+          >
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+                {index + 1}
+              </span>
+              <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
+                {useCase.title}
+              </h3>
+            </div>
+            <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+              {useCase.text}
+            </p>
+          </article>
+        ))}
+      </div>
+
+      <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
+        <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
+          <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
+            {copy.stepsTitle}
+          </h3>
+          <ol className="mt-2 space-y-2">
+            {copy.steps.map((step, index) => (
+              <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
+                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-text)]">
+                  {index + 1}
+                </span>
+                <span className="text-[var(--ui-ink-2)]">{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <div className="space-y-2.5">
+          <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
+            <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
+              {copy.fieldsTitle}
+            </h3>
+            <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
+              <div>
+                <dt className="font-semibold text-[var(--ui-text)]">
+                  {copy.fieldsRestorableLabel}
+                </dt>
+                <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                  {copy.fieldsRestorable}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-[var(--ui-text)]">
+                  {copy.fieldsHistoryLabel}
+                </dt>
+                <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                  {copy.fieldsHistory}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-[var(--ui-text)]">
+                  {copy.fieldsPerfLabel}
+                </dt>
+                <dd className="mt-0.5 text-[var(--ui-ink-2)]">
+                  {copy.fieldsPerf}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
+            <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
+              {copy.safetyTitle}
+            </h3>
+            <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed">
+              {copy.safety.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-[10px] font-bold text-emerald-700"
+                  >
+                    ✓
+                  </span>
+                  <span className="text-[var(--ui-ink-2)]">{item}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 border-t border-[var(--ui-line)] pt-2 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
+              {copy.guideNote}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section
+      aria-labelledby="brand-guide-title"
+      className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+        {copy.eyebrow}
+      </p>
+      <h2
+        id="brand-guide-title"
+        className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
+      >
+        {brandDocs.title}
+      </h2>
+      <div className="mt-3 grid gap-2.5 md:grid-cols-2">
+        {brandDocs.steps.map((step, index) => (
+          <div
+            key={step}
+            className="flex gap-2.5 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
+          >
+            <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
+              {index + 1}
+            </span>
+            <span className="text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
+              {step}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 border-t border-[var(--ui-line)] pt-3 text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
+        {brandDocs.footnote}
+      </p>
+    </section>
+    </>
+  );
+}
+
+export default function GuardPage({
+  initialTab = "monitoring",
+  initialChannel = "",
+  embedded = false,
+  changesOnly = false,
+  infoOnly = false,
+  docsOnly = false,
+  brandShowAlerts = true,
+  brandShowGuide = true,
+}: {
+  initialTab?: GuardTab;
+  /** Branch/channel selected from a section deep link. */
+  initialChannel?: string;
+  embedded?: boolean;
+  /** Protection → Branch changes focuses the panel on change history. */
+  changesOnly?: boolean;
+  /** Protection → Info shows the overview panels without the change history. */
+  infoOnly?: boolean;
+  /** Protection → Info documentation view: no live data, just the guide. */
+  docsOnly?: boolean;
+  /** Hide the brand alerts list when Alerts & cases already lists them. */
+  brandShowAlerts?: boolean;
+  /** Hide the brand how-it-works block when Info already documents it. */
+  brandShowGuide?: boolean;
+} = {}) {
   const { locale } = useI18n();
   const copy = COPY[locale === "ar" ? "ar" : "en"];
   const changeFieldLabel = (field: string | undefined, fallback: string): string => {
@@ -458,8 +653,13 @@ export default function GuardPage() {
     return labels[field || ""] || fallback;
   };
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<GuardTab>("monitoring");
-  const [selectedChannel, setSelectedChannel] = useState<string>("");
+  const [tab, setTab] = useState<GuardTab>(initialTab);
+  // Embedded views reuse this component across Protection tabs: keep local
+  // state in sync when the shell changes which view it wants to show.
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
+  const [selectedChannel, setSelectedChannel] = useState<string>(initialChannel);
   const [selectedChanges, setSelectedChanges] = useState<Set<string>>(new Set());
   const [perfDays, setPerfDays] = useState(30);
   const [perfMetric, setPerfMetric] = useState<GuardPerformanceMetric>("impressions_maps");
@@ -468,6 +668,7 @@ export default function GuardPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [approvalUrl, setApprovalUrl] = useState<string | null>(null);
   const [requestedKey, setRequestedKey] = useState(0);
+  const [expandedChanges, setExpandedChanges] = useState(false);
   const entitlementsQuery = useQuery({
     queryKey: queryKeys.billing.entitlements(),
     queryFn: getEntitlements,
@@ -514,6 +715,8 @@ export default function GuardPage() {
 
   const locationsQuery = useQuery({
     queryKey: ["guard", "locations"],
+    enabled: !docsOnly,
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch("/api/v1/guard/locations?limit=200") as Promise<{
         items: GuardLocation[];
@@ -534,7 +737,8 @@ export default function GuardPage() {
 
   const changesQuery = useQuery({
     queryKey: ["guard", "changes", selectedChannel, requestedKey],
-    enabled: Boolean(selectedChannel),
+    enabled: !docsOnly && Boolean(selectedChannel),
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         `/api/v1/guard/changes?channel_id=${encodeURIComponent(selectedChannel)}&days=90&limit=100`,
@@ -543,6 +747,8 @@ export default function GuardPage() {
   const changes = changesQuery.data?.items ?? [];
   const competitorChangesQuery = useQuery({
     queryKey: ["guard", "competitor-changes"],
+    enabled: !docsOnly,
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         "/api/v1/guard/competitor-changes?days=90&limit=50",
@@ -550,7 +756,8 @@ export default function GuardPage() {
   });
   const performanceQuery = useQuery({
     queryKey: ["guard", "performance", selectedChannel, perfDays],
-    enabled: Boolean(selectedChannel),
+    enabled: !docsOnly && Boolean(selectedChannel),
+    staleTime: 30_000,
     queryFn: () =>
       apiFetch(
         `/api/v1/guard/performance?channel_id=${encodeURIComponent(selectedChannel)}&days=${perfDays}`,
@@ -577,6 +784,7 @@ export default function GuardPage() {
     setSelectedChanges(new Set());
     setNotice(null);
     setApprovalUrl(null);
+    setExpandedChanges(false);
   }, [selectedChannel]);
 
   const reload = useCallback(() => {
@@ -710,28 +918,56 @@ export default function GuardPage() {
   return (
     <div className="team-ui h-full overflow-y-auto">
       <div className="w-full space-y-4 px-4 py-4 sm:px-6 sm:py-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
-              {copy.eyebrow}
-            </p>
-            <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
-              {copy.title}
-            </h1>
-            <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
-              {copy.sub}
-            </p>
+        {!embedded ? (
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
+                {copy.eyebrow}
+              </p>
+              <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
+                {copy.title}
+              </h1>
+              <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
+                {copy.sub}
+              </p>
+            </div>
+            {!docsOnly && (
+            <button
+              type="button"
+              onClick={reload}
+              disabled={locationsQuery.isFetching || changesQuery.isFetching}
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+            >
+              {copy.refresh}
+            </button>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={reload}
-            disabled={locationsQuery.isFetching || changesQuery.isFetching}
-            className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
-          >
-            {copy.refresh}
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            {changesOnly ? (
+              <Link
+                href="/dashboard/protection?tab=alertsCases"
+                className="text-[12px] font-bold text-deep-violet hover:underline"
+              >
+                ← {locale === "ar" ? "رجوع" : "Back"}
+              </Link>
+            ) : (
+              <span />
+            )}
+            {!docsOnly && (
+            <button
+              type="button"
+              onClick={reload}
+              disabled={locationsQuery.isFetching || changesQuery.isFetching}
+              className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)] disabled:opacity-50"
+            >
+              {copy.refresh}
+            </button>
+            )}
+          </div>
+        )}
 
+        {!embedded && (
         <div
           role="tablist"
           aria-label={copy.tabsAria}
@@ -770,15 +1006,19 @@ export default function GuardPage() {
             </button>
           )}
         </div>
+        )}
 
-        {tab === "brand" && brandAllowed ? (
+        {!docsOnly && tab === "brand" && brandAllowed ? (
           <div
             id="guard-panel-brand"
             role="tabpanel"
             aria-labelledby="guard-tab-brand"
             className="space-y-4"
           >
-            <GuardBrandProtection />
+            <GuardBrandProtection
+              showAlerts={brandShowAlerts}
+              showGuide={brandShowGuide}
+            />
           </div>
         ) : (
           <div
@@ -787,7 +1027,8 @@ export default function GuardPage() {
             aria-labelledby="guard-tab-monitoring"
             className="space-y-4"
           >
-        {mode && (
+        {docsOnly && <GuardGuide copy={copy} locale={locale === "ar" ? "ar" : "en"} />}
+        {!docsOnly && !changesOnly && mode && (
           <section
             aria-label={copy.guardMode}
             className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -891,7 +1132,7 @@ export default function GuardPage() {
           </p>
         )}
 
-        {locationsQuery.isPending ? (
+        {!docsOnly && (locationsQuery.isPending ? (
           <div className="h-40 animate-pulse rounded-[8px] bg-[var(--ui-sunken)]" aria-label={copy.loading} />
         ) : locationsQuery.isError ? (
           <div className="rounded-[8px] border border-red-200 bg-red-50 px-3 py-2.5 text-[12px] text-red-700">
@@ -909,6 +1150,7 @@ export default function GuardPage() {
           </div>
         ) : (
           <>
+            {!changesOnly && (
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <h2 className="text-[13px] font-bold text-[var(--ui-text)]">{copy.locations}</h2>
               <div className="mt-2 grid gap-2.5 md:grid-cols-2">
@@ -1015,7 +1257,9 @@ export default function GuardPage() {
                 </div>
               )}
             </section>
+            )}
 
+            {!changesOnly && (
             <section
               id="guard-performance"
               className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -1121,7 +1365,9 @@ export default function GuardPage() {
                 </div>
               )}
             </section>
+            )}
 
+            {!docsOnly && !infoOnly && (
             <section className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
@@ -1131,13 +1377,39 @@ export default function GuardPage() {
                       : copy.changes}
                   </h2>
                   <p className="mt-0.5 max-w-2xl text-[11px] leading-relaxed text-[var(--ui-ink-2)]">
-                    {copy.restoreHint}
+                    {changesOnly && selectedLocation
+                      ? `${copy.branch}: ${selectedLocation.name}`
+                      : copy.restoreHint}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {changesOnly && locations.length > 1 && (
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--ui-ink-2)]">
+                      {copy.branch}
+                      <select
+                        value={selectedChannel}
+                        onChange={(e) => setSelectedChannel(e.target.value)}
+                        className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 py-1.5 text-[11.5px] text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                      >
+                        {locations.map((loc) => (
+                          <option key={loc.channel_id} value={loc.channel_id}>
+                            {loc.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {selectedLocation && (
                     <Link
-                      href={`/dashboard/guard/locations/${encodeURIComponent(selectedLocation.channel_id)}`}
+                      href={
+                        changesOnly
+                          ? `/dashboard/protection?tab=branchChanges&branch=${encodeURIComponent(
+                              selectedLocation.channel_id,
+                            )}`
+                          : `/dashboard/guard/locations/${encodeURIComponent(
+                              selectedLocation.channel_id,
+                            )}`
+                      }
                       className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3 py-1.5 text-[11.5px] font-bold text-deep-violet transition hover:bg-[var(--ui-sunken)]"
                     >
                       {copy.openLocationPage} →
@@ -1166,8 +1438,15 @@ export default function GuardPage() {
                   </button>
                 </div>
               ) : changes.length === 0 ? (
-                <div className="mt-3 rounded-[8px] bg-[var(--ui-sunken)] px-3 py-4 text-center text-[12px] text-[var(--ui-ink-2)]">
-                  <p>{copy.noChanges}</p>
+                <div className="mt-3 rounded-[8px] border border-dashed border-[var(--ui-line-strong)] bg-[var(--ui-surface)] px-4 py-6 text-center">
+                  <p className="text-[12.5px] font-semibold text-[var(--ui-text)]">
+                    {selectedLocation
+                      ? copy.noChangesFor.replace("{name}", selectedLocation.name)
+                      : copy.noChanges}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--ui-ink-2)]">
+                    {copy.monitoringOn}
+                  </p>
                   {otherOpenLocations.length > 0 && (
                     <div className="mt-3 rounded-[8px] border border-deep-violet/25 bg-[var(--ui-surface)] p-3 text-start">
                       <p className="text-[11.5px] font-bold text-[var(--ui-text)]">
@@ -1212,7 +1491,7 @@ export default function GuardPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {changes.map((change) => {
+                      {(changesOnly && !expandedChanges ? changes.slice(0, 1) : changes).map((change) => {
                         const canRestore =
                           change.restorable && !change.restored_at;
                         const status = change.restored_at
@@ -1285,10 +1564,25 @@ export default function GuardPage() {
                       })}
                     </tbody>
                   </table>
+                  {changesOnly && changes.length > 1 && (
+                    <div className="mt-3 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedChanges((v) => !v)}
+                        className="rounded-[8px] border border-deep-violet/30 bg-deep-violet/5 px-3 py-1.5 text-[11.5px] font-bold text-deep-violet transition hover:bg-deep-violet/10"
+                      >
+                        {expandedChanges
+                          ? copy.showLess
+                          : copy.seeMore.replace("{n}", String(changes.length - 1))}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </section>
+            )}
 
+            {!changesOnly && (
             <section
               id="competitor-changes"
               className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3.5 sm:p-4"
@@ -1372,121 +1666,13 @@ export default function GuardPage() {
                 </div>
               )}
             </section>
+            )}
           </>
+        ))}
+
+        {!embedded && !changesOnly && (
+        <GuardGuide copy={copy} locale={locale === "ar" ? "ar" : "en"} />
         )}
-
-        <section
-          aria-labelledby="guard-guide-title"
-          className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-sunken)]/30 p-4 sm:p-5"
-        >
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--ui-ink-2)]">
-            {copy.guideEyebrow}
-          </p>
-          <h2
-            id="guard-guide-title"
-            className="mt-1 text-[15px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[16px]"
-          >
-            {copy.guideTitle}
-          </h2>
-          <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
-            {copy.guideSub}
-          </p>
-
-          <div className="mt-3 grid gap-2.5 md:grid-cols-3">
-            {copy.useCases.map((useCase, index) => (
-              <article
-                key={useCase.title}
-                className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-deep-violet text-[10.5px] font-bold text-white">
-                    {index + 1}
-                  </span>
-                  <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
-                    {useCase.title}
-                  </h3>
-                </div>
-                <p className="mt-1.5 text-[11.5px] leading-relaxed text-[var(--ui-ink-2)]">
-                  {useCase.text}
-                </p>
-              </article>
-            ))}
-          </div>
-
-          <div className="mt-3 grid gap-2.5 lg:grid-cols-2">
-            <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-              <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
-                {copy.stepsTitle}
-              </h3>
-              <ol className="mt-2 space-y-2">
-                {copy.steps.map((step, index) => (
-                  <li key={step} className="flex gap-2 text-[11.5px] leading-relaxed">
-                    <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--ui-line)] bg-[var(--ui-sunken)]/40 text-[10.5px] font-bold text-[var(--ui-text)]">
-                      {index + 1}
-                    </span>
-                    <span className="text-[var(--ui-ink-2)]">{step}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
-                  {copy.fieldsTitle}
-                </h3>
-                <dl className="mt-2 space-y-2 text-[11.5px] leading-relaxed">
-                  <div>
-                    <dt className="font-semibold text-[var(--ui-text)]">
-                      {copy.fieldsRestorableLabel}
-                    </dt>
-                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
-                      {copy.fieldsRestorable}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-[var(--ui-text)]">
-                      {copy.fieldsHistoryLabel}
-                    </dt>
-                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
-                      {copy.fieldsHistory}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold text-[var(--ui-text)]">
-                      {copy.fieldsPerfLabel}
-                    </dt>
-                    <dd className="mt-0.5 text-[var(--ui-ink-2)]">
-                      {copy.fieldsPerf}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-3">
-                <h3 className="text-[12.5px] font-bold text-[var(--ui-text)]">
-                  {copy.safetyTitle}
-                </h3>
-                <ul className="mt-2 space-y-1.5 text-[11.5px] leading-relaxed">
-                  {copy.safety.map((item) => (
-                    <li key={item} className="flex gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/10 text-[10px] font-bold text-emerald-700"
-                      >
-                        ✓
-                      </span>
-                      <span className="text-[var(--ui-ink-2)]">{item}</span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-2 border-t border-[var(--ui-line)] pt-2 text-[10.5px] leading-relaxed text-[var(--ui-ink-2)]">
-                  {copy.guideNote}
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
           </div>
         )}
       </div>

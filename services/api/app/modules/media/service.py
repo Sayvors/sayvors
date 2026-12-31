@@ -1044,9 +1044,12 @@ async def publish_due(db: AsyncSession) -> dict:
         "checked": len(rows), "published": 0, "failed": 0,
         "retried": 0, "skipped": 0, "errors": [],
     }
+    # Snapshot ids before the loop: a failure path rolls the session back,
+    # which expires ORM instances; reading attributes off later rows then
+    # raises MissingGreenlet.
+    targets = [(item.id, item.user_id) for item in rows]
     per_user: dict[str, dict[str, int]] = {}
-    for item in rows:
-        media_id, user_id = item.id, item.user_id
+    for media_id, user_id in targets:
         held = await _try_media_lock(db, media_id)
         if not held:
             totals["skipped"] += 1

@@ -3,11 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiFetch } from "@/lib/api-rag";
+import en from "@/lib/i18n/en";
 import TicketsPage from "./page";
 
 vi.mock("@/lib/api-rag", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/lib/i18n/I18nProvider", () => ({
-  useI18n: () => ({ locale: "en", t: {} }),
+  useI18n: () => ({ locale: "en", t: en }),
 }));
 
 const mockedFetch = vi.mocked(apiFetch);
@@ -54,6 +55,12 @@ beforeEach(() => {
     }
     if (path.startsWith("/api/v1/tickets?") ) {
       return { items: [TICKET], total: 1 };
+    }
+    if (path.startsWith("/api/v1/analytics/issues")) {
+      return { items: [], problem_items: [], held_out: {}, counts: {} };
+    }
+    if (path.startsWith("/api/v1/reviews/issues")) {
+      return { issues: [], total: 0 };
     }
     if (path === "/api/v1/tickets/t1" && method === "PATCH") {
       return { ...TICKET, status: "acknowledged", first_response_at: new Date().toISOString() };

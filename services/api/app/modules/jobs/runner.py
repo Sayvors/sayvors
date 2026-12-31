@@ -318,6 +318,11 @@ class JobRunner:
                 # Re-check ownership under a fresh row lock before recording
                 # the outcome: a late result from a reclaimed worker must never
                 # overwrite the new owner's execution.
+                # Check committed ownership without autoflush: handlers such as
+                # post.publish call complete_job() themselves, which marks `fresh`
+                # succeeded in this session. Autoflushing that dirty object here
+                # would make the row look abandoned and roll back a successful
+                # publish, leaving the job stuck at "Preparing 10%" forever.
                 locked = await db.execute(
                     select(Job.id)
                     .where(
@@ -326,7 +331,8 @@ class JobRunner:
                         Job.status == JobStatus.running.value,
                         Job.lease_owner == self.worker_id,
                     )
-                    .with_for_update()
+                    .with_for_update(),
+                    execution_options={"autoflush": False},
                 )
                 if locked.scalar_one_or_none() is None:
                     logger.warning(
@@ -482,16 +488,24 @@ class JobRunner:
 
     async def _complete_in(self, db: AsyncSession, db_job: Job, result: dict | None) -> None:
         """Record a terminal success on the caller's session and commit it."""
-        if (
-            db_job.lease_owner != self.worker_id
-            or db_job.status != JobStatus.running.value
-        ):
-            logger.warning(
-                "Job %s completion ignored: lease owner=%r status=%r",
-                db_job.id, db_job.lease_owner, db_job.status,
-            )
-            return
-        await complete_job(db, job=db_job, result=result)
+        # Some handlers (post.publish, rag.ingest) already call complete_job()
+        # on the handler session. Ownership was verified above against the
+        # committed row, so commit their outcome and emit the success event.
+        already_completed = (
+            db_job.status == JobStatus.succeeded.value
+            and db_job.lease_owner is None
+        )
+        if not already_completed:
+            if (
+                db_job.lease_owner != self.worker_id
+                or db_job.status != JobStatus.running.value
+            ):
+                logger.warning(
+                    "Job %s completion ignored: lease owner=%r status=%r",
+                    db_job.id, db_job.lease_owner, db_job.status,
+                )
+                return
+            await complete_job(db, job=db_job, result=result)
         # Emit job.succeeded event to outbox (atomic with the job commit).
         await enqueue_event_in(
             db,

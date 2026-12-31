@@ -37,6 +37,8 @@ GBP_BIZINFO_API = "https://mybusinessbusinessinformation.googleapis.com/v1"
 # v1alpha carries per-field edit lifecycle status (PENDING / REJECTED / ...).
 # It is not always enabled on a project; callers fall back to hasPendingEdits.
 GBP_BIZINFO_API_ALPHA = "https://mybusinessbusinessinformation.googleapis.com/v1alpha"
+# Enough room for Google's message + fieldViolations without unbounded log/DB text.
+_MAX_GOOGLE_ERROR_REASON = 600
 
 DAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"]
 _DAY_INDEX = {d: i for i, d in enumerate(DAYS)}
@@ -629,6 +631,43 @@ class GoogleBusinessClient(GoogleReviewsClient):
                 break
         return out
 
+    @staticmethod
+    def _error_reason(resp) -> str:
+        """Turn a Google 4xx body into a concise, actionable reason.
+
+        Google's ``INVALID_ARGUMENT`` puts the offending field in
+        ``error.details[].fieldViolations``; returning raw ``resp.text[:300]``
+        cut off mid-token and hid the field the merchant needed to fix.
+        """
+        try:
+            body = resp.json()
+        except ValueError:
+            return resp.text[:_MAX_GOOGLE_ERROR_REASON]
+        error = body.get("error") if isinstance(body, dict) else None
+        if not isinstance(error, dict):
+            return resp.text[:_MAX_GOOGLE_ERROR_REASON]
+        parts: list[str] = []
+        message = str(error.get("message") or "").strip()
+        status = str(error.get("status") or "").strip()
+        if message:
+            parts.append(message)
+        elif status:
+            parts.append(status)
+        for detail in error.get("details") or []:
+            if not isinstance(detail, dict):
+                continue
+            violations = detail.get("fieldViolations") or []
+            for violation in violations:
+                if not isinstance(violation, dict):
+                    continue
+                field = str(violation.get("field") or "").strip()
+                description = str(violation.get("description") or "").strip()
+                parts.append(f"{field}: {description}" if field else description)
+            if not violations and detail.get("reason"):
+                parts.append(str(detail["reason"]))
+        reason = "; ".join(part for part in parts if part)
+        return (reason or resp.text[:_MAX_GOOGLE_ERROR_REASON])[:_MAX_GOOGLE_ERROR_REASON]
+
     async def update_attributes(
         self,
         location_id: str,
@@ -667,7 +706,7 @@ class GoogleBusinessClient(GoogleReviewsClient):
         if resp.status_code not in (200,):
             raise GoogleReviewsError(
                 f"update_attributes failed ({resp.status_code}): "
-                f"{resp.text[:300]}",
+                f"{self._error_reason(resp)}",
                 resp.status_code,
             )
         data = resp.json()
@@ -1104,7 +1143,7 @@ class GoogleBusinessClient(GoogleReviewsClient):
                         )
                         pushed.append("attributes")
                     except GoogleReviewsError as e:
-                        skipped["attributes"] = str(e)[:200]
+                        skipped["attributes"] = str(e)[:_MAX_GOOGLE_ERROR_REASON]
                 elif not skipped_keys and not unsupported:
                     # Local state matches Google (e.g. cleared legacy junk);
                     # clear any stale failure without spending an API call.

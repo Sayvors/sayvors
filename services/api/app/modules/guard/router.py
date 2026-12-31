@@ -25,7 +25,14 @@ from ..billing.entitlements import (
 )
 from ..team.context import TenantContext, require_perm, tenant_id_of
 from ..users.models import User
-from . import brand_protection, evidence_packet, media_protection, report_guide, service
+from . import (
+    brand_protection,
+    cache as guard_cache,
+    evidence_packet,
+    media_protection,
+    report_guide,
+    service,
+)
 from .models import GuardAlert
 from .schemas import (
     GuardAcknowledgeIn,
@@ -137,6 +144,16 @@ async def _require_bulk_alert_access(
         )
 
 
+async def _fresh_brand_overview(
+    db: AsyncSession, tenant_id: str
+) -> GuardBrandOverviewOut:
+    """Invalidate cached Guard reads, then return an uncached brand overview."""
+    await guard_cache.invalidate(tenant_id)
+    return GuardBrandOverviewOut(
+        **(await brand_protection.brand_overview(db, tenant_id))
+    )
+
+
 @router.get("/locations", response_model=GuardLocationsOut)
 async def list_guard_locations(
     limit: int = Query(100, ge=1, le=200),
@@ -145,14 +162,21 @@ async def list_guard_locations(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    items, total = await service.list_locations(
-        db, tenant_id_of(user), limit=limit, offset=offset
-    )
-    mode = await service.guard_mode_status(db, tenant_id_of(user))
-    return GuardLocationsOut(
-        items=[GuardLocationOut(**item) for item in items],
-        total=total,
-        mode=GuardModeOut(**mode),
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardLocationsOut:
+        items, total = await service.list_locations(
+            db, tenant_id, limit=limit, offset=offset
+        )
+        mode = await service.guard_mode_status(db, tenant_id)
+        return GuardLocationsOut(
+            items=[GuardLocationOut(**item) for item in items],
+            total=total,
+            mode=GuardModeOut(**mode),
+        )
+
+    return await guard_cache.get_or_set(
+        tenant_id, "locations", {"limit": limit, "offset": offset}, load
     )
 
 
@@ -163,9 +187,12 @@ async def get_guard_mode(
     db: AsyncSession = Depends(get_db),
 ):
     """Workspace Guard mode (any monitored location = on)."""
-    return GuardModeOut(
-        **(await service.guard_mode_status(db, tenant_id_of(user)))
-    )
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardModeOut:
+        return GuardModeOut(**(await service.guard_mode_status(db, tenant_id)))
+
+    return await guard_cache.get_or_set(tenant_id, "mode", {}, load)
 
 
 @router.patch("/mode", response_model=GuardModeOut)
@@ -176,13 +203,12 @@ async def update_guard_mode(
     db: AsyncSession = Depends(get_db),
 ):
     """Turn Guard mode on/off for every Google location in this workspace."""
-    return GuardModeOut(
-        **(
-            await service.set_guard_mode(
-                db, tenant_id_of(user), body.enabled
-            )
-        )
+    tenant_id = tenant_id_of(user)
+    out = GuardModeOut(
+        **(await service.set_guard_mode(db, tenant_id, body.enabled))
     )
+    await guard_cache.invalidate(tenant_id)
+    return out
 
 
 @router.get("/locations/{channel_ref}", response_model=GuardLocationOut)
@@ -192,13 +218,18 @@ async def get_guard_location(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    channel = await service.resolve_owned_channel(
-        db, tenant_id_of(user), channel_ref
-    )
-    if channel is None:
-        raise HTTPException(status_code=404, detail="Google location not found")
-    return GuardLocationOut(
-        **(await service.location_summary(db, tenant_id_of(user), channel))
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardLocationOut:
+        channel = await service.resolve_owned_channel(db, tenant_id, channel_ref)
+        if channel is None:
+            raise HTTPException(status_code=404, detail="Google location not found")
+        return GuardLocationOut(
+            **(await service.location_summary(db, tenant_id, channel))
+        )
+
+    return await guard_cache.get_or_set(
+        tenant_id, "location", {"channel_ref": channel_ref}, load
     )
 
 
@@ -211,17 +242,18 @@ async def update_guard_monitoring(
     db: AsyncSession = Depends(get_db),
 ):
     """Enable or pause twice-daily GBP monitoring for one location."""
+    tenant_id = tenant_id_of(user)
     state = await service.set_monitoring(
-        db, tenant_id_of(user), channel_ref, body.monitor_enabled
+        db, tenant_id, channel_ref, body.monitor_enabled
     )
     if state is None:
         raise HTTPException(status_code=404, detail="Google location not found")
-    channel = await service.resolve_owned_channel(
-        db, tenant_id_of(user), channel_ref
+    channel = await service.resolve_owned_channel(db, tenant_id, channel_ref)
+    out = GuardLocationOut(
+        **(await service.location_summary(db, tenant_id, channel))
     )
-    return GuardLocationOut(
-        **(await service.location_summary(db, tenant_id_of(user), channel))
-    )
+    await guard_cache.invalidate(tenant_id)
+    return out
 
 
 @router.post(
@@ -262,6 +294,7 @@ async def check_guard_location(
         raise upstream_http_error(
             exc, context="Guard snapshot failed"
         ) from None
+    await guard_cache.invalidate(tenant_id)
     return GuardCheckOut(**result)
 
 
@@ -274,8 +307,15 @@ async def guard_daily_change_counts(
     db: AsyncSession = Depends(get_db),
 ):
     """Daily counts of Guard-detected Google Business Profile changes."""
-    return await service.daily_change_counts(
-        db, tenant_id_of(user), channel_id=channel_id, days=days
+    tenant_id = tenant_id_of(user)
+
+    async def load():
+        return await service.daily_change_counts(
+            db, tenant_id, channel_id=channel_id, days=days
+        )
+
+    return await guard_cache.get_or_set(
+        tenant_id, "changes_daily", {"channel_id": channel_id, "days": days}, load
     )
 
 
@@ -288,8 +328,15 @@ async def guard_performance_history(
     db: AsyncSession = Depends(get_db),
 ):
     """Zero-filled daily Google performance trend for Guard's selected scope."""
-    return await service.performance_history(
-        db, tenant_id_of(user), channel_id=channel_id, days=days
+    tenant_id = tenant_id_of(user)
+
+    async def load():
+        return await service.performance_history(
+            db, tenant_id, channel_id=channel_id, days=days
+        )
+
+    return await guard_cache.get_or_set(
+        tenant_id, "performance", {"channel_id": channel_id, "days": days}, load
     )
 
 
@@ -306,33 +353,48 @@ async def list_guard_competitor_changes(
     """Stored changes detected on tracked competitor peers during refreshes."""
     from ..analytics import competitors
 
-    rows, total = await competitors.list_competitor_changes(
-        db,
-        tenant_id_of(user),
-        place_id=place_id,
-        days=days,
-        limit=limit,
-        offset=offset,
+    tenant_id = tenant_id_of(user)
+
+    async def load():
+        rows, total = await competitors.list_competitor_changes(
+            db,
+            tenant_id,
+            place_id=place_id,
+            days=days,
+            limit=limit,
+            offset=offset,
+        )
+        return {
+            "items": [
+                {
+                    "id": row.id,
+                    "place_id": row.place_id,
+                    "competitor_name": row.competitor_name,
+                    "field": row.field,
+                    "label": row.label,
+                    "old_value": row.old_value,
+                    "new_value": row.new_value,
+                    "source": row.source,
+                    "detected_at": row.detected_at,
+                }
+                for row in rows
+            ],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    return await guard_cache.get_or_set(
+        tenant_id,
+        "competitor_changes",
+        {
+            "place_id": place_id,
+            "days": days,
+            "limit": limit,
+            "offset": offset,
+        },
+        load,
     )
-    return {
-        "items": [
-            {
-                "id": row.id,
-                "place_id": row.place_id,
-                "competitor_name": row.competitor_name,
-                "field": row.field,
-                "label": row.label,
-                "old_value": row.old_value,
-                "new_value": row.new_value,
-                "source": row.source,
-                "detected_at": row.detected_at,
-            }
-            for row in rows
-        ],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
 
 
 @router.post("/competitors/refresh")
@@ -356,7 +418,9 @@ async def refresh_guard_competitors(
         raise entitlement_403(
             "Competitor monitoring is a Pro feature.", "benchmark_external"
         )
-    return await competitors.refresh_tenant_external_peers(db, uid)
+    result = await competitors.refresh_tenant_external_peers(db, uid)
+    await guard_cache.invalidate(uid)
+    return result
 
 
 @router.get("/changes", response_model=GuardChangesOut)
@@ -373,23 +437,42 @@ async def list_guard_changes(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    rows, total = await service.list_changes(
-        db,
-        tenant_id_of(user),
-        channel_id=channel_id,
-        location_id=location_id,
-        field=field,
-        days=days,
-        include_acknowledged=include_acknowledged,
-        include_restored=include_restored,
-        limit=limit,
-        offset=offset,
-    )
-    return GuardChangesOut(
-        items=[_change_out(row) for row in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardChangesOut:
+        rows, total = await service.list_changes(
+            db,
+            tenant_id,
+            channel_id=channel_id,
+            location_id=location_id,
+            field=field,
+            days=days,
+            include_acknowledged=include_acknowledged,
+            include_restored=include_restored,
+            limit=limit,
+            offset=offset,
+        )
+        return GuardChangesOut(
+            items=[_change_out(row) for row in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    return await guard_cache.get_or_set(
+        tenant_id,
+        "changes",
+        {
+            "channel_id": channel_id,
+            "location_id": location_id,
+            "field": field,
+            "days": days,
+            "include_acknowledged": include_acknowledged,
+            "include_restored": include_restored,
+            "limit": limit,
+            "offset": offset,
+        },
+        load,
     )
 
 
@@ -407,6 +490,7 @@ async def acknowledge_guard_changes(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+    await guard_cache.invalidate(tenant_id_of(user))
     return {"acknowledged": count}
 
 
@@ -432,7 +516,7 @@ async def request_guard_restore(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
     payload = approvals.decode_payload(row.payload_encrypted)
-    return GuardRestoreOut(
+    out = GuardRestoreOut(
         request_id=row.id,
         status=row.status,
         kind=row.kind,
@@ -441,6 +525,8 @@ async def request_guard_restore(
         title=str(payload.get("title") or "Restore Google profile changes"),
         approvals_url=f"/dashboard/approvals/{row.id}",
     )
+    await guard_cache.invalidate(tenant_id_of(user))
+    return out
 
 
 # ── Brand protection: fake listing + unauthorized edit alerts ───────────────
@@ -457,9 +543,14 @@ async def get_guard_brand(
     db: AsyncSession = Depends(get_db),
 ):
     """Brand profile, whitelist, keywords and alert summary for this workspace."""
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardBrandOverviewOut:
+        return GuardBrandOverviewOut(
+            **(await brand_protection.brand_overview(db, tenant_id))
+        )
+
+    return await guard_cache.get_or_set(tenant_id, "brand", {}, load)
 
 
 @router.put(
@@ -479,9 +570,7 @@ async def update_guard_brand(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    return await _fresh_brand_overview(db, tenant_id_of(user))
 
 
 @router.get(
@@ -495,10 +584,17 @@ async def get_guard_brand_scan(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    detail = await brand_protection.get_scan_detail(db, tenant_id_of(user), scan_id)
-    if detail is None:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    return GuardBrandScanDetailOut(**detail)
+    tenant_id = tenant_id_of(user)
+
+    async def load() -> GuardBrandScanDetailOut:
+        detail = await brand_protection.get_scan_detail(db, tenant_id, scan_id)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        return GuardBrandScanDetailOut(**detail)
+
+    return await guard_cache.get_or_set(
+        tenant_id, "brand_scan", {"scan_id": scan_id}, load
+    )
 
 
 @router.post(
@@ -519,9 +615,7 @@ async def add_guard_brand_keyword(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    return await _fresh_brand_overview(db, tenant_id_of(user))
 
 
 @router.delete(
@@ -543,9 +637,7 @@ async def delete_guard_brand_keyword(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if not removed:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    return await _fresh_brand_overview(db, tenant_id_of(user))
 
 
 @router.post(
@@ -566,9 +658,7 @@ async def add_guard_whitelist_location(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    return await _fresh_brand_overview(db, tenant_id_of(user))
 
 
 @router.post(
@@ -582,11 +672,12 @@ async def validate_guard_whitelist_locations(
     db: AsyncSession = Depends(get_db),
 ):
     """Re-check official branches against Google and flag dead/moved ids."""
-    return GuardWhitelistValidationOut(
-        **(await brand_protection.validate_whitelist_locations(
-            db, tenant_id_of(user)
-        ))
+    tenant_id = tenant_id_of(user)
+    out = GuardWhitelistValidationOut(
+        **(await brand_protection.validate_whitelist_locations(db, tenant_id))
     )
+    await guard_cache.invalidate(tenant_id)
+    return out
 
 
 @router.delete(
@@ -608,9 +699,7 @@ async def remove_guard_whitelist_location(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if not removed:
         raise HTTPException(status_code=404, detail="Official branch not found")
-    return GuardBrandOverviewOut(
-        **(await brand_protection.brand_overview(db, tenant_id_of(user)))
-    )
+    return await _fresh_brand_overview(db, tenant_id_of(user))
 
 
 @router.post(
@@ -658,6 +747,7 @@ async def scan_guard_brand_now(
             status_code=502,
             detail="Guard brand scan failed. Try again later.",
         ) from None
+    await guard_cache.invalidate(tenant_id)
     return GuardBrandScanNowOut(**result)
 
 
@@ -686,20 +776,34 @@ async def list_guard_alerts(
                 "brand_protection",
             )
         alert_type = brand_protection.ALERT_TYPE_MEDIA
-    rows, total = await brand_protection.list_alerts(
-        db,
+    async def load() -> GuardAlertsOut:
+        rows, total = await brand_protection.list_alerts(
+            db,
+            tenant_id,
+            alert_type=alert_type,
+            status=status,
+            channel_id=channel_id,
+            limit=limit,
+            offset=offset,
+        )
+        return GuardAlertsOut(
+            items=[GuardAlertOut(**brand_protection.serialize_alert(row)) for row in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    return await guard_cache.get_or_set(
         tenant_id,
-        alert_type=alert_type,
-        status=status,
-        channel_id=channel_id,
-        limit=limit,
-        offset=offset,
-    )
-    return GuardAlertsOut(
-        items=[GuardAlertOut(**brand_protection.serialize_alert(row)) for row in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
+        "alerts",
+        {
+            "alert_type": alert_type,
+            "status": status,
+            "channel_id": channel_id,
+            "limit": limit,
+            "offset": offset,
+        },
+        load,
     )
 
 
@@ -764,6 +868,7 @@ async def bulk_update_guard_alert_status(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from None
+    await guard_cache.invalidate(tenant_id_of(user))
     return GuardAlertsBulkOut(updated=updated, skipped=skipped)
 
 
@@ -781,6 +886,7 @@ async def bulk_whitelist_guard_alert_locations(
         body.alert_ids,
         actor_id=user.id,
     )
+    await guard_cache.invalidate(tenant_id_of(user))
     return GuardAlertsBulkOut(updated=updated, skipped=skipped)
 
 
@@ -806,6 +912,7 @@ async def update_guard_alert_status(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    await guard_cache.invalidate(tenant_id_of(user))
     return GuardAlertOut(**brand_protection.serialize_alert(row))
 
 
@@ -839,6 +946,7 @@ async def delete_guard_alert_media(
         raise HTTPException(status_code=502, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    await guard_cache.invalidate(tenant_id)
     return GuardAlertOut(**brand_protection.serialize_alert(row))
 
 
@@ -866,6 +974,7 @@ async def update_guard_alert_case(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    await guard_cache.invalidate(tenant_id_of(user))
     return GuardAlertOut(**brand_protection.serialize_alert(row))
 
 
@@ -885,4 +994,5 @@ async def whitelist_guard_alert_location(
         raise HTTPException(status_code=400, detail=str(exc)) from None
     if row is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    await guard_cache.invalidate(tenant_id_of(user))
     return GuardAlertOut(**brand_protection.serialize_alert(row))

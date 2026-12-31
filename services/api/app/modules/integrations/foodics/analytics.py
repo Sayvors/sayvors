@@ -37,11 +37,18 @@ def _money(value) -> float:
 
 
 async def _connection(db, tenant_id: str) -> PosConnection | None:
+    """The tenant's live Foodics connection.
+
+    Only an ``active`` connection counts: a ``needs_reauth`` or revoked row
+    (or a stale demo token) must not surface Foodics analytics as connected.
+    Other Foodics readers (review requests, order context) use the same filter.
+    """
     return (
         await db.execute(
             select(PosConnection).where(
                 PosConnection.tenant_id == tenant_id,
                 PosConnection.provider == "foodics",
+                PosConnection.status == "active",
             )
         )
     ).scalar_one_or_none()

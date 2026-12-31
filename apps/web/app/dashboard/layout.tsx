@@ -1,14 +1,12 @@
 import Sidebar from "@/components/dashboard/Sidebar";
 import Header from "@/components/dashboard/Header";
 import SayvorsChat from "@/components/chat/SayvorsChat";
-import TourProvider from "@/components/tour/TourProvider";
 import ToastProvider from "@/components/feedback/ToastStack";
 import MessageToasts from "@/components/feedback/MessageToasts";
 import PermissionGate from "@/components/team/PermissionGate";
 import PermissionPrompt from "@/components/team/PermissionPrompt";
 import UsageBanner from "@/components/billing/UsageBanner";
 import ConnectImportLauncher from "@/components/channels/ConnectImportLauncher";
-import PageGuide from "@/components/dashboard/PageGuide";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthGuard } from "@/components/AuthGuard";
 import { I18nProvider } from "@/lib/i18n/I18nProvider";
@@ -19,7 +17,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <AuthGuard>
         <I18nProvider>
           <ToastProvider>
-          <TourProvider>
             {/* Fixed to the viewport, not just 100vh in flow: an in-flow shell
                 can still grow the document if any descendant escapes clipping
                 (a popup, a tooltip, a tall panel), which gives the dashboard a
@@ -30,7 +27,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="flex flex-1 flex-col overflow-hidden">
                 <Header />
                 <UsageBanner />
-                <PageGuide />
                 <main className="flex-1 overflow-hidden">
                   <PermissionGate>{children}</PermissionGate>
                 </main>
@@ -40,7 +36,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <PermissionPrompt />
               <ConnectImportLauncher />
             </div>
-          </TourProvider>
           </ToastProvider>
         </I18nProvider>
       </AuthGuard>

@@ -1,30 +1,29 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApproveReply, useEditReply } from "@/lib/mutation-hooks";
 import { queryKeys } from "@/lib/query-keys";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { apiFetch } from "@/lib/api-rag";
 import LogoLoader from "@/components/LogoLoader";
+import FilterBar from "@/components/shared/FilterBar";
+import TablePagination from "@/components/shared/TablePagination";
 import GoogleReviewCard, { GoogleStars, ReviewAvatar } from "@/components/reviews/GoogleReviewCard";
 import { streamReviewReply, type StreamEvent } from "@/lib/api-review-engine";
 import { approveReply, dismissReviewEdit, editReply, generateReply, regenerateReply, rejectReply, verifyPostedReplies, type ReviewInsight, type ReviewReplyDTO } from "@/lib/api-analytics";
 import { clearAbuseFlag, flagReviewAbusive, markAbuseReported, setAbuseVerdict } from "@/lib/api-abuse";
 import { hasPermission } from "@/lib/permissions";
 import MeaningInspector from "@/components/reviews/MeaningInspector";
-import AskForReview from "@/components/dashboard/AskForReview";
-import BulkReviewRequests from "@/components/dashboard/BulkReviewRequests";
 import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
-import ReviewRequestLog from "@/components/dashboard/ReviewRequestLog";
-import ReviewFeedbackPanel from "@/components/dashboard/ReviewFeedbackPanel";
-import QRCodeGenerator from "@/components/dashboard/QRCodeGenerator";
-import CampaignsSection from "@/components/analytics/CampaignsSection";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/ReviewSummaryCards";
+import ReviewSliceView from "@/components/reviews/ReviewSliceView";
+import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
 import type { Dict } from "@/lib/i18n/en";
 
 type IntelDict = Dict["reviews"]["intel"];
@@ -43,7 +42,8 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
-type ReviewTab = "all" | "unanswered" | "replied" | "positive" | "negative" | "need_approval" | "flagged" | "edited" | "removed" | "abusive" | "needs_human";
+type ReviewTab = ReviewSliceKey;
+type ReviewOrder = "newest" | "oldest" | "highest" | "lowest" | "year_newest" | "year_oldest";
 
 /**
  * How many reviews the intelligence report refused to categorise.
@@ -58,7 +58,7 @@ type HeldOutCounts = {
   unclassified: number;
   total: number;
 };
-type View = { kind: "list" } | { kind: "detail"; id: string } | { kind: "star"; stars: number; from: "list" | "intelligence" } | { kind: "intelligence" } | { kind: "ask" };
+type View = { kind: "list" } | { kind: "detail"; id: string } | { kind: "star"; stars: number; from: "list" | "intelligence" } | { kind: "intelligence" };
 
 interface ReviewItem {
   id: string;
@@ -104,10 +104,11 @@ interface LocationOption {
   channelId?: string;
 }
 
-const PAGE_SIZE = 4;
-
-const PRIMARY_TABS: ReviewTab[] = ["all", "need_approval", "edited"];
-const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "negative", "needs_human", "abusive", "removed"];
+const DEFAULT_PAGE_SIZE = 10;
+const REVIEW_FETCH_LIMIT = 200;
+// Bounded backfill so a very large tenant can never make the page hang while
+// still keeping counts/pages accurate for normal workspaces.
+const MAX_LOADED_REVIEWS = 1000;
 
 export default function ReviewsPage() {
   return (
@@ -138,37 +139,38 @@ function ReviewsInner() {
     queryFn: () => apiFetch("/api/v1/channels?limit=100"),
     staleTime: 60_000,
   });
+  // The import period the merchant chose when connecting Google is recorded
+  // on the import session; show it so a truncated-looking list is explainable.
+  const importSessionQuery = useQuery({
+    queryKey: ["channels", "google-import-latest"],
+    queryFn: () =>
+      apiFetch("/api/v1/channels/google/import-sessions/latest").catch(() => null),
+    staleTime: 60_000,
+  });
+  const scopeDays = (
+    importSessionQuery.data as { session?: { scope_days?: number } } | null
+  )?.session?.scope_days;
+  const importPeriodLabel =
+    scopeDays === 30 ? rv.stats.scope30
+      : scopeDays === 180 ? rv.stats.scope180
+        : scopeDays === 365 ? rv.stats.scope365
+          : scopeDays === 0 ? rv.stats.scopeAll
+            : null;
   const loading = channelsListQuery.isPending;
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [tab, setTab] = useState<ReviewTab>("all");
+  const [slice, setSlice] = useState<ReviewSliceKey | null>(null);
   const [initialTabSet, setInitialTabSet] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
-  // Screen coords for the portal menu. The tab row clips (overflow-x-auto),
-  // so the menu must render outside it (document.body) to be visible.
-  const [morePos, setMorePos] = useState<{ top: number; left: number } | null>(null);
-
-  // Close the More menu when the page scrolls/resizes so it never floats
-  // detached from its trigger.
-  useEffect(() => {
-    if (!moreOpen) return;
-    const close = () => setMoreOpen(false);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [moreOpen]);
 
   // Read tab from URL after hydration to avoid SSR mismatch
   useEffect(() => {
     if (!initialTabSet) {
-      const t = searchParams.get("tab");
-      if (t === "need_approval" || t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
+      const t = searchParams.get("reviews_tab") ?? searchParams.get("tab");
+      if (t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
         setTab(t as ReviewTab);
+        if (t !== "all" && t !== "edited") setSlice(t as ReviewSliceKey);
       }
       setInitialTabSet(true);
     }
@@ -179,16 +181,17 @@ function ReviewsInner() {
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replying, setReplying] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   // Channels already asked to verify stale rows against Google this visit.
   // The DB status is reconciled by the 60s poll, but a reply Google accepted
   // can sit "failed" until then — asking Google directly closes that gap.
   const verifiedChannels = useRef<Set<string>>(new Set());
   const [page, setPage] = useState(1);
-  const [needApprovalPage, setNeedApprovalPage] = useState(1);
-  const [approvingAllPending, setApprovingAllPending] = useState(false);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [ratingFilter, setRatingFilter] = useState("");
+  const [order, setOrder] = useState<ReviewOrder>("newest");
+  const [yearFilter, setYearFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
    const [approvingId, setApprovingId] = useState<string | null>(null);
-   const [pendingReplies, setPendingReplies] = useState<ReviewReplyDTO[]>([]);
    const [skippingId, setSkippingId] = useState<string | null>(null);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
   const [draftTexts, setDraftTexts] = useState<Record<string, string>>({});
@@ -258,11 +261,27 @@ function ReviewsInner() {
         // the Removed tab would always be empty if we only asked for the default
         // set. Both land in one list; `removed` on the item decides which tab shows
         // it, and the counts below keep the two apart.
+        const fetchAll = async (extra: string) => {
+          const first = (await apiFetch(
+            `/api/v1/analytics/reviews/insights?${base}limit=${REVIEW_FETCH_LIMIT}${extra}`,
+          )) as { items?: ReviewInsight[]; total?: number };
+          const collected: ReviewInsight[] = [...(first.items ?? [])];
+          const total = Number(first.total ?? collected.length);
+          while (collected.length < total && collected.length < MAX_LOADED_REVIEWS) {
+            const next = (await apiFetch(
+              `/api/v1/analytics/reviews/insights?${base}limit=${REVIEW_FETCH_LIMIT}&offset=${collected.length}${extra}`,
+            )) as { items?: ReviewInsight[] };
+            const batch = next.items ?? [];
+            if (batch.length === 0) break;
+            collected.push(...batch);
+          }
+          return collected;
+        };
         const [live, gone] = await Promise.all([
-          apiFetch(`/api/v1/analytics/reviews/insights?${base}limit=200`),
-          apiFetch(`/api/v1/analytics/reviews/insights?${base}limit=200&removed=true`),
+          fetchAll(""),
+          fetchAll("&removed=true"),
         ]);
-        return [...(live.items ?? []), ...(gone.items ?? [])];
+        return [...live, ...gone];
       }),
     );
     const fallback = locations.find((l) => l.id === selectedId)?.name ?? "";
@@ -278,74 +297,38 @@ function ReviewsInner() {
     return mapInsights(merged, channelNames, fallback, rv.userFallback);
   };
 
-  const loadPendingReplies = async () => {
-    // Same source as the dashboard "Needs attention" queue: the
-    // review_replies table via /channels/{id}/reviews?status=pending_approval.
-    // Use the channels already loaded by the page — re-fetching /channels here
-    // doubled the request volume on every refresh.
-    const ids = locations.map((l) => l.channelId).filter(Boolean) as string[];
-    if (ids.length === 0) {
-      setPendingReplies([]);
-      return;
-    }
-    const lists: ReviewReplyDTO[][] = await Promise.all(
-      ids.map(async (id) => {
-        try {
-          const r = await apiFetch(`/api/v1/channels/${id}/reviews?status=pending_approval&limit=100`);
-          return (r.replies ?? []) as ReviewReplyDTO[];
-        } catch {
-          return [];
-        }
-      })
-    );
-    // One row per review — newest draft wins (backend may hold older duplicates).
-    const seen = new Map<string, ReviewReplyDTO>();
-    for (const d of lists.flat()) {
-      const prev = seen.get(d.review_id);
-      if (!prev || d.created_at > prev.created_at) seen.set(d.review_id, d);
-    }
-    const merged = [...seen.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    setPendingReplies(merged);
-
-    // Ask Google directly about stale rows once per channel per page load.
+  const verifyStaleReplies = async () => {
+    // Ask Google directly about stale reply rows once per channel per page load.
     // The endpoint only heals on definitive evidence (Google shows the reply),
     // so this is safe to run unattended — but it rewrites reply rows, so it
     // needs `reviews.reply`. A read-only member would otherwise collect a 403
     // on every single load, which the catch below would hide.
-    if (!(await hasPermission("reviews.reply"))) return;
+    const ids = locations.map((l) => l.channelId).filter(Boolean) as string[];
+    if (ids.length === 0 || !(await hasPermission("reviews.reply"))) return;
     for (const id of ids) {
       if (verifiedChannels.current.has(id)) continue;
       verifiedChannels.current.add(id);
-      void verifyPostedReplies(id)
-        .then((r) => {
-          if ((r.healed ?? 0) > 0) void loadPendingReplies();
-        })
-        .catch(() => {
-          /* best effort — the next poll reconciles */
-        });
+      void verifyPostedReplies(id).catch(() => {
+        /* best effort — the next poll reconciles */
+      });
     }
   };
 
-  const fetchReviews = async (withSync: boolean) => {
-    // Mutations and the Reconcile button can fire while the query is still
-    // loading; one in-flight pass is enough and prevents request storms.
+  const fetchReviews = async () => {
+    // Mutations can fire while the query is still loading; one in-flight pass
+    // is enough and prevents request storms.
     if (fetchInFlight.current) return;
     fetchInFlight.current = true;
-    setRefreshing(true);
     try {
       const loc = locations.find((l) => l.id === selectedId);
       const items = await loadInsights(selectedGroup ? groupChannels : loc?.channelId ? [loc.channelId] : undefined);
       setReviews(items);
-      await loadPendingReplies();
-      // Native Google polls on its own 5-minute cadence; this button reloads
-      // the stored reviews instead of triggering a provider sync.
-      if (withSync) setBanner({ kind: "ok", text: ra.refreshed });
+      await verifyStaleReplies();
     } catch {
       setReviews([]);
       setBanner({ kind: "err", text: ra.loadError });
     } finally {
       fetchInFlight.current = false;
-      setRefreshing(false);
     }
   };
 
@@ -354,7 +337,7 @@ function ReviewsInner() {
     queryFn: async () => {
       const loc = locations.find((l) => l.id === selectedId);
       const items = await loadInsights(selectedGroup ? groupChannels : loc?.channelId ? [loc.channelId] : undefined);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       return items;
     },
     // Wait for the channel snapshot: firing before it made the query run
@@ -376,51 +359,44 @@ function ReviewsInner() {
   // set only, so a review Google dropped never inflates a number the merchant
   // is judged on.
   const live = useMemo(() => reviews.filter((r) => !r.removed), [reviews]);
-
-  const counts = useMemo(() => ({
-    all: live.length,
-    unanswered: live.filter((r) => !r.replied && !r.skipped).length,
-    replied: live.filter((r) => r.replied).length,
-    positive: live.filter((r) => r.rating >= 4).length,
-    negative: live.filter((r) => r.rating <= 2).length,
-    // The approval queue is the source of truth for this count.
-    need_approval: pendingReplies.length,
-    flagged: live.filter((r) => r.skipped).length,
-    edited: live.filter((r) => r.edited).length,
-    removed: reviews.length - live.length,
-    abusive: live.filter((r) => r.abuseFlagged).length,
-    // Readings the AI could not ground, plus reviews never analysed at all.
-    // Must stay identical to the needsHumanRows filter below, or the tab count
-    // disagrees with what the tab shows.
-    needs_human: live.filter((r) => !r.meaning || r.meaning.needs_human === true).length,
-  }), [live, reviews, pendingReplies]);
-
-  // The Removed tab is the one view that is deliberately the opposite set.
-  const removedRows = useMemo(() => reviews.filter((r) => r.removed), [reviews]);
-  const abusiveRows = useMemo(() => live.filter((r) => r.abuseFlagged), [live]);
-  const needsHumanRows = useMemo(
-    () => live.filter((r) => !r.meaning || r.meaning.needs_human === true),
-    [live]
+  const avgRating = useMemo(
+    () => (live.length ? live.reduce((sum, r) => sum + r.rating, 0) / live.length : null),
+    [live],
   );
-  const filtered = (
-    tab === "removed"
-      ? removedRows
-      : tab === "abusive"
-        ? abusiveRows
-        : tab === "needs_human"
-          ? needsHumanRows
-          : live
-  ).filter((r) => {
-    if (tab === "removed" || tab === "abusive" || tab === "needs_human") return true;
-    if (tab === "unanswered") return !r.replied && !r.skipped;
-    if (tab === "replied") return r.replied;
-    if (tab === "need_approval") return !r.replied && !r.skipped;
-    if (tab === "positive") return r.rating >= 4;
-    if (tab === "negative") return r.rating <= 2;
-    if (tab === "flagged") return r.skipped;
-    if (tab === "edited") return r.edited;
-    return true;
+
+  // Counts and list rows share the exact same predicates in review-slices.ts.
+  const counts = useMemo(() => countSlices(reviews), [reviews]);
+  const filtered = reviews.filter((r) => matchesSlice(tab, r)).filter((r) => {
+    if (ratingFilter && r.rating !== Number(ratingFilter)) return false;
+    if (yearFilter && r.createdAt.slice(0, 4) !== yearFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (r.reviewer || "").toLowerCase().includes(q) ||
+      (r.comment || "").toLowerCase().includes(q) ||
+      (r.locationName || "").toLowerCase().includes(q)
+    );
+  }).slice().sort((a, b) => {
+    switch (order) {
+      case "oldest":
+        return a.createdAt.localeCompare(b.createdAt);
+      case "highest":
+        return b.rating - a.rating || b.createdAt.localeCompare(a.createdAt);
+      case "lowest":
+        return a.rating - b.rating || b.createdAt.localeCompare(a.createdAt);
+      case "year_newest":
+        return b.createdAt.slice(0, 4).localeCompare(a.createdAt.slice(0, 4))
+          || b.createdAt.localeCompare(a.createdAt);
+      case "year_oldest":
+        return a.createdAt.slice(0, 4).localeCompare(b.createdAt.slice(0, 4))
+          || a.createdAt.localeCompare(b.createdAt);
+      default:
+        return b.createdAt.localeCompare(a.createdAt);
+    }
   });
+  const reviewYears = [...new Set(reviews.map((r) => r.createdAt.slice(0, 4)).filter(Boolean))]
+    .sort()
+    .reverse();
 
   const active = view.kind === "detail" ? reviews.find((r) => r.id === view.id) ?? null : null;
   const starGroup = view.kind === "star" ? live.filter((r) => r.rating === view.stars) : [];
@@ -497,7 +473,6 @@ function ReviewsInner() {
     }
   };
 
-  const NEED_APPROVAL_PAGE_SIZE = 5;
 
   const openDetail = (id: string) => {
     setReplyDraft("");
@@ -537,7 +512,6 @@ function ReviewsInner() {
     setRegenId(d.id);
     try {
       const fresh = await regenerateReply(d.channel_id, d.id, engine);
-      setPendingReplies((prev) => prev.map((x) => (x.id === d.id ? { ...x, reply_text: fresh.reply_text, generation_attempt: fresh.generation_attempt ?? (x.generation_attempt ?? 1) + 1 } : x)));
       setDraftTexts((prev) => ({ ...prev, [d.id]: fresh.reply_text }));
       setBanner({ kind: "ok", text: engine ? ra.rewrittenEngine : ra.rewrittenAi });
       setTimeout(() => setBanner(null), 3000);
@@ -553,7 +527,6 @@ function ReviewsInner() {
     try {
       const text = getDraftText(d);
       const saved = await editReply(d.channel_id, d.id, text);
-      setPendingReplies((prev) => prev.map((x) => (x.id === d.id ? { ...x, reply_text: saved.reply_text } : x)));
       setBanner({ kind: "ok", text: ra.saved });
       setTimeout(() => setBanner(null), 3000);
     } catch (e) {
@@ -611,7 +584,7 @@ function ReviewsInner() {
       );
       setResponseText("");
       setEditingResponse(null);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       setBanner({ kind: "ok", text: ra.replyPublished });
       setTimeout(() => setBanner(null), 4000);
     } catch (e) {
@@ -633,7 +606,7 @@ function ReviewsInner() {
       const saved = await editReplyHook.mutateAsync({ channelId: item.locationId, replyId: item.replyId, replyText: responseText.trim() });
       setReviews((prev) => prev.map((r) => r.id === item.id ? { ...r, reply_text: saved.reply_text, status: saved.status } : r));
       setEditingResponse(null);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       setBanner({
         kind: "ok",
         text: wasPosted ? ra.responseUpdatedApproval : ra.responseUpdated,
@@ -669,10 +642,9 @@ function ReviewsInner() {
     try {
       if (isDraftEdited(d)) await editReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id, replyText: getDraftText(d) });
       await approveReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id });
-      setPendingReplies((prev) => prev.filter((x) => x.id !== d.id));
       setBanner({ kind: "ok", text: ra.approvedPublished });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.approveFailed) });
       setTimeout(() => setBanner(null), 6000);
@@ -685,41 +657,15 @@ function ReviewsInner() {
     setDiscardingId(d.id);
     try {
       await rejectReply(d.channel_id, d.id);
-      setPendingReplies((prev) => prev.filter((x) => x.id !== d.id));
       setBanner({ kind: "ok", text: ra.discarded });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.discardFailed) });
       setTimeout(() => setBanner(null), 5000);
     } finally {
       setDiscardingId(null);
     }
-  }
-
-  async function approveAllDrafts() {
-    if (approvingAllPending || approvingId !== null) return;
-    setApprovingAllPending(true);
-    let ok = 0;
-    for (const d of pendingReplies) {
-      try {
-        if (isDraftEdited(d)) await editReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id, replyText: getDraftText(d) });
-        await approveReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id });
-        ok += 1;
-      } catch {}
-    }
-    setBanner({
-      kind: ok === pendingReplies.length ? "ok" : "err",
-      text: ok === pendingReplies.length
-        ? ok === 1
-          ? ra.approveAllOne
-          : fill(ra.approveAllN, { n: fmt(ok) })
-        : fill(ra.approveAllPartial, { ok: fmt(ok), total: fmt(pendingReplies.length) }),
-    });
-    setTimeout(() => setBanner(null), 5000);
-    await loadPendingReplies();
-    void fetchReviews(false);
-    setApprovingAllPending(false);
   }
 
   const [abuseBusy, setAbuseBusy] = useState<string | null>(null);
@@ -742,7 +688,7 @@ function ReviewsInner() {
       }
       setBanner({ kind: "ok", text: opts?.ok ?? ra.done });
       setTimeout(() => setBanner(null), 4000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.updateReportFailed) });
       setTimeout(() => setBanner(null), 5000);
@@ -758,7 +704,7 @@ function ReviewsInner() {
       await apiFetch(`/api/v1/analytics/reviews/insights/${active!.id}/skip`, { method: "POST" });
       setBanner({ kind: "ok", text: ra.skipOk });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch {
       setBanner({ kind: "err", text: ra.skipFailed });
       setTimeout(() => setBanner(null), 3000);
@@ -772,7 +718,7 @@ function ReviewsInner() {
       await apiFetch(`/api/v1/analytics/reviews/insights/${reviewId}/skip`, { method: "POST" });
       setBanner({ kind: "ok", text: ra.flagOk });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch {
       setBanner({ kind: "err", text: ra.flagFailed });
       setTimeout(() => setBanner(null), 3000);
@@ -917,67 +863,68 @@ function ReviewsInner() {
     const dist = [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: live.filter((r) => r.rating === s).length }));
     const avg = total ? live.reduce((a, r) => a + r.rating, 0) / total : 0;
     const replied = live.filter((r) => r.replied).length;
-    const thisMonth = live.filter((r) => r.createdAt.slice(0, 7) === "2026-09").length;
-    const lastMonth = live.filter((r) => r.createdAt.slice(0, 7) === "2026-08").length;
-    const months = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"].map((m) => ({
-      label: m.slice(5),
-      count: live.filter((r) => r.createdAt.slice(0, 7) === m).length,
-    }));
+    // Six months ending at the most recent review in the loaded set (not a
+    // hardcoded calendar window), so historical imports still show a trend.
+    const reviewMonths = live
+      .map((r) => r.createdAt.slice(0, 7))
+      .filter((m) => /^\d{4}-\d{2}$/.test(m))
+      .sort();
+    const endMonth = reviewMonths.length
+      ? reviewMonths[reviewMonths.length - 1]
+      : new Date().toISOString().slice(0, 7);
+    const [endYear, endMon] = endMonth.split("-").map(Number);
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const key = new Date(Date.UTC(endYear, endMon - 1 - (5 - i), 1))
+        .toISOString()
+        .slice(0, 7);
+      return {
+        label: key.slice(5),
+        count: live.filter((r) => r.createdAt.slice(0, 7) === key).length,
+      };
+    });
+    const thisMonth = months[5].count;
+    const lastMonth = months[4].count;
     const maxMonth = Math.max(1, ...months.map((m) => m.count));
     return { total, dist, avg, replied, responseRate: total ? Math.round((replied / total) * 100) : 0, thisMonth, lastMonth, months, maxMonth };
   }, [live]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-
-  const visiblePending = pendingReplies.slice(0, needApprovalPage * NEED_APPROVAL_PAGE_SIZE);
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const pickTab = (t: ReviewTab) => {
     setTab(t);
+    setSlice(t);
     setPage(1);
-    setNeedApprovalPage(1);
   };
+
+  const branchSelect = (
+    <div className="relative w-full sm:w-auto">
+      <select value={selectedId ?? ""} onChange={(e) => { setSelectedId(e.target.value); setPage(1); setView({ kind: "list" }); }}
+        aria-label={rv.header.allBranches}
+        className="w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] font-medium text-ink outline-none dark:border-fog/[0.1] dark:bg-ink dark:text-fog sm:w-52">
+        <option value={ALL_BRANCHES}>{locations.length > 0 ? fill(rv.header.allBranchesCount, { n: fmt(locations.length) }) : rv.header.allBranches}</option>
+        {groups
+          .map((g) => ({
+            id: g.id,
+            name: g.name,
+            n: g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length,
+          }))
+          .filter((g) => g.n > 0)
+          .map((g) => <option key={g.id} value={groupValue(g.id)}>{g.name} ({g.n})</option>)}
+        {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+      <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </div>
+  );
 
   if (loading) return <div className="flex h-full items-center justify-center"><LogoLoader size={32} /></div>;
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 border-b border-ink/[0.06] bg-white/80 px-4 py-3 backdrop-blur sm:px-6 sm:py-4 dark:border-fog/[0.06] dark:bg-ink/80" data-tour="reviews-header">
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-[18px] font-bold text-ink dark:text-fog">{rv.header.title}</h1>
-            <p className="text-[12px] text-ink/65 dark:text-fog/65">
-              {fill(rv.header.summary, { total: fmt(counts.all), unanswered: fmt(counts.unanswered), replied: fmt(counts.replied) })}
-            </p>
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <div className="relative w-full sm:w-auto">
-              <select value={selectedId ?? ""} onChange={(e) => { setSelectedId(e.target.value); setPage(1); setView({ kind: "list" }); }}
-                className="w-full appearance-none rounded-[8px] border border-ink/[0.08] bg-white py-2 pl-3 pr-9 text-[13px] font-medium text-ink outline-none dark:border-fog/[0.1] dark:bg-ink dark:text-fog sm:w-52">
-                <option value={ALL_BRANCHES}>{locations.length > 0 ? fill(rv.header.allBranchesCount, { n: fmt(locations.length) }) : rv.header.allBranches}</option>
-                {groups
-                  .map((g) => ({
-                    id: g.id,
-                    name: g.name,
-                    n: g.listing_ids.filter((id) => locations.some((l) => l.id === id)).length,
-                  }))
-                  .filter((g) => g.n > 0)
-                  .map((g) => <option key={g.id} value={groupValue(g.id)}>{g.name} ({g.n})</option>)}
-                {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-              </select>
-              <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </div>
-            <button onClick={() => fetchReviews(true)} disabled={refreshing} className="btn-secondary flex-1 justify-center disabled:opacity-50 sm:flex-none">
-              {refreshing ? <span className="inline-flex items-center gap-1.5"><LogoLoader size={14} /> {rv.header.syncing}</span> : rv.header.reconcile}
-            </button>
-            <a href="/dashboard/reviews/issues" className="btn-secondary flex-1 justify-center text-center sm:flex-none">{rv.header.tickets}</a>
-          </div>
-        </div>
-        {banner && (
-          <div className={`mt-3 rounded-lg px-3 py-1.5 text-[12px] font-medium ${banner.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{banner.text}</div>
-        )}
-      </div>
+      {banner && (
+        <div className={`mx-4 mt-3 shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium sm:mx-6 ${banner.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{banner.text}</div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
         <div className="w-full">
@@ -1012,329 +959,145 @@ function ReviewsInner() {
           )}
 
 {view.kind === "list" && (
-              <div className="w-full">
-                <div className="grid grid-cols-12 gap-4">
-                  {/* Left column: 3/4 - Reviews list */}
+              <div className="w-full space-y-4">
+                <div className="grid grid-cols-12 items-start gap-4">
+                  {/* Left column: 3/4 - Cards by default, slice view on click */}
                   <div className="col-span-12 lg:col-span-8 space-y-4">
-<div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap" role="tablist" aria-label={rv.tabs.filtersAria}>
-                        {PRIMARY_TABS.map((tabKey) => (
-                          <button
-                            key={tabKey}
-                            role="tab"
-                            aria-selected={tab === tabKey}
-                            onClick={() => pickTab(tabKey)}
-                            className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                              tab === tabKey
-                                ? tabKey === "need_approval" && counts.need_approval > 0
-                                  ? "border-red-200 bg-red-50 text-red-600"
-                                  : "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
-                                : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
-                            }`}
-                          >
-                            {rv.tabs[tabKey]} ({fmt(counts[tabKey])})
-                            {tabKey === "need_approval" && counts.need_approval > 0 && (
-                              <span aria-hidden className="absolute -right-0.5 -top-0.5 flex h-2.5 w-2.5">
-                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" />
-                                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-ink" />
-                              </span>
-                            )}
-                          </button>
-                        ))}
-                        <div className="relative shrink-0">
-                          <button
-                            ref={moreBtnRef}
-                            aria-haspopup="menu"
-                            aria-expanded={moreOpen}
-                            onClick={() => {
-                              const rect = moreBtnRef.current?.getBoundingClientRect();
-                              if (rect) {
-                                setMorePos({
-                                  top: rect.bottom + 6,
-                                  left: Math.min(rect.left, window.innerWidth - 192),
-                                });
-                              }
-                              setMoreOpen((o) => !o);
-                            }}
-                            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                              MORE_TABS.includes(tab)
-                                ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
-                                : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
-                            }`}
-                          >
-                            {MORE_TABS.includes(tab) ? `${rv.tabs[tab]} (${fmt(counts[tab])})` : rv.tabs.more}
-                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3 w-3 transition ${moreOpen ? "rotate-180" : ""}`}>
-                              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                          {moreOpen && morePos && createPortal(
-                            <>
-                              <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                              <div
-                                role="menu"
-                                className="fixed z-50 w-44 rounded-[8px] border border-ink/[0.08] bg-white py-1 shadow-lg dark:border-fog/[0.1] dark:bg-ink"
-                                style={{ top: morePos.top, left: morePos.left }}
-                              >
-                                {MORE_TABS.map((tabKey) => (
-                                  <button
-                                    key={tabKey}
-                                    role="menuitem"
-                                    onClick={() => { pickTab(tabKey); setMoreOpen(false); }}
-                                    className={`flex w-full items-center justify-between px-3 py-2 text-left text-[12px] font-medium outline-none transition hover:bg-ink/[0.03] focus-visible:bg-ink/[0.03] dark:hover:bg-fog/[0.05] ${
-                                      tab === tabKey ? "font-bold text-deep-violet" : "text-ink/70 dark:text-fog/70"
-                                    }`}
-                                  >
-                                    {rv.tabs[tabKey]}
-                                    <span className="text-[11px] tabular-nums opacity-60">{fmt(counts[tabKey])}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            </>,
-                            document.body,
-                          )}
-                        </div>
-                      </div>
-
-                    {tab === "need_approval" ? (
-                      pendingReplies.length === 0 ? (
-                        <div className="flex flex-col items-center rounded-[8px] border-2 border-dashed border-deep-violet/15 bg-white/70 px-6 py-14 text-center backdrop-blur-sm dark:border-fog/[0.12] dark:bg-ink/60">
-                          <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-[8px] bg-emerald/10 text-2xl">✓</span>
-                          <p className="mt-3 text-[14px] font-bold text-ink dark:text-fog">{ap.clearTitle}</p>
-                          <p className="mt-1 max-w-xs text-[12px] leading-relaxed text-ink/65">
-                            {ap.clearBody}
-                          </p>
-                        </div>
-                      ) : (
-                        <>
-                          {/* Queue header */}
-                          <div className="overflow-hidden rounded-[8px] border-2 border-white bg-gradient-to-r from-deep-violet/[0.08] via-magenta/[0.04] to-transparent p-4 backdrop-blur-sm">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
-                                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm shadow-deep-violet/30">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                                    <path d="M3 13h4l2 3h6l2-3h4" strokeLinecap="round" strokeLinejoin="round" />
-                                    <path d="M5 6h14l2 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5l2-7Z" strokeLinecap="round" strokeLinejoin="round" />
-                                  </svg>
-                                </span>
-                                <div>
-                                  <h3 className="text-[15px] font-bold text-ink dark:text-fog">
-                                    {ap.queueTitle}
-                                    <span className="ml-2 rounded-full bg-deep-violet px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">{fmt(pendingReplies.length)}</span>
-                                  </h3>
-                                  <p className="text-[12px] text-ink/65 dark:text-fog/65">
-                                    {pendingReplies.length === 1 ? ap.draftOne : fill(ap.draftN, { n: fmt(pendingReplies.length) })} {ap.draftSuffix}
-                                  </p>
-                                </div>
-                              </div>
-                              <button
-                                onClick={() => void approveAllDrafts()}
-                                disabled={approvingAllPending || approvingId !== null}
-                                className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
-                              >
-                                {approvingAllPending ? (
-                                  <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.approvingAll}</>
-                                ) : (
-                                  <>
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5" aria-hidden>
-                                      <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                    {ap.approveAll}
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
-
-                          {/* Draft cards */}
-                          <div className="space-y-3">
-                            {visiblePending.map((d) => {
-                              const busy = approvingId === d.id;
-                              const edited = isDraftEdited(d);
-                              const text = getDraftText(d);
-                              const parts = (d.reviewer_name ?? "Anonymous").trim().split(/\s+/).filter(Boolean);
-                              const initials = parts.length > 1
-                                ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-                                : (parts[0]?.slice(0, 2) ?? "A").toUpperCase();
-                              const days = d.created_at ? Math.floor((Date.now() - new Date(d.created_at).getTime()) / 86_400_000) : null;
-                              const when = days === null ? "" : days <= 0 ? ap.today : days === 1 ? ap.yesterday : days < 30 ? fill(ap.daysAgo, { n: fmt(days) }) : new Date(d.created_at).toLocaleDateString(dateLocale, { month: "short", day: "numeric" });
-                              return (
-                                <article
-                                  key={d.id}
-                                  className="rounded-[8px] border-2 border-white bg-white/90 p-4 shadow-sm backdrop-blur-sm transition duration-200 hover:border-deep-violet/20 hover:shadow-md hover:shadow-deep-violet/[0.07]"
-                                >
-                                  {/* Reviewer */}
-                                  <div className="flex items-start gap-3">
-                                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-deep-violet/10 text-[11px] font-bold text-deep-violet">
-                                      {initials}
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                        <p dir="auto" className="truncate text-[13px] font-bold text-ink dark:text-fog">{d.reviewer_name ?? ap.anonymous}</p>
-                                        <GoogleStars rating={d.rating} />
-                                      </div>
-                                                                            <p className="mt-0.5 text-[11px] text-ink/65">
-                                        {fill(ap.leftReview, { stars: fmt(d.rating) })} · {when}
-                                        {(d as ReviewReplyDTO & { review_url?: string }).review_url && (
-                                          <>
-                                            {" · "}
-                                            <a
-                                              href={(d as ReviewReplyDTO & { review_url?: string }).review_url}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              className="font-semibold text-deep-violet underline-offset-2 hover:underline"
-                                            >
-                                              {ap.viewOnGoogle}
-                                            </a>
-                                          </>
-                                        )}
-                                      </p>
-                                    </div>
-                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-600">
-                                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                                      {ap.pending}
-                                    </span>
-                                  </div>
-
-                                  {/* Original review */}
-                                  {d.review_text && (
-                                    <blockquote className="mt-3 rounded-r-lg border-l-[3px] border-deep-violet/30 bg-ink/[0.025] py-2 pl-3 pr-2 dark:bg-fog/[0.04]">
-                                      <p dir="auto" className="line-clamp-3 text-[13px] italic leading-5 text-ink/65 dark:text-fog/60">&quot;{d.review_text}&quot;</p>
-                                    </blockquote>
-                                  )}
-
-                                  {/* AI draft */}
-                                  <div className="mt-3 rounded-[8px] border border-deep-violet/[0.14] bg-deep-violet/[0.03] p-3">
-                                    <div className="mb-2 flex items-center justify-between gap-2">
-                                      <span className="inline-flex items-center gap-1.5">
-                                        <span className="inline-flex items-center gap-1 rounded-full bg-deep-violet px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white">
-                                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-2.5 w-2.5" aria-hidden>
-                                            <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                          {ap.aiDraft}
-                                        </span>
-                                        {(d.generation_attempt ?? 1) > 1 && (
-                                          <span className="text-[10px] font-semibold text-ink/65 dark:text-fog/65">
-                                            {fill(ap.tryN, { n: fmt(d.generation_attempt ?? 1) })}
-                                          </span>
-                                        )}
-                                      </span>
-                                      <span className="inline-flex shrink-0 items-center gap-1">
-                                        <button
-                                          onClick={() => void regenDraft(d, true)}
-                                          disabled={regenId === d.id || busy || approvingAllPending}
-                                          title={ap.runEngineTitle}
-                                          className="inline-flex items-center gap-1 rounded-lg bg-deep-violet/[0.08] px-2 py-1 text-[11px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.15] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                        >
-                                          {regenId === d.id ? (
-                                            <><span className="h-3 w-3 animate-spin rounded-full border-2 border-deep-violet/30 border-t-deep-violet" /> {ap.engineBusy}</>
-                                          ) : (
-                                            <>
-                                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
-                                                <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" strokeLinecap="round" strokeLinejoin="round" />
-                                              </svg>
-                                              {ap.runEngine}
-                                            </>
-                                          )}
-                                        </button>
-                                        <button
-                                          onClick={() => void regenDraft(d)}
-                                          disabled={regenId === d.id || busy || approvingAllPending}
-                                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-deep-violet outline-none transition hover:bg-deep-violet/[0.08] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                        >
-                                          {regenId === d.id ? (
-                                            <><span className="h-3 w-3 animate-spin rounded-full border-2 border-deep-violet/30 border-t-deep-violet" /> {ap.rewriting}</>
-                                          ) : (
-                                            <>
-                                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3" aria-hidden>
-                                                <path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6" strokeLinecap="round" strokeLinejoin="round" />
-                                              </svg>
-                                              {ap.rewrite}
-                                            </>
-                                          )}
-                                        </button>
-                                      </span>
-                                    </div>
-                                    <textarea
-                                      dir="auto"
-                                      value={text}
-                                      onChange={(e) => setDraftTexts((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                                      rows={3}
-                                      maxLength={1000}
-                                      aria-label={ap.draftAria}
-                                      className="w-full resize-y rounded-lg border border-deep-violet/[0.15] bg-white p-3 text-[13px] leading-6 text-ink outline-none transition placeholder:text-ink/65 focus:border-deep-violet/50 focus:ring-2 focus:ring-deep-violet/[0.12] dark:bg-ink dark:text-fog"
-                                    />
-                                    <div className="mt-1.5 flex items-center justify-between text-[10px] font-medium">
-                                      <span className={edited ? "text-amber-600" : "text-ink/65"}>
-                                        {edited ? ap.editedHint : ap.groundedHint}
-                                      </span>
-                                      <span className="tabular-nums text-ink/65">{fmt(text.length)}/1000</span>
-                                    </div>
-                                  </div>
-
-                                  {/* Actions */}
-                                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                                    <button
-                                      onClick={() => void approveDraft(d)}
-                                      disabled={busy || approvingAllPending}
-                                      className="inline-flex items-center gap-1.5 rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white shadow-sm shadow-deep-violet/25 outline-none transition hover:bg-deep-violet/90 focus-visible:ring-2 focus-visible:ring-deep-violet/40 active:scale-[0.98] disabled:opacity-50"
-                                    >
-                                      {busy ? (
-                                        <><span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> {ap.publishing}</>
-                                      ) : (
-                                        <>
-                                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="h-3.5 w-3.5" aria-hidden>
-                                            <polyline points="20 6 9 17 4 12" strokeLinecap="round" strokeLinejoin="round" />
-                                          </svg>
-                                          {ap.approvePublish}
-                                        </>
-                                      )}
-                                    </button>
-                                    {edited && (
-                                      <button
-                                        onClick={() => void saveDraft(d)}
-                                        disabled={busy}
-                                        className="rounded-[8px] bg-deep-violet/[0.07] px-3.5 py-2 text-[12px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.12] focus-visible:ring-2 focus-visible:ring-deep-violet/40 disabled:opacity-50"
-                                      >
-                                        {ap.saveEdits}
-                                      </button>
-                                    )}
-                                    <button
-                                      onClick={() => void discardDraft(d)}
-                                      disabled={busy || discardingId === d.id || approvingAllPending}
-                                      className="rounded-[8px] px-3.5 py-2 text-[12px] font-semibold text-rose-600 outline-none transition hover:bg-rose-500/[0.08] focus-visible:ring-2 focus-visible:ring-rose-500/40 disabled:opacity-50"
-                                    >
-                                      {discardingId === d.id ? ap.discarding : ap.discard}
-                                    </button>
-                                  </div>
-                                </article>
-                              );
-                            })}
-                          </div>
-
-                          {/* See more */}
-                          {visiblePending.length < pendingReplies.length && (
-                            <button
-                              onClick={() => setNeedApprovalPage((p) => p + 1)}
-                              className="w-full rounded-[8px] bg-deep-violet/[0.06] py-2.5 text-[12px] font-bold text-deep-violet outline-none transition hover:bg-deep-violet/[0.1] focus-visible:ring-2 focus-visible:ring-deep-violet/40"
+                  {slice === null ? (
+                    <ReviewSummaryCards
+                      counts={counts}
+                      avgRating={avgRating}
+                      active="all"
+                      onSelect={(key) => { setView({ kind: "list" }); pickTab(key); }}
+                      locale={locale}
+                      headerRight={branchSelect}
+                    />
+                  ) : (
+                    <ReviewSliceView
+                      slice={slice}
+                      count={counts[slice]}
+                      backLabel={rv.header.title}
+                      onBack={() => { setView({ kind: "list" }); setTab("all"); setSlice(null); setPage(1); }}
+                      locale={locale}
+                      right={branchSelect}
+                    >
+                  <div className="flex flex-wrap items-end gap-2">
+                          <FilterBar
+                            ariaLabel={rv.tabs.filtersAria}
+                            groups={[
+                              {
+                                key: "rating",
+                                label: rv.list.filterRating,
+                                value: ratingFilter,
+                                onChange: (value) => {
+                                  setRatingFilter(value);
+                                  setPage(1);
+                                },
+                                options: [
+                                  { value: "", label: rv.list.filterAllRatings },
+                                  ...[5, 4, 3, 2, 1].map((stars) => ({
+                                    value: String(stars),
+                                    label: `${fmt(stars)} ★`,
+                                  })),
+                                ],
+                              },
+                            ]}
+                          />
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.searchLabel}
+                            <input
+                              type="search"
+                              value={searchQuery}
+                              aria-label={rv.list.searchLabel}
+                              placeholder={rv.list.searchPlaceholder}
+                              onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setPage(1);
+                              }}
+                              className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.orderLabel}
+                            <select
+                              value={order}
+                              onChange={(e) => {
+                                setOrder(e.target.value as ReviewOrder);
+                                setPage(1);
+                              }}
+                              aria-label={rv.list.orderLabel}
+                              className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
                             >
-                              {fill(ap.seeMore, { left: fmt(pendingReplies.length - visiblePending.length) })}
-                            </button>
-                          )}
-                        </>
-                      )
-                    ) : filtered.length === 0 ? (
+                              <option value="newest">{rv.list.orderNewest}</option>
+                              <option value="oldest">{rv.list.orderOldest}</option>
+                              <option value="highest">{rv.list.orderHighest}</option>
+                              <option value="lowest">{rv.list.orderLowest}</option>
+                              <option value="year_newest">{rv.list.orderYearNewest}</option>
+                              <option value="year_oldest">{rv.list.orderYearOldest}</option>
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.allYears}
+                            <select
+                              value={yearFilter}
+                              onChange={(e) => {
+                                setYearFilter(e.target.value);
+                                setPage(1);
+                              }}
+                              aria-label={rv.list.allYears}
+                              className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            >
+                              <option value="">{rv.list.allYears}</option>
+                              {reviewYears.map((y) => (
+                                <option key={y} value={y}>{y}</option>
+                              ))}
+                            </select>
+                          </label>
+                  </div>
+
+                    {
+                    filtered.length === 0 ? (
                       <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
                           <p className="text-[14px] font-medium text-ink/65">
-                            {live.length === 0 && tab === "all"
-                              ? rv.list.emptyAll
-                              : tab === "flagged"
-                                ? rv.list.emptyFlagged
-                                : tab === "edited"
-                                  ? rv.list.emptyEdited
-                                  : rv.list.emptyView}
+                            {ratingFilter || yearFilter || searchQuery.trim()
+                              ? rv.list.noMatches
+                              : live.length === 0 && tab === "all"
+                                ? rv.list.emptyAll
+                                : tab === "flagged"
+                                  ? rv.list.emptyFlagged
+                                  : tab === "edited"
+                                    ? rv.list.emptyEdited
+                                    : rv.list.emptyView}
                           </p>
+                          {(ratingFilter || yearFilter || searchQuery.trim()) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRatingFilter("");
+                                setYearFilter("");
+                                setSearchQuery("");
+                                setPage(1);
+                              }}
+                              className="mt-3 rounded-[8px] border border-[var(--ui-line)] px-3 py-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-sunken)]"
+                            >
+                              {rv.list.clearFilters}
+                            </button>
+                          )}
                       </div>
                     ) : (
                       <>
+                        <TablePagination
+                          total={filtered.length}
+                          page={safePage}
+                          pageSize={pageSize}
+                          onPageChange={setPage}
+                          onPageSizeChange={(size) => {
+                            setPageSize(size);
+                            setPage(1);
+                          }}
+                          ariaLabel={`${rv.tabs.filtersAria} ? top`}
+                          className="rounded-[8px] border border-[var(--ui-line)]"
+                        />
                         <div className="space-y-2">
                           {paged.map((r) => (
                             <GoogleReviewCard
@@ -1362,24 +1125,26 @@ function ReviewsInner() {
                              />
                           ))}
                         </div>
-                        <div className="flex items-center justify-between pt-1">
-                          <p className="text-[11px] text-ink/65">{fill(rv.list.pageOf, { page: fmt(safePage), pages: fmt(totalPages), n: fmt(filtered.length) })}</p>
-                          <div className="flex gap-1">
-                            <button onClick={() => setPage(Math.max(1, safePage - 1))} disabled={safePage <= 1} className="btn-secondary !px-3 !py-1.5 disabled:opacity-40">{rv.list.prev}</button>
-                            {Array.from({ length: totalPages }).slice(0, 5).map((_, i) => (
-                              <button key={i} onClick={() => setPage(i + 1)}
-                                className={`rounded-lg px-2.5 py-1.5 text-[12px] font-semibold ${safePage === i + 1 ? "bg-deep-violet text-white" : "text-ink/65 hover:bg-ink/[0.04]"}`}>
-                                {fmt(i + 1)}
-                              </button>
-                            ))}
-                            <button onClick={() => setPage(Math.min(totalPages, safePage + 1))} disabled={safePage >= totalPages} className="btn-secondary !px-3 !py-1.5 disabled:opacity-40">{rv.list.next}</button>
-                          </div>
+                        <div className="pt-1">
+                          <TablePagination
+                            total={filtered.length}
+                            page={safePage}
+                            pageSize={pageSize}
+                            onPageChange={setPage}
+                            onPageSizeChange={(size) => {
+                              setPageSize(size);
+                              setPage(1);
+                            }}
+                            ariaLabel={rv.tabs.filtersAria}
+                          />
                         </div>
                       </>
                     )}
+                    </ReviewSliceView>
+                  )}
                   </div>
 
-                  {/* Right column: 1/4 - Insights */}
+                  {/* Right column: 1/4 - Q&A at top, then Insights */}
                   <div className="col-span-12 lg:col-span-4 space-y-4">
                     <GoogleQuestionsCard />
                     {/* Rating breakdown leads the column: the star mix is the
@@ -1415,16 +1180,15 @@ function ReviewsInner() {
                       <StatCard label={rv.stats.unanswered} value={fmt(counts.unanswered)} />
                       <StatCard label={rv.stats.flagged} value={fmt(counts.flagged)} />
                     </div>
-                    {/* Ask for reviews — the growth side of the same job. Lives
-                        here rather than on the dashboard: a merchant comes to
-                        this page to work their reviews, so "get more of them"
-                        belongs beside the counts that motivate it. */}
-                    <button
-                      onClick={() => setView({ kind: "ask" })}
+                    {/* Ask for reviews lives in the Review requests tab; this is
+                        a shortcut to the canonical surface instead of a
+                        duplicated copy of its components. */}
+                    <Link
+                      href="/dashboard/growth?tab=reviewRequests"
                       className="block w-full rounded-[8px] border border-ink/[0.06] bg-white p-4 text-left transition hover:border-deep-violet/25 hover:bg-deep-violet/[0.02] dark:border-fog/[0.06] dark:bg-ink"
                     >
                       <div className="flex items-center gap-2.5">
-                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-gradient-to-br from-deep-violet to-magenta text-white shadow-sm">
+                        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-deep-violet text-white shadow-sm">
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
                             <rect x="3" y="3" width="7" height="7" rx="1" />
                             <rect x="14" y="3" width="7" height="7" rx="1" />
@@ -1438,10 +1202,15 @@ function ReviewsInner() {
                         </div>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
-                    </button>
+                    </Link>
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
                       <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
+                      {importPeriodLabel && (
+                        <p className="mt-1 text-[11px] font-semibold text-deep-violet dark:text-violet-soft">
+                          {fill(rv.stats.connectionPeriod, { period: importPeriodLabel })}
+                        </p>
+                      )}
                       <div className="mt-3 flex h-24 items-end gap-2">
                         {analytics.months.map((m) => (
                           <div key={m.label} className="flex flex-1 flex-col items-center gap-1">
@@ -2147,40 +1916,6 @@ function ReviewsInner() {
             />
           )}
 
-          {view.kind === "ask" && (
-            <>
-              <nav className="mb-4 flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65">
-                <button onClick={() => setView({ kind: "list" })} className="font-medium hover:text-deep-violet">{rv.header.title}</button>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                <span className="font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</span>
-              </nav>
-              {/* Two ways to get more reviews: share a link with contacts, or
-                  put the QR on the counter. Both lived on the dashboard, where
-                  they competed with the numbers for the same attention. */}
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <AskForReview />
-                <QRCodeGenerator />
-              </div>
-              <div className="mt-4">
-                <BulkReviewRequests
-                  channelId={
-                    selectedId && selectedId !== ALL_BRANCHES
-                      ? locations.find((l) => l.id === selectedId)?.channelId ?? null
-                      : null
-                  }
-                />
-              </div>
-              <div className="mt-4">
-                <CampaignsSection />
-              </div>
-              <div className="mt-4">
-                <ReviewFeedbackPanel />
-              </div>
-              <div className="mt-4">
-                <ReviewRequestLog />
-              </div>
-            </>
-          )}
         </div>
       </div>
     </div>

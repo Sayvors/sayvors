@@ -517,13 +517,30 @@ def _provider_from_model(model_id: str | None) -> str:
     return "unknown"
 
 
-async def get_tenant_summary(db, tenant_id: str, days: int = 30) -> dict:
-    """Totals + per-model + per-purpose + daily series for one tenant."""
+async def get_tenant_summary(
+    db, tenant_id: str, days: int = 30, *, include_engineering: bool = False
+) -> dict:
+    """Owner-friendly AI counters, plus engineering breakdown for Sayvors staff.
+
+    Only successful (`ok`) LLM events count as AI calls: failed/error retries
+    add rows with zero tokens and previously made the call counter climb while
+    tokens stayed flat. Credit used comes from the settled billing ledger, so
+    it agrees with the Billing page.
+    """
+    from ..billing.models import BillingEvent
+    from ..channels.models import Channel, ReviewReply
+    from ..analytics.models import ReviewInsight
     from .models import LLMUsageEvent
 
     since = datetime.now(timezone.utc) - timedelta(days=days)
-    base = [LLMUsageEvent.tenant_id == tenant_id, LLMUsageEvent.created_at >= since,
-            _non_voice()]
+    ok_status = or_(LLMUsageEvent.status == "ok", LLMUsageEvent.status.is_(None))
+    base = [
+        LLMUsageEvent.tenant_id == tenant_id,
+        LLMUsageEvent.created_at >= since,
+        LLMUsageEvent.created_at <= datetime.now(timezone.utc),
+        ok_status,
+        _non_voice(),
+    ]
 
     totals = (await db.execute(
         select(func.count().label("calls"),
@@ -565,6 +582,52 @@ async def get_tenant_summary(db, tenant_id: str, days: int = 30) -> dict:
         .order_by("day")
     )).all()
 
+    channel_ids = (
+        await db.execute(select(Channel.id).where(Channel.user_id == tenant_id))
+    ).scalars().all()
+    replies_drafted = (
+        await db.execute(
+            select(func.count(ReviewReply.id)).where(
+                ReviewReply.channel_id.in_(channel_ids),
+                ReviewReply.created_at >= since,
+                ReviewReply.status != "rejected",
+            )
+        )
+    ).scalar() if channel_ids else 0
+    reviews_analysed = (
+        await db.execute(
+            select(func.count(ReviewInsight.id)).where(
+                ReviewInsight.user_id == tenant_id,
+                ReviewInsight.enrichment_status == "done",
+                ReviewInsight.created_at >= since,
+            )
+        )
+    ).scalar() or 0
+    used_micro = (
+        await db.execute(
+            select(func.coalesce(func.sum(BillingEvent.amount_micro_usd), 0)).where(
+                BillingEvent.tenant_id == tenant_id,
+                BillingEvent.kind == "ai_usage",
+                BillingEvent.status == "settled",
+                BillingEvent.created_at >= since,
+            )
+        )
+    ).scalar() or 0
+    engineering = None
+    if include_engineering:
+        engineering = {
+            "by_model": [
+                {"model": m.model_id or m.api_model, "api_model": m.api_model,
+                 "calls": m.calls, "total_tokens": int(m.total),
+                 "avg_latency_ms": int(m.avg_ms)}
+                for m in by_model
+            ],
+            "by_purpose": [
+                {"purpose": p.purpose or "unknown", "calls": p.calls,
+                 "total_tokens": int(p.total)}
+                for p in by_purpose
+            ],
+        }
     return {
         "days": days,
         "totals": {"calls": totals.calls,
@@ -572,11 +635,12 @@ async def get_tenant_summary(db, tenant_id: str, days: int = 30) -> dict:
                    "completion_tokens": int(totals.completion),
                    "total_tokens": int(totals.total),
                    "avg_latency_ms": int(totals.avg_ms)},
-        "by_model": [{"model": m.model_id or m.api_model, "api_model": m.api_model,
-                      "calls": m.calls, "total_tokens": int(m.total),
-                      "avg_latency_ms": int(m.avg_ms)} for m in by_model],
-        "by_purpose": [{"purpose": p.purpose or "unknown", "calls": p.calls,
-                        "total_tokens": int(p.total)} for p in by_purpose],
+        "owner": {
+            "replies_drafted": int(replies_drafted or 0),
+            "reviews_analysed": int(reviews_analysed or 0),
+            "credit_used_cents": int(-int(used_micro) // 10000),
+        },
+        "engineering": engineering,
         "daily": [{"day": str(d.day), "total_tokens": int(d.total),
                    "prompt_tokens": int(d.prompt), "completion_tokens": int(d.completion),
                    "avg_latency_ms": int(d.avg_ms), "calls": d.calls}

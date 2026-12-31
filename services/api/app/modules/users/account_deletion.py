@@ -87,6 +87,12 @@ async def request_deletion(
     if existing is not None:
         return existing
 
+    # O2: Google's 7-business-day exclusive-control rule starts on the request,
+    # not 30 days later. Sever Google access and queued work immediately.
+    from ..channels.google_deletion import disconnect_google_on_deletion
+
+    await disconnect_google_on_deletion(db, user.id)
+
     now = datetime.now(timezone.utc)
     row = AccountDeletionRequest(
         tenant_id=user.id,

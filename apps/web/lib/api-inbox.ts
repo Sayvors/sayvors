@@ -146,6 +146,7 @@ export async function fetchInboxThreads(
     category?: string | null;
     priority?: string | null;
     important?: boolean | null;
+    lead_category?: string | null;
     limit?: number;
   } = {},
 ): Promise<InboxThreadPage> {
@@ -154,6 +155,7 @@ export async function fetchInboxThreads(
   if (includeArchived) params.set("include_archived", "true");
   if (options.cursor) params.set("cursor", options.cursor);
   if (options.category) params.set("category", options.category);
+  if (options.lead_category) params.set("lead_category", options.lead_category);
   if (options.priority) params.set("priority", options.priority);
   if (options.important !== null && options.important !== undefined) {
     params.set("important", String(options.important));
@@ -166,6 +168,18 @@ export async function fetchInboxThreads(
     total: Number(data?.total ?? 0),
     next_cursor: (data?.next_cursor ?? null) as string | null,
   };
+}
+
+export async function updateInboxThreadCategory(
+  channelId: string,
+  contactPhone: string | null,
+  category: string,
+): Promise<void> {
+  const key = contactPhone ?? "unknown";
+  await apiFetch(`/api/v1/inbox/threads/${channelId}/${encodeURIComponent(key)}/category`, {
+    method: "PATCH",
+    body: JSON.stringify({ category }),
+  });
 }
 
 export async function archiveInboxThread(channelId: string, contactPhone: string | null, archived: boolean): Promise<void> {

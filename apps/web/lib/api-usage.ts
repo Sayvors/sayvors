@@ -34,8 +34,16 @@ export interface UsageSummary {
     total_tokens: number;
     avg_latency_ms: number;
   };
-  by_model: UsageModelRow[];
-  by_purpose: UsagePurposeRow[];
+  owner: {
+    replies_drafted: number;
+    reviews_analysed: number;
+    credit_used_cents: number;
+  };
+  /** Present only for Sayvors platform staff; never shown to tenant owners. */
+  engineering: {
+    by_model: UsageModelRow[];
+    by_purpose: UsagePurposeRow[];
+  } | null;
   daily: UsageDayRow[];
 }
 

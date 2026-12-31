@@ -45,6 +45,7 @@ CHECK_HELP = {
     "api-readyz": "API /readyz + public MCP/OAuth discovery + docs + unauth MCP 401",
     "web-auth-flow": "dashboard redirect, invalid login, login, reload, sign out",
     "web-feature-surfaces": "authenticated API contracts + tenant route smoke",
+    "dashboard-sweep": "every dashboard page, tab, view and filter renders cleanly",
     "web-onboarding-flow": "new-user onboarding completion (onboarded=true)",
     "auth-lifecycle-flow": "signup -> OTP -> forgot/reset password -> login",
     "tenant-feature-mutations": "onboarding, intake, billing, MCP approvals, invite, inbox",
@@ -54,6 +55,7 @@ CHECK_HELP = {
     "inbox-thread-actions": "thread read/pin/archive/category persist; delete removes rows",
     "reviews-management": "review list/filters/UI, pending replies, no fabricated approval",
     "review-requests": "campaign -> review request -> public click -> failed/retry/cancel",
+    "review-backfill-policy": "P2: historical reviews stored without auto tickets/alerts/drafts; on-demand classify + draft",
     "account-export": "GDPR export returns real tenant data and no secrets",
     "account-settings": "prefs/sessions/notifications round-trip + 30-day deletion cancel",
     "posts-drafts": "post draft lifecycle + the exact create path the UI uses",
@@ -288,6 +290,7 @@ def _load_api_environment():
             Channel,
             ChannelMessage,
             ChannelThread,
+            ConnectImportSession,
             ReviewReply,
         )
         from app.modules.email.models import EmailOutbox
@@ -376,6 +379,7 @@ def _load_api_environment():
         "IngestJob": IngestJob,
         "AutoReplyConfig": AutoReplyConfig,
         "BusinessService": BusinessService,
+        "ConnectImportSession": ConnectImportSession,
         "Channel": Channel,
         "ChannelMessage": ChannelMessage,
         "ChannelThread": ChannelThread,
@@ -705,6 +709,7 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
     McpToolCall = env["McpToolCall"]
     AutoReplyConfig = env["AutoReplyConfig"]
     BusinessService = env["BusinessService"]
+    ConnectImportSession = env["ConnectImportSession"]
     ReviewInsight = env["ReviewInsight"]
     ReviewReply = env["ReviewReply"]
     ReviewCampaign = env["ReviewCampaign"]
@@ -840,6 +845,11 @@ async def _cleanup_fixtures(env: dict, fixtures: dict) -> None:
             )
             await db.execute(delete(Channel).where(Channel.id.in_(channel_ids)))
         for uid in user_ids:
+            await db.execute(
+                delete(ConnectImportSession).where(
+                    ConnectImportSession.user_id == uid
+                )
+            )
             await db.execute(
                 delete(RefreshToken).where(RefreshToken.user_id == uid)
             )
@@ -1500,7 +1510,7 @@ def _attach_error_collectors(page, errors: list[str], allowed_console: list[str]
         text = str(exc)
         if any(token in text for token in KNOWN_DEV_PAGE_ERRORS):
             return
-        errors.append(f"pageerror: {text}")
+        errors.append(f"pageerror @ {page.url}: {text}")
 
     def _console(msg):
         if msg.type != "error":
@@ -1508,7 +1518,7 @@ def _attach_error_collectors(page, errors: list[str], allowed_console: list[str]
         text = msg.text
         if any(token in text for token in allowed_console):
             return
-        errors.append(f"console.error: {text}")
+        errors.append(f"console.error @ {page.url}: {text}")
 
     page.on("pageerror", _page_error)
     page.on("console", _console)
@@ -1546,7 +1556,10 @@ def _wait_for_react_hydration(page) -> None:
             const hydrated = (el) => !!el && Object.keys(el).some(
                 (k) => k.startsWith('__reactFiber$') || k.startsWith('__reactProps$')
             );
-            if (!hydrated(input) || !hydrated(submit)) return false;
+            if (!hydrated(submit)) return false;
+            // Some pages (e.g. the onboarding welcome step) have no input yet.
+            if (!input) return true;
+            if (!hydrated(input)) return false;
             const form = input.closest('form');
             if (form) {
                 const key = Object.keys(form).find(
@@ -1563,11 +1576,57 @@ def _wait_for_react_hydration(page) -> None:
     )
 
 
+# Reusable login sessions per (web_url, email). Each check runs in a fresh
+# browser context, so without this every one of the ~39 _login_web calls walked
+# the login form again. The cookies come from a real login; a cached session is
+# only used when it still lands on the expected page (not /login), otherwise
+# the cache entry is dropped and a real login runs.
+_SESSION_CACHE: dict[tuple[str, str], list[dict]] = {}
+
+
+def _login_target(expected_url: str) -> str:
+    if "onboarding" in expected_url and "dashboard" not in expected_url:
+        return "/onboarding"
+    return "/dashboard"
+
+
 def _login_web(page, web_url: str, email: str, password: str, expected_url: str) -> None:
+    base = web_url.rstrip("/")
+    key = (base, email.strip().lower())
+    cached = _SESSION_CACHE.get(key)
+    if cached:
+        try:
+            page.context.add_cookies(cached)
+            page.goto(
+                f"{base}{_login_target(expected_url)}",
+                wait_until="domcontentloaded",
+                timeout=60000,
+            )
+            # The URL alone is not proof: the auth guard runs client-side and
+            # may not have redirected yet. Ask the API with the cached cookie.
+            me_status = page.evaluate(
+                """async () => {
+                    try {
+                        const r = await fetch('/api/v1/auth/me', {credentials: 'include'});
+                        return r.status;
+                    } catch (_) { return 0; }
+                }"""
+            )
+            if me_status == 200 and re.search(expected_url, page.url):
+                _log(f"reused cached session for {email}")
+                return
+        except Exception:  # noqa: BLE001 - stale cache falls back to login
+            pass
+        _SESSION_CACHE.pop(key, None)
+        try:
+            page.context.clear_cookies()
+        except Exception:  # noqa: BLE001
+            pass
+
     # domcontentloaded + explicit form waits: "networkidle" is flaky against
     # a dev server that keeps compiling/polling in the background.
     page.goto(
-        f"{web_url.rstrip('/')}/login",
+        f"{base}/login",
         wait_until="domcontentloaded",
         timeout=60000,
     )
@@ -1579,12 +1638,17 @@ def _login_web(page, web_url: str, email: str, password: str, expected_url: str)
     # A cold dev-server compile of the dashboard can take a while.
     page.wait_for_url(re.compile(expected_url), timeout=120000)
     page.wait_for_load_state("domcontentloaded")
+    try:
+        _SESSION_CACHE[key] = page.context.cookies()
+    except Exception:  # noqa: BLE001 - caching is best effort
+        pass
 
 
 def _dismiss_first_visit_tour(page) -> None:
-    skip_tour = page.get_by_role("dialog", name="Welcome to Sayvors").get_by_role(
-        "button", name="Skip & exit"
-    )
+    dialog = page.get_by_role("dialog", name="Welcome to Sayvors")
+    if dialog.count() == 0:
+        return
+    skip_tour = dialog.get_by_role("button", name="Skip & exit")
     try:
         skip_tour.wait_for(state="visible", timeout=3000)
         skip_tour.click()

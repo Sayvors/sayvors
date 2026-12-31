@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query-keys";
@@ -82,6 +82,19 @@ export default function CustomersTable() {
   const [importantOnly, setImportantOnly] = useState(false);
   const [sort, setSort] = useState<"recent" | "important" | "messages">("important");
   const [selected, setSelected] = useState<Customer | null>(null);
+  const focusCustomerRef = useRef<{ channel: string; key: string } | null>(null);
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get("q");
+      if (q) setSearch(q);
+      const channel = params.get("customer_channel");
+      const key = params.get("customer_key");
+      if (channel && key) focusCustomerRef.current = { channel, key };
+    } catch {
+      /* SSR / malformed query */
+    }
+  }, []);
   const pageKey = `${search.trim()}|${platform}|${category}|${priority}|${importantOnly}|${sort}`;
   const [extraPage, setExtraPage] = useState<{
     key: string;
@@ -136,6 +149,21 @@ export default function CustomersTable() {
   });
   const profile = selected ? (profileQuery.data ?? null) : null;
   const profileLoading = selected ? profileQuery.isPending : false;
+
+  // Global search deep link: open the matching customer profile once the
+  // list for the requested search has loaded. Clearing the ref prevents the
+  // panel from reopening after the user closes it.
+  useEffect(() => {
+    const focus = focusCustomerRef.current;
+    if (!focus || selected) return;
+    const match = customers.find(
+      (row) => row.channel_id === focus.channel && row.key === focus.key,
+    );
+    if (match) {
+      focusCustomerRef.current = null;
+      setSelected(match);
+    }
+  }, [customers, selected]);
 
   const visible = useMemo(() => {
     const rows = [...customers];
@@ -500,8 +528,8 @@ export default function CustomersTable() {
             <Link
               href={
                 isGoogle(selected.platform)
-                  ? "/dashboard/reviews"
-                  : `/dashboard/channels/inbox?channel=${encodeURIComponent(selected.channel_id)}&key=${encodeURIComponent(selected.key)}`
+                  ? "/dashboard/customers?tab=inbox&view=reviews"
+                  : `/dashboard/customers?tab=inbox&channel=${encodeURIComponent(selected.channel_id)}&key=${encodeURIComponent(selected.key)}`
               }
               className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-deep-violet px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-deep-violet/90"
             >

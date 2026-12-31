@@ -326,14 +326,17 @@ async def ensure_handoff_code(
     re-reads the winner's value. The global unique index remains the backstop
     for the astronomically rare random collision.
 
-    Returns None for an issue that needs no attention -- praise has nothing to
-    hand off, and a code on it would be a handle to nothing.
+    Returns None for an issue that needs no attention, or when the tenant has
+    no connected WhatsApp number -- a code without a destination would dead-end
+    any customer who tried to use it.
     """
     from sqlalchemy import or_, select, update
 
     from ..channels.models import ReviewIssue
 
     if not issue.needs_attention:
+        return None
+    if not await tenant_whatsapp_number(db, tenant_id=tenant_id):
         return None
     now = datetime.now(timezone.utc)
     if _normalize_code(issue.handoff_code) and not handoff_code_expired(

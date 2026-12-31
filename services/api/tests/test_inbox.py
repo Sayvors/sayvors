@@ -484,3 +484,42 @@ async def test_send_cannot_borrow_another_tenants_credentials(db, user_id, other
     )
     assert msg.status == "failed"
     called.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_lead_category_filter_and_spam_filter_on_thread_page(db, user_id):
+    """The inbox Leads and Spam chips must filter in SQL before LIMIT."""
+    from app.modules.channels.models import Lead
+
+    ch, commit = _channel(db, user_id, cid="chan-inbox-filters")
+    await commit
+    m1 = await _msg(db, ch.id, phone="966500000201", content="bulk order", minutes_ago=5)
+    m2 = await _msg(db, ch.id, phone="966500000202", content="single item", minutes_ago=4)
+    m3 = await _msg(db, ch.id, phone="966500000203", content="claim your free gift card", minutes_ago=3)
+    m1.category = "normal"
+    m2.category = "normal"
+    m3.category = "spam"
+    db.add_all([
+        Lead(
+            id="lead-wholesale", tenant_id=user_id, channel_id=ch.id,
+            platform="whatsapp", contact_id="966500000201", category="wholesale",
+        ),
+        Lead(
+            id="lead-retail", tenant_id=user_id, channel_id=ch.id,
+            platform="whatsapp", contact_id="966500000202", category="retail",
+        ),
+    ])
+    await db.commit()
+
+    leads, total, _ = await channels.list_inbox_threads_page(
+        _user(user_id), db, limit=1, lead_category="wholesale"
+    )
+    assert total == 1
+    assert [r["contact_phone"] for r in leads] == ["966500000201"]
+    assert leads[0]["lead_category"] == "wholesale"
+
+    spam, spam_total, _ = await channels.list_inbox_threads_page(
+        _user(user_id), db, category="spam"
+    )
+    assert spam_total == 1
+    assert [r["contact_phone"] for r in spam] == ["966500000203"]

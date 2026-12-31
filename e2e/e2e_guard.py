@@ -358,9 +358,10 @@ def _check_guard_ui(
                 runtime["env"], fixtures["user_id"], fixtures["google_channel_id"]
             )
         )
-        # Guard page is heavy; domcontentloaded + sidebar is enough.
+        # Under the dashboard IA, /dashboard/guard redirects to Protection's
+        # alerts tab; the change history lives on the branchChanges tab.
         page.goto(
-            f"{web_url.rstrip('/')}/dashboard/guard",
+            f"{web_url.rstrip('/')}/dashboard/protection?tab=branchChanges",
             wait_until="domcontentloaded",
             timeout=90000,
         )

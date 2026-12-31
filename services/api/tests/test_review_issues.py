@@ -887,19 +887,51 @@ async def _wa_asset(db, tenant, *, phone="+1555 625 9436", active=True,
                     provider="whatsapp", asset_type="phone_number", ext="pn-1"):
     from app.modules.channels.meta.models import MetaAsset, MetaConnection
 
-    conn = MetaConnection(
-        id=f"conn-{provider}-{ext}", tenant_id=tenant, provider=provider,
-        access_token_encrypted="x", status="active",
-    )
-    db.add(conn)
+    import uuid
+
+    suffix = uuid.uuid4().hex[:8]
+    ext_unique = f"{ext}-{suffix}"
+    conn = (await db.execute(
+        sa_select(MetaConnection).where(
+            MetaConnection.tenant_id == tenant, MetaConnection.provider == provider
+        )
+    )).scalar_one_or_none()
+    if conn is None:
+        conn = MetaConnection(
+            id=f"conn-{provider}-{ext_unique}", tenant_id=tenant, provider=provider,
+            access_token_encrypted="x", status="active",
+        )
+        db.add(conn)
+        await db.flush()
+    else:
+        old = (await db.execute(
+            sa_select(MetaAsset).where(
+                MetaAsset.tenant_id == tenant, MetaAsset.provider == provider
+            )
+        )).scalars().all()
+        for row in old:
+            await db.delete(row)
     db.add(MetaAsset(
-        id=f"asset-{provider}-{ext}", tenant_id=tenant, connection_id=conn.id,
+        id=f"asset-{provider}-{ext_unique}", tenant_id=tenant, connection_id=conn.id,
         provider=provider, asset_type=asset_type,
-        external_asset_id=ext, name="Business", phone=phone, active=active,
+        external_asset_id=ext_unique, name="Business", phone=phone, active=active,
     ))
     await db.commit()
 
 
+@pytest.fixture(autouse=True)
+async def _auto_whatsapp(db, user_id, request):
+    """Review tickets and handoff codes require a connected WhatsApp number.
+
+    Tests that explicitly cover the disconnected case opt out with this marker.
+    """
+    if request.node.get_closest_marker("no_auto_whatsapp"):
+        return
+    await _wa_asset(db, user_id)
+    await _wa_asset(db, "test-user-0000-0000-0000-000000000009")
+
+
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_digits_only(db, user_id):
     """+ and spaces are storage artifacts; wa.me wants bare digits."""
     from app.modules.review_engine.handoff import tenant_whatsapp_number
@@ -908,12 +940,14 @@ async def test_tenant_whatsapp_number_digits_only(db, user_id):
     assert await tenant_whatsapp_number(db, tenant_id=user_id) == "15556259436"
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_none_without_whatsapp(db, user_id):
     from app.modules.review_engine.handoff import tenant_whatsapp_number
 
     assert await tenant_whatsapp_number(db, tenant_id=user_id) is None
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_skips_deselected_asset(db, user_id):
     """active=False is the deselect contract; a deselected number is not ours to publish."""
     from app.modules.review_engine.handoff import tenant_whatsapp_number
@@ -922,6 +956,7 @@ async def test_tenant_whatsapp_number_skips_deselected_asset(db, user_id):
     assert await tenant_whatsapp_number(db, tenant_id=user_id) is None
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_ignores_other_providers(db, user_id):
     """A Facebook Page asset is not a WhatsApp line, whatever it stores."""
     from app.modules.review_engine.handoff import tenant_whatsapp_number
@@ -930,6 +965,7 @@ async def test_tenant_whatsapp_number_ignores_other_providers(db, user_id):
     assert await tenant_whatsapp_number(db, tenant_id=user_id) is None
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_none_when_phone_missing(db, user_id):
     from app.modules.review_engine.handoff import tenant_whatsapp_number
 
@@ -937,6 +973,7 @@ async def test_tenant_whatsapp_number_none_when_phone_missing(db, user_id):
     assert await tenant_whatsapp_number(db, tenant_id=user_id) is None
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_tenant_whatsapp_number_is_tenant_scoped(db, user_id):
     """Another tenant's number must never leak into this tenant's reply."""
     from app.modules.review_engine.handoff import tenant_whatsapp_number
@@ -1073,6 +1110,7 @@ async def test_append_skips_praise(db, channel_id, user_id):
     assert await _append_handoff_link(text, db, ch, "p", "Loved it") == text
 
 
+@pytest.mark.no_auto_whatsapp
 async def test_append_skips_without_whatsapp_number(db, channel_id, user_id):
     from types import SimpleNamespace
 
@@ -1460,7 +1498,7 @@ async def test_notify_writes_one_row_and_announces_it(db, channel_id, user_id, m
     assert row.user_id == user_id
     assert row.type == "review_ticket_created"
     assert "TK-000001" in row.title
-    assert row.href == "/dashboard/reviews/issues"
+    assert row.href == "/dashboard/tickets?ticket_status=open"
     assert published and published[0][1]["notification"]["kind"] == "review_ticket"
 
 
@@ -1522,3 +1560,13 @@ async def test_ticket_notifications_default_on_and_are_whitelisted():
     assert normalize_notification_settings(None)["tickets"] is True
     assert normalize_notification_settings({"tickets": False})["tickets"] is False
     assert normalize_notification_settings({"nonsense": True})["tickets"] is True
+
+
+@pytest.mark.no_auto_whatsapp
+async def test_no_ticket_or_handoff_code_without_whatsapp(db, channel_id, user_id):
+    """A disconnected WhatsApp must not mint dead ticket numbers or codes."""
+    issue = await persist_issue(db, tenant_id=user_id, channel_id=channel_id,
+                                review_id="disconnected", rating=1,
+                                classification=_cls())
+    assert issue.ticket_number is None
+    assert await ensure_handoff_code(db, tenant_id=user_id, issue=issue) is None
