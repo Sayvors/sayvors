@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import TablePagination from "@/components/shared/TablePagination";
 
 import { apiFetch } from "@/lib/api-rag";
 import {
@@ -52,7 +53,8 @@ interface ApprovalItem {
 
 interface ApprovalListResponse {
   items: ApprovalItem[];
-  next_cursor: string | null;
+  total?: number;
+  next_cursor?: string | null;
 }
 
 interface DecisionResponse {
@@ -112,7 +114,7 @@ const COPY = {
     reviewGenerated: "Draft generated. Approve it to publish.",
     reviewReviewed: "Marked as reviewed.",
     loading: "Loading drafts…",
-    loadMore: "Load more",
+    paginationAria: "Approval pagination",
     empty: "No drafts match this filter.",
     loadFail: "Could not load drafts.",
     decideFail: "Could not record the decision.",
@@ -189,7 +191,7 @@ const COPY = {
     reviewGenerated: "تم إنشاء المسودة. وافق عليها للنشر.",
     reviewReviewed: "تم تحديده كمُراجَع.",
     loading: "جارٍ تحميل المسودات…",
-    loadMore: "تحميل المزيد",
+    paginationAria: "????? ??????????",
     empty: "لا توجد مسودات تطابق هذا الفلتر.",
     loadFail: "تعذّر تحميل المسودات.",
     decideFail: "تعذّر تسجيل القرار.",
@@ -390,9 +392,10 @@ export default function ApprovalsPage({
   const copy = COPY[localeKey];
   const [status, setStatus] = useState<ApprovalStatus>(initialStatus);
   const [items, setItems] = useState<ApprovalItem[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -481,61 +484,52 @@ export default function ApprovalsPage({
   }, []);
 
   const loadPage = useCallback(
-    async (
-      wanted: ApprovalStatus,
-      cursor: string | null,
-      append: boolean,
-      options?: { silent?: boolean },
-    ) => {
+    async (wanted: ApprovalStatus, options?: { silent?: boolean }) => {
       const silent = options?.silent === true;
       const seq = ++requestSeq.current;
       if (!silent) {
         setError(null);
-        if (append) {
-          setLoadingMore(true);
-        } else {
-          setLoading(true);
-          setItems(null);
-        }
+        setLoading(true);
       }
       try {
         const params = new URLSearchParams();
         if (wanted !== "all") {
           params.set("status", wanted === "approved" ? "decided" : wanted);
         }
-        params.set("limit", "50");
-        if (cursor) params.set("cursor", cursor);
+        params.set("limit", String(pageSize));
+        params.set("offset", String((page - 1) * pageSize));
         const data = (await apiFetch(
           `/api/v1/mcp/approvals?${params.toString()}`,
         )) as ApprovalListResponse;
         if (seq !== requestSeq.current) return;
-        setItems((current) => {
-          if (!append || !current) return data.items;
-          const seen = new Set(current.map((item) => item.id));
-          return [...current, ...data.items.filter((item) => !seen.has(item.id))];
-        });
-        setNextCursor(data.next_cursor ?? null);
+        setItems(data.items);
+        setTotal(data.total ?? data.items.length);
       } catch (e) {
         if (seq !== requestSeq.current) return;
         if (silent) return;
         setError(e instanceof Error ? e.message : copy.loadFail);
-        if (!append) setItems([]);
+        setItems([]);
+        setTotal(0);
       } finally {
-        if (!silent && seq === requestSeq.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+        if (!silent && seq === requestSeq.current) setLoading(false);
       }
     },
-    [copy.loadFail],
+    [copy.loadFail, page, pageSize],
   );
 
   useEffect(() => {
     setEdits({});
     setNotes({});
-    void loadPage(status, null, false);
+    setPage(1);
+  }, [status]);
+
+  useEffect(() => {
+    void loadPage(status);
+  }, [status, loadPage]);
+
+  useEffect(() => {
     void loadReviewDecisions();
-  }, [status, loadPage, loadReviewDecisions]);
+  }, [loadReviewDecisions]);
 
   const decideReview = async (row: ReviewDecision, action: "approve" | "discard" | "generate" | "reviewed" | "retry") => {
     if (reviewBusy) return;
@@ -584,7 +578,7 @@ export default function ApprovalsPage({
   useEffect(() => {
     if (!hasInFlight) return;
     const timer = window.setInterval(() => {
-      void loadPage(status, null, false, { silent: true });
+      void loadPage(status, { silent: true });
     }, 2000);
     return () => window.clearInterval(timer);
   }, [hasInFlight, status, loadPage]);
@@ -653,7 +647,7 @@ export default function ApprovalsPage({
         <button
           type="button"
           onClick={() => {
-            void loadPage(status, null, false);
+            void loadPage(status);
             void loadReviewDecisions();
           }}
           disabled={loading}
@@ -717,7 +711,7 @@ export default function ApprovalsPage({
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void loadPage(status, null, false)}
+            onClick={() => void loadPage(status)}
             className="rounded-[8px] border border-red-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900/30 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-red-500/40"
           >
             {copy.refresh}
@@ -1119,16 +1113,19 @@ export default function ApprovalsPage({
         );
       })()}
 
-      {nextCursor && (
-        <div className="mt-4 flex justify-center">
-          <button
-            type="button"
-            disabled={loadingMore}
-            onClick={() => void loadPage(status, nextCursor, true)}
-            className="rounded-[8px] border border-ink/[0.12] bg-white px-4 py-2 text-[12px] font-semibold text-ink/70 transition hover:border-ink/25 disabled:opacity-50 dark:border-fog/[0.14] dark:bg-ink dark:text-fog/70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-          >
-            {copy.loadMore}
-          </button>
+      {(typeFilter === "all" || typeFilter === "actions") && (
+        <div className="mt-4">
+          <TablePagination
+            total={total}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            ariaLabel={copy.paginationAria}
+          />
         </div>
       )}
       </div>

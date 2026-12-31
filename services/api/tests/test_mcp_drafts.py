@@ -722,6 +722,19 @@ async def test_approvals_api_list_decide_edit_events_and_isolation(
     assert dm_item["warnings"] and dm_item["citations"]
     pack_item = next(item for item in body["items"] if item["id"] == pack_id)
     assert pack_item["editable"] is False and len(pack_item["sections"]) >= 5
+    assert body["total"] == len(ids)
+
+    # Offset pagination returns a bounded, non-overlapping page with exact total.
+    first = client.get(
+        "/api/v1/mcp/approvals", params={"status": "pending", "limit": 1, "offset": 0}
+    )
+    second = client.get(
+        "/api/v1/mcp/approvals", params={"status": "pending", "limit": 1, "offset": 1}
+    )
+    assert first.status_code == 200 and second.status_code == 200
+    assert first.json()["total"] == body["total"]
+    assert len(first.json()["items"]) == 1 and len(second.json()["items"]) == 1
+    assert first.json()["items"][0]["id"] != second.json()["items"][0]["id"]
 
     # Unknown filters/cursor are rejected cleanly.
     assert client.get("/api/v1/mcp/approvals", params={"status": "weird"}).status_code == 400

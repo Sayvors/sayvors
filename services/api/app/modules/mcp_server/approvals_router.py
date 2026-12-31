@@ -59,16 +59,28 @@ def _parse_cursor(cursor: str | None):
         raise HTTPException(400, "Invalid cursor") from exc
 
 
+# Bounded scan for visibility-filtered pagination: branch permissions live in
+# Python (can_view), so exact totals require evaluating visible rows. The cap
+# keeps an unusually large tenant bounded; anything past it is still reachable
+# via the cursor path below.
+MAX_VISIBLE_SCAN = 2000
+
+
 @router.get("")
 async def list_approvals(
     status: str | None = Query(default=None, max_length=16),
     kind: str | None = Query(default=None, max_length=32),
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
     cursor: str | None = Query(default=None, max_length=512),
     ctx: TenantContext = Depends(require_perm("inbox.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    """List draft approval requests visible to this member (newest first)."""
+    """List draft approval requests visible to this member (newest first).
+
+    Supports both cursor paging (legacy / infinite scroll) and offset paging
+    with an exact `total` for the numbered pagination control.
+    """
     if status and status not in (
         "pending",
         "approved",
@@ -84,9 +96,11 @@ async def list_approvals(
     if kind and kind not in approvals.KINDS:
         raise HTTPException(400, "Unknown kind filter")
     cursor_parts = _parse_cursor(cursor)
-    stmt = select(McpApprovalRequest).where(
-        McpApprovalRequest.tenant_id == ctx.tenant_id
-    )
+    stmt = select(
+        McpApprovalRequest.id,
+        McpApprovalRequest.created_at,
+        McpApprovalRequest.target,
+    ).where(McpApprovalRequest.tenant_id == ctx.tenant_id)
     if status == "decided":
         stmt = stmt.where(
             McpApprovalRequest.status.in_(
@@ -108,25 +122,37 @@ async def list_approvals(
                 ),
             )
         )
-    # Fetch a bounded window then apply branch visibility so a member never
-    # learns a hidden branch's draft exists.
+    # Lightweight scan then branch visibility so a member never learns a
+    # hidden branch's draft exists.
     fetched = list(
         (
             await db.execute(
                 stmt.order_by(
                     McpApprovalRequest.created_at.desc(), McpApprovalRequest.id.desc()
-                ).limit(min(limit * 2 + 1, 201))
+                ).limit(MAX_VISIBLE_SCAN)
             )
-        ).scalars().all()
+        ).all()
     )
     visible = [row for row in fetched if approvals.can_view(ctx, row.target)]
-    page = visible[:limit]
-    has_more = len(visible) > limit or len(fetched) > limit
+    total = len(visible)
+    page_meta = visible[offset : offset + limit]
+    page_ids = [row.id for row in page_meta]
+    by_id: dict[str, McpApprovalRequest] = {}
+    if page_ids:
+        rows = (
+            await db.execute(
+                select(McpApprovalRequest).where(McpApprovalRequest.id.in_(page_ids))
+            )
+        ).scalars().all()
+        by_id = {row.id: row for row in rows}
+    page = [by_id[ident] for ident in page_ids if ident in by_id]
+    has_more = offset + len(page) < total or len(fetched) >= MAX_VISIBLE_SCAN
     return {
         "items": [approvals.serialize_request(ctx, row) for row in page],
+        "total": total,
         "next_cursor": (
-            _encode_cursor(page[-1].created_at, page[-1].id)
-            if has_more and page
+            _encode_cursor(page_meta[-1].created_at, page_meta[-1].id)
+            if has_more and page_meta
             else None
         ),
     }

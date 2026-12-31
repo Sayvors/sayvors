@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "@/lib/i18n/en";
 
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 const analytics = vi.hoisted(() => ({
@@ -14,7 +15,7 @@ const analytics = vi.hoisted(() => ({
 vi.mock("@/lib/api-rag", () => api);
 vi.mock("@/lib/api-analytics", () => analytics);
 vi.mock("@/lib/i18n/I18nProvider", () => ({
-  useI18n: () => ({ locale: "en", dir: "ltr" }),
+  useI18n: () => ({ t: en, locale: "en", dir: "ltr" }),
 }));
 
 import ApprovalsPage from "./page";
@@ -98,7 +99,7 @@ describe("ApprovalsPage async execution states", () => {
     fireEvent.click(approve);
     await waitFor(() => {
       expect(api.apiFetch).toHaveBeenCalledWith(
-        "/api/v1/mcp/approvals?status=decided&limit=50",
+        "/api/v1/mcp/approvals?status=decided&limit=10&offset=0",
       );
     });
     expect(await screen.findByText("Queued")).toBeTruthy();
@@ -149,5 +150,29 @@ describe("Unified review decisions", () => {
     expect(screen.getByText("Review decisions (1)")).toBeInTheDocument();
     expect(screen.getByText("Lovely")).toBeInTheDocument();
     expect(screen.queryByText("Slow service")).not.toBeInTheDocument();
+  });
+});
+
+describe("Approvals pagination", () => {
+  it("paginates AI actions with offset/limit and the shared pagination control", async () => {
+    api.apiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (path.startsWith("/api/v1/mcp/approvals")) {
+        return { items: [item("pending")], total: 25, next_cursor: null };
+      }
+      if (path === "/api/v1/channels?limit=100") return { channels: [] };
+      if (path.startsWith("/api/v1/analytics/reviews/insights")) return { items: [] };
+      if (String(path).includes("status=pending_approval") || String(path).includes("status=failed")) return { replies: [] };
+      return {};
+    });
+    render(<ApprovalsPage />);
+    expect(await screen.findByTestId("table-pagination-summary")).toHaveTextContent(
+      "Showing 1–10 of 25",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(api.apiFetch).toHaveBeenCalledWith(
+        "/api/v1/mcp/approvals?status=pending&limit=10&offset=10",
+      ),
+    );
   });
 });
