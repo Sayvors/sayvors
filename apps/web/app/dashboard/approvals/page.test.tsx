@@ -176,3 +176,35 @@ describe("Approvals pagination", () => {
     );
   });
 });
+
+describe("Review decision filters", () => {
+  it("does not list low-confidence reviews that already have a posted reply", async () => {
+    api.apiFetch.mockImplementation(async (path: string) => {
+      if (path.startsWith("/api/v1/mcp/approvals")) {
+        return { items: [], total: 0, next_cursor: null };
+      }
+      if (path === "/api/v1/channels?limit=100") {
+        return { channels: [{ id: "ch-1", display_name: "Riyadh Branch" }] };
+      }
+      if (path.startsWith("/api/v1/analytics/reviews/insights")) {
+        return {
+          items: [
+            { id: "ins-answered", review_id: "rev-answered", channel_id: "ch-1", rating: 4, reviewer_name: "Nouf", review_text: "Great coffee", created_at: "2026-12-30T10:00:00+00:00", meaning: { needs_human: true } },
+            { id: "ins-open", review_id: "rev-open", channel_id: "ch-1", rating: 5, reviewer_name: "Omar", review_text: "Good food", created_at: "2026-12-30T09:00:00+00:00", meaning: { needs_human: true } },
+          ],
+        };
+      }
+      if (path.includes("status=posted")) {
+        return { replies: [{ id: "rep-posted", review_id: "rev-answered", channel_id: "ch-1", reply_text: "Thanks!", created_at: "2026-12-30T10:05:00+00:00", status: "posted" }] };
+      }
+      if (path.includes("status=pending_approval") || path.includes("status=failed")) {
+        return { replies: [] };
+      }
+      return [];
+    });
+    render(<ApprovalsPage />);
+    expect(await screen.findByText("Review decisions (1)")).toBeInTheDocument();
+    expect(screen.getByText("Good food")).toBeInTheDocument();
+    expect(screen.queryByText("Great coffee")).not.toBeInTheDocument();
+  });
+});
