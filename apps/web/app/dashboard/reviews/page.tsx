@@ -25,6 +25,7 @@ import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/Re
 import ReviewSliceView from "@/components/reviews/ReviewSliceView";
 import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
 import type { Dict } from "@/lib/i18n/en";
+import HeatLegend, { heatCell } from "./HeatLegend";
 
 type IntelDict = Dict["reviews"]["intel"];
 type InsightDict = Dict["reviews"]["insight"];
@@ -2391,24 +2392,6 @@ const PERIOD_PRESETS = [
  * green. Intensity is relative to the busiest cell in the table so small
  * accounts still get a readable spread, and the legend states that.
  */
-const HEAT_STEPS = [
-  { label: "0", sample: "0", cls: "bg-[#F8F9FA] text-[#5F6368] ring-1 ring-[#E8EAED]" },
-  { label: "few", sample: "1", cls: "bg-[#3D1D6E]/10 text-[#3D1D6E]" },
-  { label: "some", sample: "3", cls: "bg-[#3D1D6E]/30 text-[#14101F]" },
-  { label: "many", sample: "6", cls: "bg-[#B0338A] text-white" },
-  { label: "most", sample: "9+", cls: "bg-[#3D1D6E] text-white" },
-];
-
-function heatCell(value: number, max: number): { cls: string } {
-  if (value <= 0) return { cls: HEAT_STEPS[0].cls };
-  // Relative thresholds so a table whose busiest cell is 2 is still readable.
-  const ratio = max > 0 ? value / max : 0;
-  if (ratio > 0.66) return { cls: HEAT_STEPS[4].cls };
-  if (ratio > 0.33) return { cls: HEAT_STEPS[3].cls };
-  if (ratio > 0.15) return { cls: HEAT_STEPS[2].cls };
-  return { cls: HEAT_STEPS[1].cls };
-}
-
 function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, aiLoading, analyzing, onAnalyze, onBack, onOpenStar, intelDays, intelInterval, setIntelDays }: {
   intelligence: Intelligence; total: number; locationName: string;
   aiMeta: { source: string; model: string | null; ragUsed: boolean; analyzedAt: string | null; stale: boolean; newCount: number; heldOut: HeldOutCounts | null } | null;
@@ -2428,8 +2411,6 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const fmtRating = (n: number) =>
     n.toLocaleString(dateLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const periodName = (d: number) => d === 7 ? ih.p7 : d === 30 ? ih.p30 : d === 90 ? ih.p90 : ih.p365;
-  const heatWord = (label: string) =>
-    label === "0" ? label : ih.heat[label as keyof typeof ih.heat] ?? label;
   const isAI = aiMeta?.source === "ai";
   const isLoading = aiLoading || analyzing;
 
@@ -2870,21 +2851,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           </table>
         </div>
         {/* INTENSITY SCALE — the legend makes the shading readable */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#E8EAED] pt-3 text-[11px] text-[#5F6368]">
-          <span className="font-medium text-[#202124]">{ih.scale}</span>
-          <span className="text-[#5F6368]">{ih.scaleHint}</span>
-          <span className="flex items-center gap-1.5">
-            {HEAT_STEPS.map((s) => (
-              <span key={s.label} className="flex items-center gap-1">
-                <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-medium tabular-nums ${s.cls}`}>
-                  {s.sample === "9+" ? s.sample : heatWord(s.label)}
-                </span>
-                <span className="text-[#5F6368]">{heatWord(s.label)}</span>
-              </span>
-            ))}
-          </span>
-          <span className="text-[#B42318]">{ih.redNote}</span>
-        </div>
+        <HeatLegend copy={ih} />
       </div>
 
       {/* OPPORTUNITIES + STRENGTHS */}
