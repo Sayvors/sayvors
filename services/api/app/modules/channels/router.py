@@ -794,6 +794,27 @@ async def publish_google_import_session(
     return await _import_session_out(db, session)
 
 
+@router.post(
+    "/google/import-sessions/{session_id}/finish",
+    response_model=ConnectImportSessionOut,
+)
+async def finish_google_import_session(
+    session_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    db: AsyncSession = Depends(get_db),
+):
+    from .connect_import import finish_import, get_session
+
+    session = await get_session(db, tenant_id_of(ctx.user), session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Import session not found")
+    try:
+        session = await finish_import(db, session)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await _import_session_out(db, session)
+
+
 def _verification_status(
     state: dict, verifications: list[dict]
 ) -> tuple[str, dict | None, str | None]:

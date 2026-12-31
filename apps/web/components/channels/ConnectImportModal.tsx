@@ -322,6 +322,20 @@ export default function ConnectImportModal({
     },
   });
 
+  const finishImport = useMutation({
+    mutationFn: async () =>
+      (await apiFetch(`/api/v1/channels/google/import-sessions/${sessionId}/finish`, {
+        method: "POST",
+      })) as ImportSession,
+    onSuccess: (next) => {
+      queryClient.setQueryData(["connect-import", sessionId], next);
+      setMessage(null);
+    },
+    onError: (error) => {
+      setMessage(error instanceof Error ? error.message : "Could not finish the import.");
+    },
+  });
+
   const generateItem = useMutation({
     mutationFn: async (itemId: string) =>
       (await apiFetch(
@@ -347,7 +361,8 @@ export default function ConnectImportModal({
   );
   const selectedDrafts = draftItems.filter((item) => selected.has(item.id)).length;
   const pct = session ? percentFor(session) : 0;
-  const busy = start.isPending || publish.isPending || generateItem.isPending;
+  const busy =
+    start.isPending || publish.isPending || generateItem.isPending || finishImport.isPending;
   const events = session?.events ?? [];
   const inProgress = session ? ACTIVE_STATUSES.includes(session.status) : true;
 
@@ -540,22 +555,48 @@ export default function ConnectImportModal({
               </span>
             ) : session.status === "ready" ? (
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => publish.mutate(false)}
-                  disabled={!selectedDrafts || busy}
-                  className="rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {publish.isPending ? "Publishing…" : `Publish selected (${selectedDrafts})`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => publish.mutate(true)}
-                  disabled={!draftItems.length || busy}
-                  className="rounded-[8px] border border-deep-violet/25 bg-white px-4 py-2.5 text-[12px] font-bold text-deep-violet transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  Publish all drafts
-                </button>
+                {draftItems.length > 0 ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => publish.mutate(false)}
+                      disabled={!selectedDrafts || busy}
+                      className="rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {publish.isPending ? "Publishing…" : `Publish selected (${selectedDrafts})`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => publish.mutate(true)}
+                      disabled={busy}
+                      className="rounded-[8px] border border-deep-violet/25 bg-white px-4 py-2.5 text-[12px] font-bold text-deep-violet transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Publish all drafts
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => finishImport.mutate()}
+                      disabled={busy}
+                      className="rounded-[8px] border border-ink/10 bg-white px-4 py-2.5 text-[12px] font-bold text-ink/70 transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {finishImport.isPending ? "Finishing…" : "Finish without publishing"}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[12px] text-ink/65">
+                      No drafts to publish — finish to complete the import.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => finishImport.mutate()}
+                      disabled={busy}
+                      className="rounded-[8px] bg-deep-violet px-4 py-2.5 text-[12px] font-bold text-white transition active:translate-y-[2px] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {finishImport.isPending ? "Finishing…" : "Finish import"}
+                    </button>
+                  </>
+                )}
               </div>
             ) : session.status === "publishing" ? (
               <span className="text-[12px] font-bold text-deep-violet">Publishing to Google…</span>

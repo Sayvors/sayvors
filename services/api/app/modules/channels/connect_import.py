@@ -359,6 +359,40 @@ async def start_generation(
     return session
 
 
+async def finish_import(
+    db: AsyncSession,
+    session: ConnectImportSession,
+) -> ConnectImportSession:
+    """Complete a ready import without publishing anything.
+
+    A `no_drafts` choice (or a merchant who generated some drafts but does not
+    want to publish them) leaves the session in `ready`; without this explicit
+    close step there is no forward action when no drafts are selected.
+    """
+    if session.status == "completed":
+        return session
+    if session.status != "ready":
+        raise ValueError("This import is not ready to finish")
+    session.status = "completed"
+    session.locked_until = None
+    await _write_summary(db, session)
+    await _log(
+        db,
+        session.id,
+        "Import finished. Any drafts stay in your approval queue.",
+        "success",
+    )
+    try:
+        from ..analytics.today_attention import mark_today_attention_dirty
+
+        await mark_today_attention_dirty(db, session.user_id)
+    except Exception:
+        logger.warning("Today attention dirty flag failed for %s", session.user_id)
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
 async def request_item_generation(
     db: AsyncSession, session: ConnectImportSession, item_id: str
 ) -> ConnectImportSession:
