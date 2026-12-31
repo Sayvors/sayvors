@@ -209,22 +209,24 @@ async def test_a_tenant_at_its_cap_has_the_job_deferred(db, jobs_factory, monkey
 
     monkeypatch.setitem(runner_module.HANDLERS, "stt.job", _handler)
 
-    job = await _job(db, "job-cap-blocked", lane="realtime", tenant_id=tenant)
-    claimed = await claim_due_jobs(db, lane="realtime", worker_id="worker-1", limit=10)
-    await db.commit()
-    assert [j.id for j in claimed] == ["job-cap-blocked"]
+    try:
+        job = await _job(db, "job-cap-blocked", lane="realtime", tenant_id=tenant)
+        claimed = await claim_due_jobs(db, lane="realtime", worker_id="worker-1", limit=10)
+        await db.commit()
+        assert [j.id for j in claimed] == ["job-cap-blocked"]
 
-    runner = runner_module.JobRunner(lane="realtime", worker_id="worker-1")
-    await runner._process_job(claimed[0])
+        runner = runner_module.JobRunner(lane="realtime", worker_id="worker-1")
+        await runner._process_job(claimed[0])
 
-    async with jobs_factory() as fresh:
-        row = (
-            await fresh.execute(select(Job).where(Job.id == job.id))
-        ).scalar_one()
-        assert row.status == JobStatus.queued.value
-        assert _aware(row.next_run_at) > datetime.now(timezone.utc)
-    assert called["handler"] is False
-    await redis.delete(key)
+        async with jobs_factory() as fresh:
+            row = (
+                await fresh.execute(select(Job).where(Job.id == job.id))
+            ).scalar_one()
+            assert row.status == JobStatus.queued.value
+            assert _aware(row.next_run_at) > datetime.now(timezone.utc)
+        assert called["handler"] is False
+    finally:
+        await redis.delete(key)
 
 
 @pytest.mark.asyncio
@@ -244,18 +246,20 @@ async def test_a_tenant_under_the_cap_runs_its_job(db, jobs_factory, monkeypatch
 
     monkeypatch.setitem(runner_module.HANDLERS, "stt.job", _handler)
 
-    job = await _job(db, "job-cap-allowed", lane="realtime", tenant_id=tenant)
-    claimed = await claim_due_jobs(db, lane="realtime", worker_id="worker-1", limit=10)
-    await db.commit()
-    assert [j.id for j in claimed] == ["job-cap-allowed"]
+    try:
+        job = await _job(db, "job-cap-allowed", lane="realtime", tenant_id=tenant)
+        claimed = await claim_due_jobs(db, lane="realtime", worker_id="worker-1", limit=10)
+        await db.commit()
+        assert [j.id for j in claimed] == ["job-cap-allowed"]
 
-    runner = runner_module.JobRunner(lane="realtime", worker_id="worker-1")
-    await runner._process_job(claimed[0])
+        runner = runner_module.JobRunner(lane="realtime", worker_id="worker-1")
+        await runner._process_job(claimed[0])
 
-    async with jobs_factory() as fresh:
-        row = (
-            await fresh.execute(select(Job).where(Job.id == job.id))
-        ).scalar_one()
-        assert row.status == JobStatus.succeeded.value, row.last_error
-    assert called["handler"] is True
-    await redis.delete(key)
+        async with jobs_factory() as fresh:
+            row = (
+                await fresh.execute(select(Job).where(Job.id == job.id))
+            ).scalar_one()
+            assert row.status == JobStatus.succeeded.value, row.last_error
+        assert called["handler"] is True
+    finally:
+        await redis.delete(key)

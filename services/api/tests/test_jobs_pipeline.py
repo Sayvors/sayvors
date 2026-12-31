@@ -234,7 +234,10 @@ async def test_handler_that_completes_itself_is_not_rolled_back(monkeypatch):
 
     monkeypatch.setitem(runner_module.HANDLERS, JobType.post_publish.value, _self_completing_handler)
     monkeypatch.setattr(runner_module, "async_session", TEST_SESSION)
+    # This test is about completion rollback, not admission: bypass both the
+    # cap and Redis so a stale `job_inflight:*` counter can never defer it.
     monkeypatch.setattr(JobRunner, "_admit_tenant", lambda self, tenant_id: asyncio.sleep(0, result=True))
+    monkeypatch.setattr(runner_module, "PER_TENANT_INFLIGHT_LIMIT", 0)
 
     job = await _submit()
     async with TEST_SESSION() as db:
