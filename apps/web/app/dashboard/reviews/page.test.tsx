@@ -244,4 +244,32 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("orders reviews newest/oldest/by rating and filters by year", async () => {
+    setupApi([
+      { id: "r1", review_id: "r1", channel_id: "ch-1", reviewer_name: "Alpha", rating: 2, review_text: "old low", created_at: "2025-02-01T10:00:00Z", replied: true },
+      { id: "r2", review_id: "r2", channel_id: "ch-1", reviewer_name: "Beta", rating: 5, review_text: "new high", created_at: "2026-11-01T10:00:00Z", replied: true },
+      { id: "r3", review_id: "r3", channel_id: "ch-1", reviewer_name: "Gamma", rating: 4, review_text: "mid", created_at: "2026-06-01T10:00:00Z", replied: true },
+    ]);
+    renderReviews();
+    await screen.findByText("3 total · 0 unanswered · 3 replied");
+    const names = () =>
+      screen.getAllByTestId("review-card").map((c) => c.querySelector("h3")?.textContent);
+    expect(names()).toEqual(["Beta", "Gamma", "Alpha"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: en.reviews.list.orderLabel }), {
+      target: { value: "oldest" },
+    });
+    expect(names()).toEqual(["Alpha", "Gamma", "Beta"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: en.reviews.list.orderLabel }), {
+      target: { value: "highest" },
+    });
+    expect(names()).toEqual(["Beta", "Gamma", "Alpha"]);
+
+    fireEvent.change(screen.getByRole("combobox", { name: en.reviews.list.allYears }), {
+      target: { value: "2025" },
+    });
+    expect(names()).toEqual(["Alpha"]);
+  });
 });

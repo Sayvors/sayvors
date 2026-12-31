@@ -41,6 +41,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
 }
 
 type ReviewTab = "all" | "unanswered" | "replied" | "positive" | "negative" | "flagged" | "edited" | "removed" | "abusive";
+type ReviewOrder = "newest" | "oldest" | "highest" | "lowest" | "year_newest" | "year_oldest";
 
 /**
  * How many reviews the intelligence report refused to categorise.
@@ -205,6 +206,8 @@ function ReviewsInner() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [ratingFilter, setRatingFilter] = useState("");
+  const [order, setOrder] = useState<ReviewOrder>("newest");
+  const [yearFilter, setYearFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
    const [approvingId, setApprovingId] = useState<string | null>(null);
    const [skippingId, setSkippingId] = useState<string | null>(null);
@@ -408,6 +411,7 @@ function ReviewsInner() {
     return true;
   }).filter((r) => {
     if (ratingFilter && r.rating !== Number(ratingFilter)) return false;
+    if (yearFilter && r.createdAt.slice(0, 4) !== yearFilter) return false;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -415,7 +419,27 @@ function ReviewsInner() {
       (r.comment || "").toLowerCase().includes(q) ||
       (r.locationName || "").toLowerCase().includes(q)
     );
+  }).slice().sort((a, b) => {
+    switch (order) {
+      case "oldest":
+        return a.createdAt.localeCompare(b.createdAt);
+      case "highest":
+        return b.rating - a.rating || b.createdAt.localeCompare(a.createdAt);
+      case "lowest":
+        return a.rating - b.rating || b.createdAt.localeCompare(a.createdAt);
+      case "year_newest":
+        return b.createdAt.slice(0, 4).localeCompare(a.createdAt.slice(0, 4))
+          || b.createdAt.localeCompare(a.createdAt);
+      case "year_oldest":
+        return a.createdAt.slice(0, 4).localeCompare(b.createdAt.slice(0, 4))
+          || a.createdAt.localeCompare(b.createdAt);
+      default:
+        return b.createdAt.localeCompare(a.createdAt);
+    }
   });
+  const reviewYears = [...new Set(reviews.map((r) => r.createdAt.slice(0, 4)).filter(Boolean))]
+    .sort()
+    .reverse();
 
   const active = view.kind === "detail" ? reviews.find((r) => r.id === view.id) ?? null : null;
   const starGroup = view.kind === "star" ? live.filter((r) => r.rating === view.stars) : [];
@@ -1100,6 +1124,42 @@ function ReviewsInner() {
                               className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
                             />
                           </label>
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.orderLabel}
+                            <select
+                              value={order}
+                              onChange={(e) => {
+                                setOrder(e.target.value as ReviewOrder);
+                                setPage(1);
+                              }}
+                              aria-label={rv.list.orderLabel}
+                              className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            >
+                              <option value="newest">{rv.list.orderNewest}</option>
+                              <option value="oldest">{rv.list.orderOldest}</option>
+                              <option value="highest">{rv.list.orderHighest}</option>
+                              <option value="lowest">{rv.list.orderLowest}</option>
+                              <option value="year_newest">{rv.list.orderYearNewest}</option>
+                              <option value="year_oldest">{rv.list.orderYearOldest}</option>
+                            </select>
+                          </label>
+                          <label className="flex flex-col gap-1 text-[10.5px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+                            {rv.list.allYears}
+                            <select
+                              value={yearFilter}
+                              onChange={(e) => {
+                                setYearFilter(e.target.value);
+                                setPage(1);
+                              }}
+                              aria-label={rv.list.allYears}
+                              className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
+                            >
+                              <option value="">{rv.list.allYears}</option>
+                              {reviewYears.map((y) => (
+                                <option key={y} value={y}>{y}</option>
+                              ))}
+                            </select>
+                          </label>
                       </div>
                   </div>
                 </div>
@@ -1112,7 +1172,7 @@ function ReviewsInner() {
                     filtered.length === 0 ? (
                       <div className="flex flex-col items-center rounded-[8px] border border-dashed border-ink/[0.12] bg-white py-16 dark:border-fog/[0.12] dark:bg-ink">
                           <p className="text-[14px] font-medium text-ink/65">
-                            {ratingFilter || searchQuery.trim()
+                            {ratingFilter || yearFilter || searchQuery.trim()
                               ? rv.list.noMatches
                               : live.length === 0 && tab === "all"
                                 ? rv.list.emptyAll
@@ -1122,11 +1182,12 @@ function ReviewsInner() {
                                     ? rv.list.emptyEdited
                                     : rv.list.emptyView}
                           </p>
-                          {(ratingFilter || searchQuery.trim()) && (
+                          {(ratingFilter || yearFilter || searchQuery.trim()) && (
                             <button
                               type="button"
                               onClick={() => {
                                 setRatingFilter("");
+                                setYearFilter("");
                                 setSearchQuery("");
                                 setPage(1);
                               }}
