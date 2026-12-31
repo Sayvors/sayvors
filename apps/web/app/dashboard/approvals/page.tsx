@@ -79,7 +79,7 @@ interface ReviewDecision {
   created_at: string;
 }
 
-type DecisionType = "all" | "reviews" | "actions";
+type DecisionType = "all" | "reviews" | "needs_human" | "actions";
 
 const COPY = {
   en: {
@@ -95,6 +95,7 @@ const COPY = {
     refresh: "Refresh",
     allTypes: "All decisions",
     reviewType: "Review decisions",
+    needsHumanType: "Needs human (low confidence)",
     actionType: "AI actions",
     reviewHeading: "Review decisions",
     reviewDraft: "AI-drafted reply",
@@ -171,6 +172,7 @@ const COPY = {
     refresh: "تحديث",
     allTypes: "كل القرارات",
     reviewType: "قرارات التقييمات",
+    needsHumanType: "تحتاج تدخلاً بشرياً (ثقة منخفضة)",
     actionType: "إجراءات الذكاء الاصطناعي",
     reviewHeading: "قرارات التقييمات",
     reviewDraft: "رد مسوّد بالذكاء الاصطناعي",
@@ -405,7 +407,7 @@ export default function ApprovalsPage({
   // Read the optional ?type=reviews deep link once (Reviews links here).
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("type");
-    if (raw === "reviews" || raw === "actions") setTypeFilter(raw);
+    if (raw === "reviews" || raw === "needs_human" || raw === "actions") setTypeFilter(raw);
   }, []);
 
   const loadReviewDecisions = useCallback(async () => {
@@ -694,6 +696,7 @@ export default function ApprovalsPage({
         >
           <option value="all">{copy.allTypes}</option>
           <option value="reviews">{copy.reviewType}</option>
+          <option value="needs_human">{copy.needsHumanType}</option>
           <option value="actions">{copy.actionType}</option>
         </select>
       </div>
@@ -724,11 +727,14 @@ export default function ApprovalsPage({
 
       {(() => {
         const visibleReviews =
-          (status === "pending" || status === "all") && typeFilter !== "actions"
-            ? reviewDecisions ?? []
+          (status === "pending" || status === "all") &&
+          (typeFilter === "reviews" || typeFilter === "needs_human" || typeFilter === "all")
+            ? (reviewDecisions ?? []).filter(
+                (row) => typeFilter !== "needs_human" || row.needs_human,
+              )
             : [];
         const visibleActions =
-          typeFilter !== "reviews" ? items ?? [] : [];
+          typeFilter === "all" || typeFilter === "actions" ? items ?? [] : [];
         const showSkeleton = loading || reviewDecisions === null;
         if (showSkeleton) {
           return (

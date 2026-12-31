@@ -40,7 +40,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
-type ReviewTab = "all" | "unanswered" | "replied" | "positive" | "negative" | "need_approval" | "flagged" | "edited" | "removed" | "abusive" | "needs_human";
+type ReviewTab = "all" | "unanswered" | "replied" | "positive" | "negative" | "flagged" | "edited" | "removed" | "abusive";
 
 /**
  * How many reviews the intelligence report refused to categorise.
@@ -206,10 +206,7 @@ function ReviewsInner() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [ratingFilter, setRatingFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [needApprovalPage, setNeedApprovalPage] = useState(1);
-  const [approvingAllPending, setApprovingAllPending] = useState(false);
    const [approvingId, setApprovingId] = useState<string | null>(null);
-   const [pendingReplies, setPendingReplies] = useState<ReviewReplyDTO[]>([]);
    const [skippingId, setSkippingId] = useState<string | null>(null);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
   const [draftTexts, setDraftTexts] = useState<Record<string, string>>({});
@@ -315,51 +312,20 @@ function ReviewsInner() {
     return mapInsights(merged, channelNames, fallback, rv.userFallback);
   };
 
-  const loadPendingReplies = async () => {
-    // Same source as the dashboard "Needs attention" queue: the
-    // review_replies table via /channels/{id}/reviews?status=pending_approval.
-    // Use the channels already loaded by the page — re-fetching /channels here
-    // doubled the request volume on every refresh.
-    const ids = locations.map((l) => l.channelId).filter(Boolean) as string[];
-    if (ids.length === 0) {
-      setPendingReplies([]);
-      return;
-    }
-    const lists: ReviewReplyDTO[][] = await Promise.all(
-      ids.map(async (id) => {
-        try {
-          const r = await apiFetch(`/api/v1/channels/${id}/reviews?status=pending_approval&limit=100`);
-          return (r.replies ?? []) as ReviewReplyDTO[];
-        } catch {
-          return [];
-        }
-      })
-    );
-    // One row per review — newest draft wins (backend may hold older duplicates).
-    const seen = new Map<string, ReviewReplyDTO>();
-    for (const d of lists.flat()) {
-      const prev = seen.get(d.review_id);
-      if (!prev || d.created_at > prev.created_at) seen.set(d.review_id, d);
-    }
-    const merged = [...seen.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-    setPendingReplies(merged);
-
-    // Ask Google directly about stale rows once per channel per page load.
+  const verifyStaleReplies = async () => {
+    // Ask Google directly about stale reply rows once per channel per page load.
     // The endpoint only heals on definitive evidence (Google shows the reply),
     // so this is safe to run unattended — but it rewrites reply rows, so it
     // needs `reviews.reply`. A read-only member would otherwise collect a 403
     // on every single load, which the catch below would hide.
-    if (!(await hasPermission("reviews.reply"))) return;
+    const ids = locations.map((l) => l.channelId).filter(Boolean) as string[];
+    if (ids.length === 0 || !(await hasPermission("reviews.reply"))) return;
     for (const id of ids) {
       if (verifiedChannels.current.has(id)) continue;
       verifiedChannels.current.add(id);
-      void verifyPostedReplies(id)
-        .then((r) => {
-          if ((r.healed ?? 0) > 0) void loadPendingReplies();
-        })
-        .catch(() => {
-          /* best effort — the next poll reconciles */
-        });
+      void verifyPostedReplies(id).catch(() => {
+        /* best effort — the next poll reconciles */
+      });
     }
   };
 
@@ -373,7 +339,7 @@ function ReviewsInner() {
       const loc = locations.find((l) => l.id === selectedId);
       const items = await loadInsights(selectedGroup ? groupChannels : loc?.channelId ? [loc.channelId] : undefined);
       setReviews(items);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       // Native Google polls on its own 5-minute cadence; this button reloads
       // the stored reviews instead of triggering a provider sync.
       if (withSync) setBanner({ kind: "ok", text: ra.refreshed });
@@ -391,7 +357,7 @@ function ReviewsInner() {
     queryFn: async () => {
       const loc = locations.find((l) => l.id === selectedId);
       const items = await loadInsights(selectedGroup ? groupChannels : loc?.channelId ? [loc.channelId] : undefined);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       return items;
     },
     // Wait for the channel snapshot: firing before it made the query run
@@ -420,38 +386,21 @@ function ReviewsInner() {
     replied: live.filter((r) => r.replied).length,
     positive: live.filter((r) => r.rating >= 4).length,
     negative: live.filter((r) => r.rating <= 2).length,
-    // The approval queue is the source of truth for this count.
-    need_approval: pendingReplies.length,
     flagged: live.filter((r) => r.skipped).length,
     edited: live.filter((r) => r.edited).length,
     removed: reviews.length - live.length,
     abusive: live.filter((r) => r.abuseFlagged).length,
-    // Readings the AI could not ground, plus reviews never analysed at all.
-    // Must stay identical to the needsHumanRows filter below, or the tab count
-    // disagrees with what the tab shows.
-    needs_human: live.filter((r) => !r.meaning || r.meaning.needs_human === true).length,
-  }), [live, reviews, pendingReplies]);
+  }), [live, reviews]);
 
   // The Removed tab is the one view that is deliberately the opposite set.
   const removedRows = useMemo(() => reviews.filter((r) => r.removed), [reviews]);
   const abusiveRows = useMemo(() => live.filter((r) => r.abuseFlagged), [live]);
-  const needsHumanRows = useMemo(
-    () => live.filter((r) => !r.meaning || r.meaning.needs_human === true),
-    [live]
-  );
   const filtered = (
-    tab === "removed"
-      ? removedRows
-      : tab === "abusive"
-        ? abusiveRows
-        : tab === "needs_human"
-          ? needsHumanRows
-          : live
+    tab === "removed" ? removedRows : tab === "abusive" ? abusiveRows : live
   ).filter((r) => {
-    if (tab === "removed" || tab === "abusive" || tab === "needs_human") return true;
+    if (tab === "removed" || tab === "abusive") return true;
     if (tab === "unanswered") return !r.replied && !r.skipped;
     if (tab === "replied") return r.replied;
-    if (tab === "need_approval") return !r.replied && !r.skipped;
     if (tab === "positive") return r.rating >= 4;
     if (tab === "negative") return r.rating <= 2;
     if (tab === "flagged") return r.skipped;
@@ -543,7 +492,6 @@ function ReviewsInner() {
     }
   };
 
-  const NEED_APPROVAL_PAGE_SIZE = 5;
 
   const openDetail = (id: string) => {
     setReplyDraft("");
@@ -583,7 +531,6 @@ function ReviewsInner() {
     setRegenId(d.id);
     try {
       const fresh = await regenerateReply(d.channel_id, d.id, engine);
-      setPendingReplies((prev) => prev.map((x) => (x.id === d.id ? { ...x, reply_text: fresh.reply_text, generation_attempt: fresh.generation_attempt ?? (x.generation_attempt ?? 1) + 1 } : x)));
       setDraftTexts((prev) => ({ ...prev, [d.id]: fresh.reply_text }));
       setBanner({ kind: "ok", text: engine ? ra.rewrittenEngine : ra.rewrittenAi });
       setTimeout(() => setBanner(null), 3000);
@@ -599,7 +546,6 @@ function ReviewsInner() {
     try {
       const text = getDraftText(d);
       const saved = await editReply(d.channel_id, d.id, text);
-      setPendingReplies((prev) => prev.map((x) => (x.id === d.id ? { ...x, reply_text: saved.reply_text } : x)));
       setBanner({ kind: "ok", text: ra.saved });
       setTimeout(() => setBanner(null), 3000);
     } catch (e) {
@@ -657,7 +603,7 @@ function ReviewsInner() {
       );
       setResponseText("");
       setEditingResponse(null);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       setBanner({ kind: "ok", text: ra.replyPublished });
       setTimeout(() => setBanner(null), 4000);
     } catch (e) {
@@ -679,7 +625,7 @@ function ReviewsInner() {
       const saved = await editReplyHook.mutateAsync({ channelId: item.locationId, replyId: item.replyId, replyText: responseText.trim() });
       setReviews((prev) => prev.map((r) => r.id === item.id ? { ...r, reply_text: saved.reply_text, status: saved.status } : r));
       setEditingResponse(null);
-      await loadPendingReplies();
+      await verifyStaleReplies();
       setBanner({
         kind: "ok",
         text: wasPosted ? ra.responseUpdatedApproval : ra.responseUpdated,
@@ -715,7 +661,6 @@ function ReviewsInner() {
     try {
       if (isDraftEdited(d)) await editReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id, replyText: getDraftText(d) });
       await approveReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id });
-      setPendingReplies((prev) => prev.filter((x) => x.id !== d.id));
       setBanner({ kind: "ok", text: ra.approvedPublished });
       setTimeout(() => setBanner(null), 3000);
       void fetchReviews(false);
@@ -731,7 +676,6 @@ function ReviewsInner() {
     setDiscardingId(d.id);
     try {
       await rejectReply(d.channel_id, d.id);
-      setPendingReplies((prev) => prev.filter((x) => x.id !== d.id));
       setBanner({ kind: "ok", text: ra.discarded });
       setTimeout(() => setBanner(null), 3000);
       void fetchReviews(false);
@@ -741,31 +685,6 @@ function ReviewsInner() {
     } finally {
       setDiscardingId(null);
     }
-  }
-
-  async function approveAllDrafts() {
-    if (approvingAllPending || approvingId !== null) return;
-    setApprovingAllPending(true);
-    let ok = 0;
-    for (const d of pendingReplies) {
-      try {
-        if (isDraftEdited(d)) await editReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id, replyText: getDraftText(d) });
-        await approveReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id });
-        ok += 1;
-      } catch {}
-    }
-    setBanner({
-      kind: ok === pendingReplies.length ? "ok" : "err",
-      text: ok === pendingReplies.length
-        ? ok === 1
-          ? ra.approveAllOne
-          : fill(ra.approveAllN, { n: fmt(ok) })
-        : fill(ra.approveAllPartial, { ok: fmt(ok), total: fmt(pendingReplies.length) }),
-    });
-    setTimeout(() => setBanner(null), 5000);
-    await loadPendingReplies();
-    void fetchReviews(false);
-    setApprovingAllPending(false);
   }
 
   const [abuseBusy, setAbuseBusy] = useState<string | null>(null);
@@ -992,12 +911,9 @@ function ReviewsInner() {
   const safePage = Math.min(page, totalPages);
   const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const visiblePending = pendingReplies.slice(0, needApprovalPage * NEED_APPROVAL_PAGE_SIZE);
-
   const pickTab = (t: ReviewTab) => {
     setTab(t);
     setPage(1);
-    setNeedApprovalPage(1);
   };
 
   if (loading) return <div className="flex h-full items-center justify-center"><LogoLoader size={32} /></div>;
@@ -1148,16 +1064,7 @@ function ReviewsInner() {
                           )}
                         </div>
                       </div>
-                      {counts.need_approval + counts.needs_human > 0 && (
-                        <Link
-                          href="/dashboard/approvals?type=reviews"
-                          className="shrink-0 rounded-[8px] border border-deep-violet/30 bg-deep-violet/[0.06] px-3 py-2 text-[12px] font-semibold text-deep-violet transition hover:bg-deep-violet/10"
-                        >
-                          {rv.header.needsDecision} ({fmt(counts.need_approval + counts.needs_human)})
-                        </Link>
-                      )}
-                      {tab !== "need_approval" && (
-                        <div className="ms-auto flex shrink-0 flex-nowrap items-end gap-2">
+                      <div className="ms-auto flex shrink-0 flex-nowrap items-end gap-2">
                           <FilterBar
                             ariaLabel={rv.tabs.filtersAria}
                             groups={[
@@ -1193,8 +1100,7 @@ function ReviewsInner() {
                               className="h-8 min-w-[190px] rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2.5 text-[11.5px] font-semibold normal-case tracking-normal text-[var(--ui-text)] outline-none focus:border-deep-violet/40"
                             />
                           </label>
-                        </div>
-                      )}
+                      </div>
                   </div>
                 </div>
 

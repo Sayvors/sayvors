@@ -139,4 +139,15 @@ describe("Unified review decisions", () => {
     });
     expect(screen.queryByRole("button", { name: "Approve & execute" })).not.toBeInTheDocument();
   });
+
+  it("filters to needs-human reviews inside Approvals", async () => {
+    render(<ApprovalsPage />);
+    await screen.findByText("Review decisions (3)");
+    fireEvent.change(screen.getByRole("combobox", { name: "All decisions" }), {
+      target: { value: "needs_human" },
+    });
+    expect(screen.getByText("Review decisions (1)")).toBeInTheDocument();
+    expect(screen.getByText("Lovely")).toBeInTheDocument();
+    expect(screen.queryByText("Slow service")).not.toBeInTheDocument();
+  });
 });
