@@ -938,7 +938,8 @@ function ReviewsInner() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mx-4 mt-3 shrink-0 rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.06] dark:bg-ink sm:mx-6 sm:px-4 sm:py-4" data-tour="reviews-header">
+      <div className="mx-4 mt-3 grid shrink-0 grid-cols-12 items-start gap-4 sm:mx-6">
+        <div className="col-span-12 rounded-[8px] border border-ink/[0.06] bg-white px-3.5 py-3 dark:border-fog/[0.06] dark:bg-ink sm:px-4 sm:py-4 lg:col-span-8" data-tour="reviews-header">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div>
             <h1 className="text-[18px] font-bold text-ink dark:text-fog">{rv.header.title}</h1>
@@ -965,9 +966,11 @@ function ReviewsInner() {
             </div>
           </div>
         </div>
-        {banner && (
-          <div className={`mt-3 rounded-lg px-3 py-1.5 text-[12px] font-medium ${banner.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{banner.text}</div>
-        )}
+          {banner && (
+            <div className={`mt-3 rounded-lg px-3 py-1.5 text-[12px] font-medium ${banner.kind === "ok" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{banner.text}</div>
+          )}
+        </div>
+        <div className="col-span-12 lg:col-span-4"><GoogleQuestionsCard /></div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
@@ -1004,11 +1007,10 @@ function ReviewsInner() {
 
 {view.kind === "list" && (
               <div className="w-full space-y-4">
-                {/* One toolbar row: review tabs + Rating/Search, placed in the
-                    same 8-column grid track as the reviews panel below so it
-                    never extends into the Google Q&A column. */}
-                <div className="grid grid-cols-12 gap-4">
-                  <div className="col-span-12 flex flex-nowrap items-center gap-2 overflow-x-auto lg:col-span-8">
+                <div className="grid grid-cols-12 items-start gap-4">
+                  {/* Left column: 3/4 - Reviews list */}
+                  <div className="col-span-12 lg:col-span-8 space-y-4">
+                  <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
                   <div className="flex flex-nowrap items-center gap-1.5 pb-1" role="tablist" aria-label={rv.tabs.filtersAria}>
                         {PRIMARY_TABS.map((tabKey) => (
                           <button
@@ -1152,11 +1154,6 @@ function ReviewsInner() {
                           </label>
                       </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-12 gap-4">
-                  {/* Left column: 3/4 - Reviews list */}
-                  <div className="col-span-12 lg:col-span-8 space-y-4">
 
                     {
                     filtered.length === 0 ? (
@@ -1247,7 +1244,6 @@ function ReviewsInner() {
 
                   {/* Right column: 1/4 - Insights */}
                   <div className="col-span-12 lg:col-span-4 space-y-4">
-                    <GoogleQuestionsCard />
                     {/* Rating breakdown leads the column: the star mix is the
                         fastest read on business health, and it is the way in
                         to the full intelligence view. */}
