@@ -383,7 +383,7 @@ export default function AccountHero({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {memberYear && (
                 <span className="inline-flex items-center rounded-full bg-ink/[0.045] px-2.5 py-1 text-[10.5px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-fog/60">
-                  {memberYear ? fill(pf.memberSince, { year: fmt(memberYear) }) : ""}
+                  {fill(pf.memberSince, { year: String(memberYear) })}
                 </span>
               )}
               <span className="inline-flex items-center rounded-full bg-ink/[0.045] px-2.5 py-1 text-[10.5px] font-semibold text-ink/60 dark:bg-white/[0.06] dark:text-fog/60">
