@@ -1140,6 +1140,7 @@ async def guard_mode_status(
                 select(Channel).where(
                     Channel.user_id == tenant_id,
                     Channel.platform == "google_reviews",
+                    Channel.status.in_(("active", "expired")),
                 )
             )
         ).scalars().all()

@@ -98,3 +98,61 @@ async def test_disconnected_reviews_hidden_then_restored(db, user_id):
     await db.commit()
     restored = await get_overview(db, user_id, None, 30)
     assert restored["total_reviews"] == 1
+
+
+@pytest.mark.asyncio
+async def test_disconnect_stops_guard_protection_and_reconnect_restores_it(
+    client, db, user_id
+):
+    """Disconnected locations must not stay monitored or officially whitelisted."""
+    from app.modules.guard.brand_protection import ensure_brand
+    from app.modules.guard.models import GuardWhitelistLocation
+    from app.modules.guard.service import guard_mode_status
+
+    channels = [_google_channel(user_id, 1), _google_channel(user_id, 2)]
+    for ch in channels:
+        meta = json.loads(ch.metadata_json)
+        meta["place_id"] = f"place-{ch.id}"
+        ch.metadata_json = json.dumps(meta)
+    db.add_all(channels)
+    await db.commit()
+    await ensure_brand(db, user_id)
+    db.expire_all()
+    assert (await guard_mode_status(db, user_id))["monitored_locations"] == 2
+    active = (
+        await db.execute(
+            select(GuardWhitelistLocation).where(GuardWhitelistLocation.is_active.is_(True))
+        )
+    ).scalars().all()
+    assert len(active) == 2
+
+    res = client.post("/api/v1/channels/google/disconnect")
+    assert res.status_code == 200, res.text
+    db.expire_all()
+    assert (await guard_mode_status(db, user_id))["monitored_locations"] == 0
+    active = (
+        await db.execute(
+            select(GuardWhitelistLocation).where(GuardWhitelistLocation.is_active.is_(True))
+        )
+    ).scalars().all()
+    assert active == []
+
+    # Reconnecting restores the same whitelist rows instead of duplicating them.
+    ch = (
+        await db.execute(
+            select(Channel).where(
+                Channel.user_id == user_id, Channel.id == "ch-google-1"
+            )
+        )
+    ).scalar_one()
+    ch.status = "active"
+    await db.commit()
+    await ensure_brand(db, user_id)
+    db.expire_all()
+    assert (await guard_mode_status(db, user_id))["monitored_locations"] == 1
+    active = (
+        await db.execute(
+            select(GuardWhitelistLocation).where(GuardWhitelistLocation.is_active.is_(True))
+        )
+    ).scalars().all()
+    assert len(active) == 1
