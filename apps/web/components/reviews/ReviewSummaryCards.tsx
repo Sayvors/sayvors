@@ -1,150 +1,43 @@
 "use client";
 
 import type { ReactNode } from "react";
+import {
+  CARD_SLICE_KEYS,
+  dominantSentiment,
+  sliceCopy,
+  type ReviewSliceCounts,
+  type ReviewSliceKey,
+} from "./review-slices";
 
-export type ReviewSummaryKey =
-  | "all"
-  | "unanswered"
-  | "flagged"
-  | "replied"
-  | "positive"
-  | "negative"
-  | "abusive"
-  | "removed";
+export type { ReviewSliceCounts, ReviewSliceKey } from "./review-slices";
 
-export interface ReviewSummaryCounts {
-  all: number;
-  unanswered: number;
-  flagged: number;
-  replied: number;
-  positive: number;
-  negative: number;
-  abusive: number;
-  removed: number;
-}
+type Tone = "positive" | "negative" | "warn" | "neutral";
 
-interface Copy {
-  title: string;
-  total: string;
-  sentiment: string;
-  positiveSentiment: string;
-  mostlyPositive: string;
-  mixed: string;
-  mostlyNegative: string;
-  negativeSentiment: string;
-  noReviews: string;
-  avgRating: string;
-  unanswered: string;
-  flagged: string;
-  replied: string;
-  positiveLabel: string;
-  negativeLabel: string;
-  abusive: string;
-  removed: string;
-}
-
-const EN: Copy = {
-  title: "Reviews",
-  total: "Total reviews",
-  sentiment: "Overall sentiment",
-  positiveSentiment: "Positive",
-  mostlyPositive: "Mostly positive",
-  mixed: "Mixed",
-  mostlyNegative: "Mostly negative",
-  negativeSentiment: "Negative",
-  noReviews: "No reviews yet",
-  avgRating: "avg",
-  unanswered: "Unanswered",
-  flagged: "Flagged",
-  replied: "Replied",
-  positiveLabel: "Positive",
-  negativeLabel: "Negative",
-  abusive: "Abusive",
-  removed: "Removed",
+const TONE_VALUE: Record<Tone, string> = {
+  positive: "text-emerald-700 dark:text-emerald-300",
+  negative: "text-red-600 dark:text-red-300",
+  warn: "text-amber-700 dark:text-amber-300",
+  neutral: "text-[var(--ui-text)]",
 };
 
-const AR: Copy = {
-  title: "التقييمات",
-  total: "إجمالي التقييمات",
-  sentiment: "المشاعر العامة",
-  positiveSentiment: "إيجابية",
-  mostlyPositive: "إيجابية في الغالب",
-  mixed: "مختلطة",
-  mostlyNegative: "سلبية في الغالب",
-  negativeSentiment: "سلبية",
-  noReviews: "لا تقييمات بعد",
-  avgRating: "متوسط",
-  unanswered: "بلا رد",
-  flagged: "مُبلّغ عنها",
-  replied: "تم الرد",
-  positiveLabel: "إيجابية",
-  negativeLabel: "سلبية",
-  abusive: "مسيئة",
-  removed: "محذوفة",
+const TONE_DOT: Record<Tone, string> = {
+  positive: "bg-emerald-500",
+  negative: "bg-red-500",
+  warn: "bg-amber-500",
+  neutral: "bg-deep-violet",
 };
 
-function sentimentOf(counts: ReviewSummaryCounts, copy: Copy): string {
-  if (counts.all === 0) return copy.noReviews;
-  const pos = counts.positive;
-  const neg = counts.negative;
-  if (neg === 0) return copy.positiveSentiment;
-  if (pos === 0) return copy.negativeSentiment;
-  const ratio = pos / (pos + neg);
-  if (ratio >= 0.8) return copy.mostlyPositive;
-  if (ratio >= 0.35) return copy.mixed;
-  return copy.mostlyNegative;
-}
-
-function Tile({
-  label,
-  value,
-  detail,
-  active,
-  tone,
-  onClick,
-}: {
-  label: string;
-  value: string | number;
-  detail?: string;
-  active?: boolean;
-  tone?: "positive" | "negative" | "warn";
-  onClick: () => void;
-}) {
-  const toneCls =
-    tone === "positive"
-      ? "text-emerald-700 dark:text-emerald-300"
-      : tone === "negative"
-        ? "text-red-600 dark:text-red-300"
-        : tone === "warn"
-          ? "text-amber-700 dark:text-amber-300"
-          : "text-[var(--ui-text)]";
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex min-h-[92px] min-w-[118px] flex-1 flex-col justify-center rounded-[12px] border px-3.5 py-3 text-start transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-        active
-          ? "border-deep-violet bg-deep-violet/[0.06] shadow-[0_6px_16px_-12px_rgba(61,29,110,0.45)]"
-          : "border-[var(--ui-line)] bg-[var(--ui-surface)] hover:border-deep-violet/30"
-      }`}
-    >
-      <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
-        {label}
-      </span>
-      <span className={`mt-1.5 block text-[17px] font-bold leading-tight ${typeof value === "number" ? "tabular-nums" : ""} ${toneCls}`}>
-        {value}
-      </span>
-      {detail && (
-        <span className="mt-0.5 block text-[10.5px] text-[var(--ui-ink-2)]">{detail}</span>
-      )}
-    </button>
-  );
+function toneOf(key: ReviewSliceKey): Tone {
+  if (key === "positive") return "positive";
+  if (key === "negative" || key === "abusive") return "negative";
+  if (key === "unanswered" || key === "flagged") return "warn";
+  return "neutral";
 }
 
 /**
- * Facts and figures for the reviews inbox. Every tile is a working filter:
- * clicking it opens the matching review slice with a breadcrumb back to all.
+ * Facts and figures for the reviews inbox: 10 uniform cards in two clean rows.
+ * Every button is a working filter whose number comes from the shared slice
+ * predicate, so the count shown always equals the reviews in the slice it opens.
  */
 export default function ReviewSummaryCards({
   counts,
@@ -154,41 +47,133 @@ export default function ReviewSummaryCards({
   locale,
   headerRight,
 }: {
-  counts: ReviewSummaryCounts;
+  counts: ReviewSliceCounts;
   avgRating: number | null;
-  active: ReviewSummaryKey;
-  onSelect: (key: ReviewSummaryKey) => void;
+  active: ReviewSliceKey;
+  onSelect: (key: ReviewSliceKey) => void;
   locale: string;
   headerRight?: ReactNode;
 }) {
-  const copy = locale === "ar" ? AR : EN;
+  const copy = sliceCopy(locale);
   const fmt = (n: number) =>
     new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
-  const avg =
-    avgRating === null ? "" : `${avgRating.toFixed(1)} ★ ${copy.avgRating}`;
+  const dominant = dominantSentiment(counts);
+
+  const tileClass = (isActive: boolean) =>
+    `flex min-h-[108px] min-w-0 flex-col justify-center rounded-[12px] border px-3.5 py-3 text-start transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+      isActive
+        ? "border-deep-violet bg-deep-violet/[0.06] shadow-[0_6px_16px_-12px_rgba(61,29,110,0.45)]"
+        : "border-[var(--ui-line)] bg-[var(--ui-surface)] hover:border-deep-violet/30"
+    }`;
+
+  const label = (text: string, tone: Tone) => (
+    <span className="flex items-center gap-1.5 text-[9.5px] font-bold uppercase tracking-[0.03em] text-[var(--ui-ink-2)]">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE_DOT[tone]}`} aria-hidden />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+
+  const sentimentTone: Tone = dominant ? toneOf(dominant) : "neutral";
+  const segments: { key: ReviewSliceKey; label: string; count: number; tone: Tone }[] = [
+    { key: "positive", label: copy.labels.positive, count: counts.positive, tone: "positive" },
+    { key: "neutral", label: copy.labels.neutral, count: counts.neutral, tone: "warn" },
+    { key: "negative", label: copy.labels.negative, count: counts.negative, tone: "negative" },
+  ];
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {headerRight}
+      {headerRight && (
+        <div className="flex flex-wrap items-center justify-end gap-2">{headerRight}</div>
+      )}
+      <div className="grid grid-cols-2 gap-2.5 md:grid-cols-5">
+        <button type="button" onClick={() => onSelect("all")} aria-pressed={active === "all"} className={tileClass(active === "all")}>
+          {label(copy.labels.all, "neutral")}
+          <span className={`mt-1.5 block text-[22px] font-bold leading-tight tabular-nums ${TONE_VALUE.neutral}`}>
+            {fmt(counts.all)}
+          </span>
+        </button>
+
+        {/* Overall sentiment is derived from the sentiment buckets: its value
+            names the dominant bucket and clicking opens that exact slice. */}
+        <button
+          type="button"
+          onClick={() => dominant && onSelect(dominant)}
+          aria-pressed={!!dominant && active === dominant}
+          className={tileClass(!!dominant && active === dominant)}
+        >
+          {label(copy.sentiment, sentimentTone)}
+          <span className={`mt-1.5 block truncate text-[17px] font-bold leading-tight ${TONE_VALUE[sentimentTone]}`}>
+            {dominant ? copy.labels[dominant] : copy.noReviews}
+          </span>
+          <span className="mt-0.5 block truncate text-[10.5px] text-[var(--ui-ink-2)]">
+            {avgRating === null
+              ? copy.noReviews
+              : `${avgRating.toFixed(1)} ★ ${copy.avg} · ${fmt(counts[dominant!])} ${copy.mostlyLabel} ${fmt(counts.all)}`}
+          </span>
+        </button>
+
+        {CARD_SLICE_KEYS.map((key) => {
+          const tone = toneOf(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onSelect(key)}
+              aria-pressed={active === key}
+              className={tileClass(active === key)}
+            >
+              {label(copy.labels[key], tone)}
+              <span className={`mt-1.5 block text-[22px] font-bold leading-tight tabular-nums ${TONE_VALUE[tone]}`}>
+                {fmt(counts[key])}
+              </span>
+            </button>
+          );
+        })}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Tile label={copy.total} value={fmt(counts.all)} active={active === "all"} onClick={() => onSelect("all")} />
-        <Tile
-          label={copy.sentiment}
-          value={sentimentOf(counts, copy)}
-          detail={avg || undefined}
-          tone={counts.negative > counts.positive ? "negative" : "positive"}
-          onClick={() => onSelect(counts.negative > counts.positive ? "negative" : "positive")}
-        />
-        <Tile label={copy.unanswered} value={fmt(counts.unanswered)} active={active === "unanswered"} tone="warn" onClick={() => onSelect("unanswered")} />
-        <Tile label={copy.flagged} value={fmt(counts.flagged)} active={active === "flagged"} tone="warn" onClick={() => onSelect("flagged")} />
-        <Tile label={copy.replied} value={fmt(counts.replied)} active={active === "replied"} onClick={() => onSelect("replied")} />
-        <Tile label={copy.positiveLabel} value={fmt(counts.positive)} active={active === "positive"} tone="positive" onClick={() => onSelect("positive")} />
-        <Tile label={copy.negativeLabel} value={fmt(counts.negative)} active={active === "negative"} tone="negative" onClick={() => onSelect("negative")} />
-        <Tile label={copy.abusive} value={fmt(counts.abusive)} active={active === "abusive"} tone="negative" onClick={() => onSelect("abusive")} />
-        <Tile label={copy.removed} value={fmt(counts.removed)} active={active === "removed"} onClick={() => onSelect("removed")} />
-      </div>
+
+      {counts.all > 0 && (
+        <div className="rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
+              {copy.sentimentMix}
+            </span>
+            <span className="text-[11px] font-semibold tabular-nums text-[var(--ui-ink-2)]">
+              {fmt(counts.all)}
+            </span>
+          </div>
+          <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-ink/[0.06] dark:bg-fog/[0.08]">
+            {segments.map((s) =>
+              s.count > 0 ? (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => onSelect(s.key)}
+                  title={`${s.label}: ${fmt(s.count)}`}
+                  aria-label={`${s.label}: ${fmt(s.count)}`}
+                  style={{ width: `${(s.count / counts.all) * 100}%` }}
+                  className={`h-full transition hover:opacity-80 ${TONE_DOT[s.tone]}`}
+                />
+              ) : null,
+            )}
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1">
+            {segments.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => onSelect(s.key)}
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--ui-text)] hover:text-deep-violet"
+              >
+                <span className={`h-2 w-2 rounded-full ${TONE_DOT[s.tone]}`} />
+                {s.label}: {fmt(s.count)}
+                <span className="font-normal text-[var(--ui-ink-2)]">
+                  ({Math.round((s.count / counts.all) * 100)}%)
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

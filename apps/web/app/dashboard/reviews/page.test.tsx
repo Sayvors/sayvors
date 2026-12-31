@@ -291,4 +291,52 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     expect(screen.queryAllByText("Positive (12)")).toHaveLength(0);
     expect(screen.getByText("Total reviews")).toBeInTheDocument();
   });
+
+  it("keeps every card count accurate to the reviews shown in its slice", async () => {
+    renderReviews();
+    await screen.findByText("Total reviews");
+
+    const cardButton = (label: string) =>
+      screen
+        .getAllByRole("button", { name: new RegExp(`^${label}`) })
+        .find((b) => b.hasAttribute("aria-pressed"));
+
+    await waitFor(() =>
+      expect(cardButton("Total reviews")!.textContent).toContain("13"),
+    );
+
+    const cases: [string, number][] = [
+      ["Total reviews", 13],
+      ["Unanswered", 0],
+      ["Flagged", 0],
+      ["Replied", 13],
+      ["Positive", 12],
+      ["Neutral", 0],
+      ["Negative", 1],
+      ["Abusive", 0],
+      ["Removed", 0],
+    ];
+
+    for (const [label, count] of cases) {
+      const tile = cardButton(label);
+      expect(tile, `card ${label}`).toBeTruthy();
+      expect(tile!.textContent).toContain(String(count));
+      fireEvent.click(tile!);
+      expect(screen.getAllByText(`${label} (${count})`).length).toBeGreaterThan(0);
+      if (count === 0) {
+        expect(screen.queryAllByTestId("review-card")).toHaveLength(0);
+      } else {
+        expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
+          `of ${count}`,
+        );
+        expect(screen.getAllByTestId("review-card")).toHaveLength(Math.min(count, 10));
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Reviews" }));
+      expect(screen.getByText("Total reviews")).toBeInTheDocument();
+    }
+
+    // Sentiment reflects the dominant bucket and opens that exact slice.
+    fireEvent.click(cardButton("Sentiment")!);
+    expect(screen.getAllByText("Positive (12)").length).toBeGreaterThan(0);
+  });
 });

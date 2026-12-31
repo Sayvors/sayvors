@@ -1509,6 +1509,7 @@ const ar: Dict = {
       edited: "مُعدّل",
       replied: "تم الرد",
       positive: "إيجابي",
+      neutral: "محايد",
       negative: "سلبي",
       removed: "محذوف",
       abusive: "مسيء",

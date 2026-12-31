@@ -22,8 +22,9 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
-import ReviewSummaryCards, { type ReviewSummaryKey } from "@/components/reviews/ReviewSummaryCards";
+import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/ReviewSummaryCards";
 import ReviewSliceView from "@/components/reviews/ReviewSliceView";
+import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
 import type { Dict } from "@/lib/i18n/en";
 
 type IntelDict = Dict["reviews"]["intel"];
@@ -42,7 +43,7 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
-type ReviewTab = "all" | "unanswered" | "replied" | "positive" | "negative" | "flagged" | "edited" | "removed" | "abusive";
+type ReviewTab = ReviewSliceKey;
 type ReviewOrder = "newest" | "oldest" | "highest" | "lowest" | "year_newest" | "year_oldest";
 
 /**
@@ -111,7 +112,7 @@ const REVIEW_FETCH_LIMIT = 200;
 const MAX_LOADED_REVIEWS = 1000;
 
 const PRIMARY_TABS: ReviewTab[] = ["all", "edited"];
-const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "negative", "abusive", "removed"];
+const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "neutral", "negative", "abusive", "removed"];
 
 export default function ReviewsPage() {
   return (
@@ -164,7 +165,7 @@ function ReviewsInner() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [tab, setTab] = useState<ReviewTab>("all");
-  const [slice, setSlice] = useState<ReviewSummaryKey | null>(null);
+  const [slice, setSlice] = useState<ReviewSliceKey | null>(null);
   const [initialTabSet, setInitialTabSet] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -384,33 +385,9 @@ function ReviewsInner() {
     [live],
   );
 
-  const counts = useMemo(() => ({
-    all: live.length,
-    unanswered: live.filter((r) => !r.replied && !r.skipped).length,
-    replied: live.filter((r) => r.replied).length,
-    positive: live.filter((r) => r.rating >= 4).length,
-    negative: live.filter((r) => r.rating <= 2).length,
-    flagged: live.filter((r) => r.skipped).length,
-    edited: live.filter((r) => r.edited).length,
-    removed: reviews.length - live.length,
-    abusive: live.filter((r) => r.abuseFlagged).length,
-  }), [live, reviews]);
-
-  // The Removed tab is the one view that is deliberately the opposite set.
-  const removedRows = useMemo(() => reviews.filter((r) => r.removed), [reviews]);
-  const abusiveRows = useMemo(() => live.filter((r) => r.abuseFlagged), [live]);
-  const filtered = (
-    tab === "removed" ? removedRows : tab === "abusive" ? abusiveRows : live
-  ).filter((r) => {
-    if (tab === "removed" || tab === "abusive") return true;
-    if (tab === "unanswered") return !r.replied && !r.skipped;
-    if (tab === "replied") return r.replied;
-    if (tab === "positive") return r.rating >= 4;
-    if (tab === "negative") return r.rating <= 2;
-    if (tab === "flagged") return r.skipped;
-    if (tab === "edited") return r.edited;
-    return true;
-  }).filter((r) => {
+  // Counts and list rows share the exact same predicates in review-slices.ts.
+  const counts = useMemo(() => countSlices(reviews), [reviews]);
+  const filtered = reviews.filter((r) => matchesSlice(tab, r)).filter((r) => {
     if (ratingFilter && r.rating !== Number(ratingFilter)) return false;
     if (yearFilter && r.createdAt.slice(0, 4) !== yearFilter) return false;
     const q = searchQuery.trim().toLowerCase();
@@ -938,6 +915,7 @@ function ReviewsInner() {
 
   const pickTab = (t: ReviewTab) => {
     setTab(t);
+    setSlice(t);
     setPage(1);
   };
 
@@ -1011,20 +989,21 @@ function ReviewsInner() {
                       counts={counts}
                       avgRating={avgRating}
                       active="all"
-                      onSelect={(key) => { setSlice(key); pickTab(key); setView({ kind: "list" }); }}
+                      onSelect={(key) => { setView({ kind: "list" }); pickTab(key); }}
                       locale={locale}
                       headerRight={branchSelect}
                     />
                   ) : (
                     <ReviewSliceView
-                      label={rv.tabs[slice]}
-                      count={counts[slice as keyof typeof counts] ?? 0}
+                      slice={slice}
+                      count={counts[slice]}
                       backLabel={rv.header.title}
-                      onBack={() => { setSlice(null); pickTab("all"); }}
+                      onBack={() => { setView({ kind: "list" }); setTab("all"); setSlice(null); setPage(1); }}
+                      locale={locale}
                       right={branchSelect}
                     >
-                  <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
-                  <div className="flex flex-nowrap items-center gap-1.5 pb-1" role="tablist" aria-label={rv.tabs.filtersAria}>
+                  <div className="space-y-2">
+                  <div className="flex flex-nowrap items-center gap-1.5" role="tablist" aria-label={rv.tabs.filtersAria}>
                         {PRIMARY_TABS.map((tabKey) => (
                           <button
                             key={tabKey}
@@ -1093,7 +1072,7 @@ function ReviewsInner() {
                           )}
                         </div>
                       </div>
-                      <div className="ms-auto flex shrink-0 flex-nowrap items-end gap-2">
+                      <div className="flex flex-wrap items-end gap-2">
                           <FilterBar
                             ariaLabel={rv.tabs.filtersAria}
                             groups={[

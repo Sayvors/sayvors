@@ -1,31 +1,39 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { sliceCopy, type ReviewSliceKey } from "./review-slices";
 
 /**
- * Second-level view for one review summary card (all reviews, replied,
- * positive, unanswered, ...). Owns the internal breadcrumb back to the cards.
+ * Drill-down component for one fact card: an internal breadcrumb that names the
+ * exact slice and count, an accurate description of what the slice includes,
+ * and the filtered review list as children.
  */
 export default function ReviewSliceView({
-  label,
+  slice,
   count,
   backLabel,
   onBack,
+  locale,
   right,
   children,
 }: {
-  label: string;
+  slice: ReviewSliceKey;
   count: number;
   backLabel: string;
   onBack: () => void;
+  locale: string;
   right?: ReactNode;
   children: ReactNode;
 }) {
+  const copy = sliceCopy(locale);
+  const fmt = (n: number) =>
+    new Intl.NumberFormat(locale === "ar" ? "ar-SA-u-nu-latn" : "en-US").format(n);
+
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-3.5 py-2.5">
         <nav
-          aria-label={label}
+          aria-label={copy.labels[slice]}
           className="flex items-center gap-1.5 text-[12px] text-ink/65 dark:text-fog/65"
         >
           <button
@@ -39,11 +47,12 @@ export default function ReviewSliceView({
             <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span className="font-semibold text-ink dark:text-fog">
-            {label} ({count})
+            {copy.labels[slice]} ({fmt(count)})
           </span>
         </nav>
         {right}
       </div>
+      <p className="px-1 text-[11.5px] text-[var(--ui-ink-2)]">{copy.descriptions[slice]}</p>
       {children}
     </div>
   );
