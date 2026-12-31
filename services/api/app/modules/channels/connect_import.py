@@ -297,11 +297,16 @@ async def estimate_draft_cost(
     ).scalar()
     tokens_per_review = int(avg) if avg and avg > 0 else FALLBACK_TOKENS_PER_REVIEW
     balance_cents = int((wallet_micro_usd(session.user_id) or 0) // 10000)
+    estimated_credit_cents = draft_count * RESERVE_CENTS
     return {
         "draft_count": draft_count,
         "estimated_tokens": draft_count * tokens_per_review,
-        "estimated_credit_cents": draft_count * RESERVE_CENTS,
+        "estimated_credit_cents": estimated_credit_cents,
         "wallet_balance_cents": balance_cents,
+        # Upfront budget check: never let a large backfill silently spend the
+        # whole wallet and mark the remaining reviews as failed drafts.
+        "affordable_drafts": min(draft_count, balance_cents // RESERVE_CENTS),
+        "shortfall_cents": max(0, estimated_credit_cents - balance_cents),
     }
 
 
@@ -892,16 +897,16 @@ async def _generate_one(session_id: str, item_id: str, semaphore: asyncio.Semaph
                         return
                     item.status = "failed"
                     item.error = (
-                        "AI credits are used up. Add credit to keep writing replies."
+                        "AI credits are used up, so the reply is not drafted. Add credit to keep writing replies."
                         if isinstance(e, BudgetExhausted)
-                        else str(e)[:2000]
+                        else f"Reply is not drafted: {str(e)[:1900]}"
                     )
                     await _log(
                         db, session_id,
                         (
-                            f"AI credits are used up, so we couldn't write a reply for {item.reviewer_name or 'a reviewer'}."
+                            f"AI credits are used up, so the reply is not drafted for {item.reviewer_name or 'a reviewer'}."
                             if isinstance(e, BudgetExhausted)
-                            else f"We couldn't write a reply for {item.reviewer_name or 'a reviewer'} yet. You can try again from the list."
+                            else f"The reply is not drafted for {item.reviewer_name or 'a reviewer'} yet. You can try again from the list."
                         ),
                         "warning",
                     )
@@ -984,7 +989,7 @@ async def _generate_phase(db: AsyncSession, session: ConnectImportSession) -> No
             ConnectImportItem.session_id == session.id,
             ConnectImportItem.status == "generating",
         )
-        .values(status="failed", error="Generation interrupted")
+        .values(status="failed", error="Reply is not drafted: generation was interrupted")
     )
     await db.refresh(session)
     session.status = "ready"
@@ -1031,7 +1036,7 @@ async def _publish_one(session_id: str, item_id: str, semaphore: asyncio.Semapho
             reply = await db.get(ReviewReply, item.reply_id) if item.reply_id else None
             if channel is None or reply is None:
                 item.status = "publish_failed"
-                item.error = "Draft or channel no longer exists"
+                item.error = "Reply is not published: the draft or channel no longer exists."
                 await db.commit()
                 return
             access_token = decrypt_token(channel.access_token) if channel.access_token else None
@@ -1098,15 +1103,15 @@ async def _publish_one(session_id: str, item_id: str, semaphore: asyncio.Semapho
                 if item is None:
                     return
                 item.status = "publish_failed"
-                item.error = str(e)[:2000]
+                item.error = f"Reply is not published: {str(e)[:1900]}"
                 reply = await db.get(ReviewReply, item.reply_id) if item.reply_id else None
                 if reply is not None:
                     reply.status = "failed"
-                    reply.error = str(e)[:2000]
+                    reply.error = item.error
                 await _log(
                     db,
                     session_id,
-                    f"We couldn't post your reply to {item.reviewer_name or 'a reviewer'}. You can try again.",
+                    f"The reply is not published for {item.reviewer_name or 'a reviewer'}. You can try again.",
                     "warning",
                 )
                 await db.commit()

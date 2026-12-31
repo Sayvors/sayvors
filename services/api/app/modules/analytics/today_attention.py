@@ -74,8 +74,8 @@ async def compute_attention_rows(db, user_id: str) -> list[dict[str, Any]]:
                 )
             )
         ).scalar() or 0
-        add("drafts", "drafts", "high", "Drafted replies awaiting approval",
-            "/dashboard/customers?tab=inbox&view=reviews&reviews_tab=need_approval",
+        add("drafts", "drafts", "high", "Replies are drafted and awaiting approval",
+            "/dashboard/approvals?type=reviews",
             drafts, order=0)
 
         failed = (
@@ -86,8 +86,8 @@ async def compute_attention_rows(db, user_id: str) -> list[dict[str, Any]]:
                 )
             )
         ).scalar() or 0
-        add("failed", "failed", "high", "Failed replies need retry",
-            "/dashboard/customers?tab=inbox&view=reviews&reviews_tab=failed",
+        add("failed", "failed", "high", "Replies are not drafted or published",
+            "/dashboard/approvals?type=reviews",
             failed, order=1)
 
         unanswered = (

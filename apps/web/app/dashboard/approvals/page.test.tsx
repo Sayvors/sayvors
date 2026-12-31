@@ -7,6 +7,7 @@ const analytics = vi.hoisted(() => ({
   rejectReply: vi.fn(async () => ({})),
   editReply: vi.fn(async () => ({})),
   generateReply: vi.fn(async () => ({})),
+  regenerateReply: vi.fn(async () => ({})),
   correctReviewMeaning: vi.fn(async () => ({})),
 }));
 
@@ -79,6 +80,9 @@ beforeEach(() => {
     if (path.includes("status=pending_approval")) {
       return { replies: [{ id: "reply-1", review_id: "rev-1", channel_id: "ch-1", reply_text: "Sorry for the wait", created_at: "2026-12-30T10:05:00+00:00" }] };
     }
+    if (path.includes("status=failed")) {
+      return { replies: [{ id: "reply-2", review_id: "rev-3", channel_id: "ch-1", reply_text: "", created_at: "2026-12-30T08:00:00+00:00" }] };
+    }
     return {};
   });
 });
@@ -109,12 +113,14 @@ describe("ApprovalsPage async execution states", () => {
 describe("Unified review decisions", () => {
   it("merges AI drafts and low-confidence reviews into one card per review", async () => {
     render(<ApprovalsPage />);
-    expect(await screen.findByText("Review decisions (2)")).toBeInTheDocument();
+    expect(await screen.findByText("Review decisions (3)")).toBeInTheDocument();
     expect(screen.getByText("Slow service")).toBeInTheDocument();
     expect(screen.getByText("Lovely")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Sorry for the wait")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve & publish" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate draft" })).toBeInTheDocument();
+    expect(screen.getByText("Reply is not published")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Regenerate draft" })).toBeInTheDocument();
   });
 
   it("publishes an approved review draft through the review API", async () => {
@@ -127,7 +133,7 @@ describe("Unified review decisions", () => {
 
   it("filters to review decisions only", async () => {
     render(<ApprovalsPage />);
-    await screen.findByText("Review decisions (2)");
+    await screen.findByText("Review decisions (3)");
     fireEvent.change(screen.getByRole("combobox", { name: "All decisions" }), {
       target: { value: "reviews" },
     });

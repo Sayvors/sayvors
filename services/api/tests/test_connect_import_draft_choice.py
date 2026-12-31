@@ -73,3 +73,23 @@ async def test_draft_choice_bounds_automatic_drafts_and_keeps_old_reviews(
     ).scalars().all()
     assert len(items) == 3
     assert sum(1 for i in items if i.status == "pending") == expected
+
+
+@pytest.mark.asyncio
+async def test_estimate_reports_affordable_drafts_and_shortfall(db, user_id, channel_id, monkeypatch):
+    """A $10 wallet for 250 reviews must show the shortfall before drafting."""
+    import app.modules.billing.ledger as ledger
+
+    monkeypatch.setattr(ledger, "wallet_micro_usd", lambda _uid: 10_000_000)  # $10 = 1,000 cents
+    now = datetime.now(timezone.utc)
+    session = _session(db, user_id)
+    for _ in range(250):
+        _item(db, session, channel_id, now - timedelta(days=2))
+    await db.commit()
+
+    estimate = await estimate_draft_cost(db, session, 30, "shorter_period")
+    assert estimate["draft_count"] == 250
+    assert estimate["estimated_credit_cents"] == 250 * RESERVE_CENTS
+    assert estimate["wallet_balance_cents"] == 1000
+    assert estimate["affordable_drafts"] == 1000 // RESERVE_CENTS
+    assert estimate["shortfall_cents"] == 250 * RESERVE_CENTS - 1000

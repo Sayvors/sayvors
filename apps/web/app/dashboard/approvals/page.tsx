@@ -8,6 +8,7 @@ import {
   correctReviewMeaning,
   editReply,
   generateReply,
+  regenerateReply,
   rejectReply,
   type ReviewInsight,
   type ReviewReplyDTO,
@@ -73,6 +74,8 @@ interface ReviewDecision {
   review_text: string | null;
   draft: ReviewReplyDTO | null;
   needs_human: boolean;
+  failed?: boolean;
+  failedReplyId?: string | null;
   created_at: string;
 }
 
@@ -95,7 +98,9 @@ const COPY = {
     actionType: "AI actions",
     reviewHeading: "Review decisions",
     reviewDraft: "AI-drafted reply",
-    reviewNeedsHuman: "Needs a reply (low confidence)",
+    reviewNeedsHuman: "Reply is not drafted (low confidence)",
+    reviewNotPublished: "Reply is not published",
+    retryDraft: "Regenerate draft",
     approvePublish: "Approve & publish",
     discard: "Discard",
     generateDraft: "Generate draft",
@@ -169,7 +174,9 @@ const COPY = {
     actionType: "إجراءات الذكاء الاصطناعي",
     reviewHeading: "قرارات التقييمات",
     reviewDraft: "رد مسوّد بالذكاء الاصطناعي",
-    reviewNeedsHuman: "يحتاج رداً (ثقة منخفضة)",
+    reviewNeedsHuman: "الرد غير مُصاغ (ثقة منخفضة)",
+    reviewNotPublished: "الرد غير منشور",
+    retryDraft: "إعادة صياغة المسودة",
     approvePublish: "موافقة ونشر",
     discard: "تجاهل",
     generateDraft: "إنشاء مسودة",
@@ -414,20 +421,22 @@ export default function ApprovalsPage({
       const channels = channelsData.channels ?? [];
       const insights = insightsData.items ?? [];
       const branchOf = new Map(channels.map((c) => [c.id, c.display_name || null]));
-      const draftLists = await Promise.all(
-        channels.map(async (ch) => {
-          try {
-            const r = (await apiFetch(
-              `/api/v1/channels/${encodeURIComponent(ch.id)}/reviews?status=pending_approval&limit=100`,
-            )) as { replies?: ReviewReplyDTO[] };
-            return r.replies ?? [];
-          } catch {
-            return [];
-          }
-        }),
+      const replyLists = await Promise.all(
+        channels.flatMap((ch) =>
+          ["pending_approval", "failed"].map(async (status) => {
+            try {
+              const r = (await apiFetch(
+                `/api/v1/channels/${encodeURIComponent(ch.id)}/reviews?status=${status}&limit=100`,
+              )) as { replies?: ReviewReplyDTO[] };
+              return (r.replies ?? []).map((reply) => ({ status, reply }));
+            } catch {
+              return [];
+            }
+          }),
+        ),
       );
       const byReview = new Map<string, ReviewDecision>();
-      for (const d of draftLists.flat()) {
+      for (const { status, reply: d } of replyLists.flat()) {
         const insight = insights.find((i) => i.review_id === d.review_id);
         byReview.set(d.review_id, {
           review_id: d.review_id,
@@ -437,8 +446,10 @@ export default function ApprovalsPage({
           rating: insight?.rating ?? null,
           reviewer_name: insight?.reviewer_name ?? null,
           review_text: insight?.review_text ?? null,
-          draft: d,
+          draft: status === "pending_approval" ? d : null,
           needs_human: false,
+          failed: status === "failed",
+          failedReplyId: status === "failed" ? d.id : null,
           created_at: d.created_at || insight?.created_at || "",
         });
       }
@@ -524,7 +535,7 @@ export default function ApprovalsPage({
     void loadReviewDecisions();
   }, [status, loadPage, loadReviewDecisions]);
 
-  const decideReview = async (row: ReviewDecision, action: "approve" | "discard" | "generate" | "reviewed") => {
+  const decideReview = async (row: ReviewDecision, action: "approve" | "discard" | "generate" | "reviewed" | "retry") => {
     if (reviewBusy) return;
     setReviewBusy(row.review_id);
     setError(null);
@@ -537,9 +548,14 @@ export default function ApprovalsPage({
         }
         await approveReply(row.channel_id, row.draft.id);
         setNotice(copy.reviewApproved);
-      } else if (action === "discard" && row.draft) {
-        await rejectReply(row.channel_id, row.draft.id);
+      } else if (action === "discard" && (row.draft || row.failed)) {
+        const replyId = row.draft?.id ?? row.failedReplyId;
+        if (!replyId) return;
+        await rejectReply(row.channel_id, replyId);
         setNotice(copy.reviewDiscarded);
+      } else if (action === "retry" && row.failed && row.failedReplyId) {
+        await regenerateReply(row.channel_id, row.failedReplyId);
+        setNotice(copy.reviewGenerated);
       } else if (action === "generate") {
         await generateReply(row.channel_id, {
           review_id: row.review_id,
@@ -752,7 +768,11 @@ export default function ApprovalsPage({
                     >
                       <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-ink/65 dark:text-fog/65">
                         <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-deep-violet">
-                          {row.draft ? copy.reviewDraft : copy.reviewNeedsHuman}
+                          {row.draft
+                            ? copy.reviewDraft
+                            : row.failed
+                              ? copy.reviewNotPublished
+                              : copy.reviewNeedsHuman}
                         </span>
                         {row.branch && <span>{row.branch}</span>}
                         {row.reviewer_name && <span>· {row.reviewer_name}</span>}
@@ -788,6 +808,25 @@ export default function ApprovalsPage({
                               className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
                             >
                               {copy.approvePublish}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "discard")}
+                              className="rounded-[8px] border border-ink/[0.12] bg-white px-3 py-1.5 text-[12px] font-semibold text-ink/70 disabled:opacity-50 dark:border-fog/[0.12] dark:bg-ink dark:text-fog/70"
+                            >
+                              {copy.discard}
+                            </button>
+                          </>
+                        ) : row.failed ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void decideReview(row, "retry")}
+                              className="rounded-[8px] bg-deep-violet px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
+                            >
+                              {copy.retryDraft}
                             </button>
                             <button
                               type="button"

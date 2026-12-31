@@ -153,9 +153,9 @@ function statusLabel(status: string): string {
     draft_ready: "Reply ready",
     already_replied: "Already replied",
     outside_scope: "Outside selected range",
-    failed: "Needs another try",
+    failed: "Reply is not drafted",
     published: "Posted",
-    publish_failed: "Couldn't post",
+    publish_failed: "Reply is not published",
     removed: "No longer on Google",
   };
   return labels[status] ?? status.replaceAll("_", " ");
@@ -750,6 +750,8 @@ function ScopeStage({
         estimated_tokens: number;
         estimated_credit_cents: number;
         wallet_balance_cents: number;
+        affordable_drafts?: number;
+        shortfall_cents?: number;
       }>,
     staleTime: 30_000,
   }).data;
@@ -762,7 +764,7 @@ function ScopeStage({
         </p>
         <p className="mt-1 text-[12px] leading-relaxed text-ink/65">
           Reviews for the selected period are already imported. Choose whether to generate AI
-          drafts now ? older reviews will not automatically create tickets, alerts or drafts, and
+          drafts now; older reviews will not automatically create tickets, alerts or drafts, and
           stay in your Reviews inbox so you can handle them individually later. Nothing is posted
           in bulk.
         </p>
@@ -818,20 +820,27 @@ function ScopeStage({
             {estimate.draft_count} review{estimate.draft_count === 1 ? "" : "s"} will get an AI draft
           </p>
           <p className="mt-1 text-ink/65">
-            Estimated ~{estimate.estimated_tokens.toLocaleString()} tokens ? ~$
-            {(estimate.estimated_credit_cents / 100).toFixed(2)} AI credit ? balance $
+            Estimated ~{estimate.estimated_tokens.toLocaleString()} tokens · ~$
+            {(estimate.estimated_credit_cents / 100).toFixed(2)} AI credit · balance $
             {(estimate.wallet_balance_cents / 100).toFixed(2)}
           </p>
+          {(estimate.shortfall_cents ?? 0) > 0 && (
+            <p role="alert" className="mt-2 rounded-[8px] border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+              Your balance covers {estimate.affordable_drafts ?? 0} of {estimate.draft_count} drafts.
+              Add ${((estimate.shortfall_cents ?? 0) / 100).toFixed(2)} AI credit, or choose a shorter
+              period, before starting drafts so replies are not left undrafted.
+            </p>
+          )}
         </div>
       )}
       <button
         type="button"
         onClick={onStart}
-        disabled={busy}
+        disabled={busy || Boolean(estimate && (estimate.shortfall_cents ?? 0) > 0)}
         className="rounded-[8px] bg-deep-violet px-5 py-3 text-[13px] font-bold text-white transition active:translate-y-[2px] active:scale-[0.98] disabled:opacity-40"
       >
         {busy
-          ? "Starting?"
+          ? "Starting…"
           : draftChoice === "no_drafts"
             ? "Finish import (no drafts)"
             : "Start AI drafts"}

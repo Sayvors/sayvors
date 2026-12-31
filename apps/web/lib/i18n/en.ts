@@ -244,7 +244,7 @@ const en = {
       updated: "Updated {when}",
       stale: "Showing the last saved snapshot — refresh is pending.",
       drafts: "{n} drafted replies across all locations need your approval",
-      failed: "{n} failed replies need a retry",
+      failed: "{n} replies are not drafted or published",
       unanswered: "{n} unanswered reviews — reply to them anytime",
       tickets: "{n} open review tickets",
       alerts: "{n} open protection alerts",
@@ -5945,7 +5945,7 @@ const en = {
       detailFailed: "{count} failed",
       notOnGoogle: "Saved in Sayvors, but Google rejected it.",
       googleRejected: "Google rejected the service list: {err}",
-      detailNotPushed: "{count} not published to Google",
+      detailNotPushed: "{count} are not published to Google",
     },
     plans: {
       eyebrow: "Plans & billing",
