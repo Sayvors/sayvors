@@ -76,9 +76,9 @@ export function dashboardRedirect(pathname: string, search = ""): string | null 
     });
   }
   if (path === "/dashboard/reviews/issues" || path === "/dashboard/issues") {
-    return build("/dashboard/reports", params, {
-      tab: "monthlyReport",
-      section: "review-topics",
+    return build("/dashboard/customers", params, {
+      tab: "inbox",
+      view: "tickets",
     });
   }
   if (path === "/dashboard/reviews/playground") {

@@ -30,6 +30,12 @@ describe("dashboardRedirect legacy URL mapping", () => {
     expect(dashboardRedirect("/dashboard/leads-archive")).toBe(
       "/dashboard/customers?tab=inbox&filter=leads&archived=1",
     );
+    expect(dashboardRedirect("/dashboard/issues")).toBe(
+      "/dashboard/customers?tab=inbox&view=tickets",
+    );
+    expect(dashboardRedirect("/dashboard/reviews/issues")).toBe(
+      "/dashboard/customers?tab=inbox&view=tickets",
+    );
   });
 
   it("maps locations tabs into Branches profile sections", () => {

@@ -248,10 +248,10 @@ describe("dashboard information architecture", () => {
     expect(sectionForPath("/dashboard/posts-media")).toBe("growth");
     expect(sectionForPath("/dashboard/channels/foodics")).toBe("growth");
     expect(sectionForPath("/dashboard/reports")).toBe("reports");
-    // The legacy issue queues belong to Reports, while `/dashboard/reviews`
-    // itself remains the Customers review inbox.
-    expect(sectionForPath("/dashboard/reviews/issues")).toBe("reports");
-    expect(sectionForPath("/dashboard/issues")).toBe("reports");
+    // Legacy issue pages are merged into Customers > Tickets, while
+    // `/dashboard/reviews` itself remains the Customers review inbox.
+    expect(sectionForPath("/dashboard/reviews/issues")).toBe("customers");
+    expect(sectionForPath("/dashboard/issues")).toBe("customers");
     expect(sectionForPath("/dashboard/settings")).toBeNull();
     expect(sectionForPath("/dashboard/channels/whatsapp")).toBeNull();
     expect(sectionForPath("/dashboard/unknown")).toBeNull();

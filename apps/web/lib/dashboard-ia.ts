@@ -274,13 +274,14 @@ export function sectionHref(
 export function sectionForPath(pathname: string): DashboardSectionKey | null {
   const path = pathname.replace(/\/+$/, "") || "/dashboard";
   if (path === "/dashboard") return "today";
-  // Legacy issue queues moved into Reports; check before the broader
-  // `/dashboard/reviews` prefix that remains a Customers inbox view.
+  // Legacy issue pages are merged into the Tickets queue in Customers; check
+  // before the broader `/dashboard/reviews` prefix that remains a Customers
+  // inbox view.
   if (
     path.startsWith("/dashboard/reviews/issues") ||
     path.startsWith("/dashboard/issues")
   ) {
-    return "reports";
+    return "customers";
   }
   if (
     path.startsWith("/dashboard/customers") ||

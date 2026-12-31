@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiFetch } from "@/lib/api-rag";
+import { fetchIssues, updateIssue } from "@/lib/api-analytics";
 import {
   fetchTicketStats,
   fetchTickets,
@@ -60,7 +61,10 @@ const COPY = {
     saveFail: "That action failed.",
     severityLabel: { critical: "Critical", high: "High", medium: "Medium", low: "Low" },
     statusLabel: { open: "Open", acknowledged: "Acknowledged", resolved: "Resolved", dismissed: "Dismissed" },
-    sourceLabel: { review: "Review", comment: "Comment", mention: "Mention", dm: "DM", survey: "Survey", manual: "Manual" },
+    sourceLabel: { review: "Review", comment: "Comment", mention: "Mention", dm: "DM", survey: "Survey", manual: "Manual", issue: "AI review issue" },
+    allOrigins: "All origins",
+    ticketOrigins: "Tickets",
+    analyticsIssues: "AI review issues",
   },
   ar: {
     eyebrow: "قائمة موحّدة",
@@ -97,7 +101,10 @@ const COPY = {
     saveFail: "فشل الإجراء.",
     severityLabel: { critical: "حرجة", high: "عالية", medium: "متوسطة", low: "منخفضة" },
     statusLabel: { open: "مفتوحة", acknowledged: "مستلمة", resolved: "محلولة", dismissed: "مُهملة" },
-    sourceLabel: { review: "تقييم", comment: "تعليق", mention: "إشارة", dm: "رسالة", survey: "استبيان", manual: "يدوية" },
+    sourceLabel: { review: "تقييم", comment: "تعليق", mention: "إشارة", dm: "رسالة", survey: "استبيان", manual: "يدوية", issue: "مشكلة تقييم بالذكاء الاصطناعي" },
+    allOrigins: "كل المصادر",
+    ticketOrigins: "التذاكر",
+    analyticsIssues: "مشاكل التقييمات بالذكاء الاصطناعي",
   },
 } as const;
 
@@ -413,6 +420,51 @@ function issueToTicket(row: ReviewIssueRow): Ticket {
   };
 }
 
+const LOCATION_ISSUE_STATUS_TO_TICKET: Record<string, Ticket["status"]> = {
+  open: "open",
+  in_progress: "acknowledged",
+  done: "resolved",
+  dismissed: "dismissed",
+};
+const TICKET_STATUS_TO_LOCATION_ISSUE: Record<string, string> = {
+  open: "open",
+  acknowledged: "in_progress",
+  resolved: "done",
+  dismissed: "dismissed",
+};
+
+/** AI-extracted recurring problems from negative Google reviews. */
+function locationIssueToTicket(row: {
+  id: string;
+  channel_id: string;
+  title: string;
+  detail: string;
+  status: string;
+  negative_count: number;
+  first_seen_at: string;
+}): Ticket {
+  return {
+    id: `location-issue:${row.id}`,
+    tenant_id: "",
+    channel_id: row.channel_id || null,
+    source: "issue",
+    source_ref: `issue:${row.id}`,
+    subject: row.title,
+    body: row.detail,
+    severity: row.negative_count >= 3 ? "high" : "medium",
+    status: LOCATION_ISSUE_STATUS_TO_TICKET[row.status] || "open",
+    sla_minutes: 0,
+    sla_due_at: null,
+    overdue: false,
+    first_response_at: null,
+    resolved_at: null,
+    assigned_to: null,
+    resolution_note: null,
+    created_at: row.first_seen_at,
+    updated_at: row.first_seen_at,
+  };
+}
+
 export default function TicketsPage({
   initialStatus = "open",
   initialSeverity = "",
@@ -430,6 +482,7 @@ export default function TicketsPage({
   const [status, setStatus] = useState(initialStatus);
   const [severity, setSeverity] = useState(initialSeverity);
   const [branch, setBranch] = useState(initialBranch);
+  const [origin, setOrigin] = useState<"all" | "tickets" | "issues">("all");
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -471,6 +524,13 @@ export default function TicketsPage({
       }>,
     staleTime: 30_000,
   });
+  // AI-extracted review issues (formerly the standalone /dashboard/issues page)
+  // live in the same Tickets queue, tagged with the "AI review issue" origin.
+  const analyticsIssuesQuery = useQuery({
+    queryKey: ["tickets", "analytics-issues"],
+    queryFn: () => fetchIssues(),
+    staleTime: 30_000,
+  });
 
   const patch = useMutation({
     mutationFn: ({ id, body }: { id: string; body: TicketPatch }) => {
@@ -480,6 +540,15 @@ export default function TicketsPage({
         return apiFetch(`/api/v1/reviews/issues/${encodeURIComponent(issueId)}`, {
           method: "PATCH",
           body: JSON.stringify({ status: issueStatus }),
+        });
+      }
+      if (id.startsWith("location-issue:")) {
+        const issueId = id.slice("location-issue:".length);
+        return updateIssue(issueId, {
+          status: body.status
+            ? (TICKET_STATUS_TO_LOCATION_ISSUE[body.status] as "open" | "in_progress" | "done" | "dismissed")
+            : undefined,
+          resolution_note: body.resolution_note,
         });
       }
       return updateTicket(id, body);
@@ -504,12 +573,22 @@ export default function TicketsPage({
       : ticket.status === status)) &&
     (!severity || ticket.severity === severity) &&
     (!branch || ticket.channel_id === branch);
-  const issueItems = allIssueTickets.filter(matchesFilters);
-  const listItems = (listQuery.data?.items ?? []).filter(
-    (ticket) => !issueItems.some((issue) => issue.source_ref === ticket.source_ref),
-  );
+  const issueItems =
+    origin === "issues" ? [] : allIssueTickets.filter(matchesFilters);
+  const listItems =
+    origin === "issues"
+      ? []
+      : (listQuery.data?.items ?? []).filter(
+          (ticket) => !issueItems.some((issue) => issue.source_ref === ticket.source_ref),
+        );
+  const analyticsItems =
+    origin === "tickets"
+      ? []
+      : (analyticsIssuesQuery.data?.items ?? [])
+          .map(locationIssueToTicket)
+          .filter(matchesFilters);
   const focused = focusQuery.data;
-  const combined = [...issueItems, ...listItems];
+  const combined = [...analyticsItems, ...issueItems, ...listItems];
   const items =
     focused && !combined.some((ticket) => ticket.id === focused.id)
       ? [focused, ...combined]
@@ -518,6 +597,9 @@ export default function TicketsPage({
     (ticket) =>
       (ticket.status === "open" || ticket.status === "acknowledged") &&
       (!branch || ticket.channel_id === branch),
+  ).length;
+  const analyticsOpenCount = (analyticsIssuesQuery.data?.items ?? []).filter(
+    (row) => row.status === "open" || row.status === "in_progress",
   ).length;
 
   const statusChips: { key: string; label: string }[] = [
@@ -562,7 +644,7 @@ export default function TicketsPage({
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[
-            { label: copy.open, value: (stats?.open ?? 0) + issueOpenCount, tone: "text-[var(--ui-text)]" },
+            { label: copy.open, value: (stats?.open ?? 0) + issueOpenCount + analyticsOpenCount, tone: "text-[var(--ui-text)]" },
             { label: copy.overdue, value: stats?.overdue ?? 0, tone: "text-[var(--ui-text)]" },
             { label: copy.resolvedToday, value: stats?.resolved_today ?? 0, tone: "text-[var(--ui-text)]" },
             {
@@ -599,6 +681,16 @@ export default function TicketsPage({
               </button>
             ))}
           </div>
+          <select
+            value={origin}
+            onChange={(e) => setOrigin(e.target.value as "all" | "tickets" | "issues")}
+            aria-label={copy.allOrigins}
+            className="h-8 rounded-[8px] border border-[var(--ui-line)] bg-[var(--ui-surface)] px-2 text-[11px] font-semibold text-[var(--ui-text)] outline-none"
+          >
+            <option value="all">{copy.allOrigins}</option>
+            <option value="tickets">{copy.ticketOrigins}</option>
+            <option value="issues">{copy.analyticsIssues}</option>
+          </select>
           <select
             value={severity}
             onChange={(e) => setSeverity(e.target.value)}

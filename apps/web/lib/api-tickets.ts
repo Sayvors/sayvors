@@ -6,7 +6,9 @@ export interface Ticket {
   id: string;
   tenant_id: string;
   channel_id: string | null;
-  source: string;
+  /** Backend sources: review|comment|mention|dm|survey|manual; `issue` marks a
+   *  virtual row synthesized from AI-extracted review issues. */
+  source: "review" | "comment" | "mention" | "dm" | "survey" | "manual" | "issue";
   source_ref: string;
   subject: string;
   body: string;
