@@ -30,6 +30,7 @@ import pytest_asyncio
 from sqlalchemy import event, text
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.compiler import compiles
@@ -79,10 +80,14 @@ def _remove_test_sqlite_files() -> None:
 
 _remove_test_sqlite_files()
 atexit.register(_remove_test_sqlite_files)
+# NullPool: pytest-asyncio gives each test its own event loop, so a pooled
+# aiosqlite connection would be reused on a different loop after its owning
+# loop closed. That leaves unawaited `Connection._cancel` coroutines and stale
+# WAL snapshots that intermittently hide a just-committed row from the next
+# test on the same xdist worker. One fresh connection per session avoids both.
 TEST_ENGINE = create_async_engine(
     URL.create("sqlite+aiosqlite", database=_TEST_SQLITE_PATH),
-    pool_size=5,
-    max_overflow=15,
+    poolclass=NullPool,
     connect_args={"check_same_thread": False, "timeout": 30},
     echo=False,
 )
@@ -153,6 +158,10 @@ def _test_billing_sessions(monkeypatch):
     from app.modules.benchmark import scraper as benchmark_scraper
 
     monkeypatch.setattr(benchmark_scraper, "async_session", TEST_SESSION, raising=False)
+    # Dynamic `from ...database import async_session` callers (heartbeats,
+    # background tasks) otherwise reach the CI Postgres service instead of the
+    # per-worker SQLite file, so their claims never match test rows.
+    monkeypatch.setattr("app.database.async_session", TEST_SESSION, raising=False)
     # SQLite's StaticPool gives every session the same physical connection, so
     # genuinely concurrent review sessions would block each other here. Real
     # Postgres sessions are safe and are what production uses. The concurrency
@@ -189,6 +198,24 @@ def _disable_lifespan(app) -> None:
 
 # The production lifespan spins up Kafka/Redis workers — skip it in tests.
 _disable_lifespan(fastapi_app)
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def _clear_job_inflight_counters():
+    """CI shares one Redis across all xdist workers and runs.
+
+    `job_inflight:*` counters have a 300s TTL, so a counter left behind by one
+    test (or one run) can defer a later test's job with the same tenant key.
+    """
+    try:
+        from app.modules.redis.client import get_redis
+
+        redis = await get_redis()
+        keys = [key async for key in redis.scan_iter("job_inflight:*")]
+        if keys:
+            await redis.delete(*keys)
+    except Exception:  # noqa: BLE001 - no Redis means no shared counter state
+        pass
 
 
 @pytest_asyncio.fixture
