@@ -102,6 +102,27 @@ def _sqlite_test_pragmas(dbapi_connection, _connection_record) -> None:
 
 
 TEST_SESSION = async_sessionmaker(TEST_ENGINE, class_=AsyncSession, expire_on_commit=False)
+
+# Modules that do `from app.database import async_session` at import time bind
+# the production (Postgres) factory before this module runs. Left bound, their
+# background writes (outbox, auth events, heartbeats) reach CI's Postgres from
+# a per-test event loop: asyncpg connections get cancelled across loops
+# (`Connection._cancel` never awaited) and a worker can hang at exit. Rebind
+# every such module-level binding to the per-worker SQLite session factory.
+import sys as _sys
+
+_app_database = _sys.modules.get("app.database")
+if _app_database is not None:
+    _PROD_ASYNC_SESSION = getattr(_app_database, "async_session", None)
+    if _PROD_ASYNC_SESSION is not None and _PROD_ASYNC_SESSION is not TEST_SESSION:
+        _app_database.async_session = TEST_SESSION
+        for _mod in list(_sys.modules.values()):
+            _mod_name = getattr(_mod, "__name__", "")
+            if _mod is None or not _mod_name.startswith("app"):
+                continue
+            for _attr, _value in list(vars(_mod).items()):
+                if _value is _PROD_ASYNC_SESSION:
+                    setattr(_mod, _attr, TEST_SESSION)
 _schema_initialized = False
 
 _EXPECTED_SQLITE_TABLES = set(Base.metadata.tables)
