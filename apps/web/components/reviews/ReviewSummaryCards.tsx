@@ -123,7 +123,7 @@ function Tile({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`min-w-[110px] flex-1 rounded-[12px] border px-3 py-2.5 text-start transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
+      className={`flex min-h-[92px] min-w-[118px] flex-1 flex-col justify-center rounded-[12px] border px-3.5 py-3 text-start transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
         active
           ? "border-deep-violet bg-deep-violet/[0.06] shadow-[0_6px_16px_-12px_rgba(61,29,110,0.45)]"
           : "border-[var(--ui-line)] bg-[var(--ui-surface)] hover:border-deep-violet/30"
@@ -132,7 +132,7 @@ function Tile({
       <span className="block text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--ui-ink-2)]">
         {label}
       </span>
-      <span className={`mt-1 block text-[19px] font-bold tabular-nums leading-tight ${toneCls}`}>
+      <span className={`mt-1.5 block text-[17px] font-bold leading-tight ${typeof value === "number" ? "tabular-nums" : ""} ${toneCls}`}>
         {value}
       </span>
       {detail && (
