@@ -47,7 +47,10 @@ describe("dashboard information architecture", () => {
       "/dashboard/reports",
     ]);
     for (const section of DASHBOARD_SECTIONS) {
-      expect(section.tabs.length).toBeGreaterThan(0);
+      // Branches no longer carries its own tabs; the whole page is the branch list.
+      if (section.key !== "branches") {
+        expect(section.tabs.length).toBeGreaterThan(0);
+      }
       // Protection carries a fourth Info tab alongside its three action tabs,
       // and Growth carries Review requests alongside Performance, Visibility and
       // Content; every other section keeps the three-tab cap.

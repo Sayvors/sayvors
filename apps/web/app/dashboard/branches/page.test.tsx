@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,63 +128,6 @@ describe("Branches IA", () => {
     expect(screen.getByTestId("extras-single").querySelector("[data-testid='google-live-gallery']")).toBeInTheDocument();
     expect(screen.getByTestId("extras-bulk")).toHaveTextContent(en.ia.profileContent.selectBranch);
     expect(screen.getByTestId("extras-none")).toHaveTextContent(en.ia.profileContent.selectBranch);
-  });
-
-  it("puts the section tabs on the right side of the Branches header", async () => {
-    renderBranches();
-    await screen.findByTestId("locations-page");
-    const tablist = screen.getByRole("tablist", {
-      name: en.ia.sections.branches,
-    });
-    expect(tablist.className).toContain("mb-0");
-    expect(tablist.parentElement?.className).toContain("sm:flex-none");
-    expect(tablist.parentElement?.parentElement?.className).toContain(
-      "justify-between",
-    );
-  });
-
-  it("shows the Needs attention panel and only problem branches", async () => {
-    state.search = "tab=needsAttention";
-    renderBranches();
-
-    expect(await screen.findByText("Malqa")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText("Olaya")).not.toBeInTheDocument());
-    expect(screen.getByRole("link", { name: en.ia.openBranchProfile ?? en.dashboard.customers.openInbox })).toHaveAttribute(
-      "href",
-      "/dashboard/branches?tab=allBranches&branch=loc-2",
-    );
-  });
-
-  it("shows the red attention dot on Needs attention only when a branch needs action", async () => {
-    renderBranches();
-    const tablist = await screen.findByRole("tablist", {
-      name: en.ia.sections.branches,
-    });
-    const tab = screen.getByRole("tab", { name: new RegExp(en.ia.tabs.needsAttention) });
-    await waitFor(() =>
-      expect(tab.querySelector("[data-testid='section-tab-dot']")).toBeInTheDocument(),
-    );
-    expect(tab).toHaveTextContent(en.ia.branchesNeedAttention);
-    expect(
-      screen.getByRole("tab", { name: en.ia.tabs.allBranches }).querySelector("[data-testid='section-tab-dot']"),
-    ).not.toBeInTheDocument();
-    expect(tablist).toBeInTheDocument();
-  });
-
-  it("hides the red dot when every branch is active and verified", async () => {
-    api.apiFetch.mockImplementation(async (url: string) =>
-      String(url).startsWith("/api/v1/locations")
-        ? [{ id: "loc-1", name: "Olaya", status: "active", is_verified: true }]
-        : {},
-    );
-    renderBranches();
-    await screen.findByTestId("locations-page");
-    await waitFor(() =>
-      expect(api.apiFetch).toHaveBeenCalledWith("/api/v1/locations"),
-    );
-    expect(
-      screen.getByRole("tab", { name: en.ia.tabs.needsAttention }).querySelector("[data-testid='section-tab-dot']"),
-    ).not.toBeInTheDocument();
   });
 
   it("denies staff", async () => {

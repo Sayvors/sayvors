@@ -26,7 +26,6 @@ export type DashboardTabKey =
   | "reviewRequests"
   | "customersLeads"
   | "allBranches"
-  | "needsAttention"
   | "alertsCases"
   | "branchChanges"
   | "scanningMonitoring"
@@ -100,10 +99,7 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
     key: "branches",
     href: "/dashboard/branches",
     minRole: "manager",
-    tabs: [
-      { key: "allBranches", aliases: ["all"] },
-      { key: "needsAttention", aliases: ["needs-attention"] },
-    ],
+    tabs: [],
   },
   {
     key: "protection",
