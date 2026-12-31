@@ -592,15 +592,6 @@ export default function ApprovalsPage({
   return (
     <div className="h-full overflow-y-auto">
       <div className="w-full px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
-        <header className="mb-4">
-        <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
-          {copy.title}
-        </h1>
-        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-          {copy.subtitle}
-        </p>
-      </header>
-
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
