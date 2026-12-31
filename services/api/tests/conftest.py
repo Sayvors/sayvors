@@ -195,24 +195,6 @@ def _disable_lifespan(app) -> None:
 _disable_lifespan(fastapi_app)
 
 
-@pytest_asyncio.fixture(autouse=True)
-async def _clear_job_inflight_counters():
-    """CI shares one Redis across all xdist workers and runs.
-
-    `job_inflight:*` counters have a 300s TTL, so a counter left behind by one
-    test (or one run) can defer a later test's job with the same tenant key.
-    """
-    try:
-        from app.modules.redis.client import get_redis
-
-        redis = await get_redis()
-        keys = [key async for key in redis.scan_iter("job_inflight:*")]
-        if keys:
-            await redis.delete(*keys)
-    except Exception:  # noqa: BLE001 - no Redis means no shared counter state
-        pass
-
-
 @pytest_asyncio.fixture
 async def engine():
     global _schema_initialized
