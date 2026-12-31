@@ -1925,6 +1925,7 @@ const en = {
         sub: "When a review needs attention, the public reply offers a WhatsApp link with the customer's ticket code. Pricing and plan questions get a normal WhatsApp sales link instead, without a ticket. The code expires after the lifetime below, so an old reply cannot reopen a closed ticket. Note: this makes your WhatsApp number publicly visible on Google.",
         label: "Offer reviewers the WhatsApp link",
         hint: "On problem reviews the link carries the ticket code; on pricing/plan questions it opens a normal sales conversation. Off keeps your number off the listing entirely.",
+        paused: "Paused — connect a WhatsApp number in Settings › Connections to enable review tickets and handoff links.",
         saved: "WhatsApp link preference saved.",
         save: "Save",
         confirmTitle: "Apply WhatsApp link preference to all branches?",

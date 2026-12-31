@@ -320,7 +320,14 @@ async def persist_issue(
             ticket_number=ticket_number,
         )
 
-    if classification.needs_attention:
+    # Review tickets (TK-...) drive the WhatsApp handoff/assistant loop. Without
+    # a connected WhatsApp number there is no private channel to follow up on,
+    # so keep the classified review row but never issue a ticket number or a
+    # handoff code that would dead-end the customer.
+    from ..review_engine.handoff import tenant_whatsapp_number
+
+    whatsapp_number = await tenant_whatsapp_number(db, tenant_id=tenant_id)
+    if classification.needs_attention and whatsapp_number:
         # The commit stays inside the lock: see ticket_lock's docstring.
         async with ticket_lock(db, tenant_id):
             row = _row(format_ticket(await _next_sequence(db, tenant_id)))

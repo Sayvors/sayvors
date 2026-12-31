@@ -481,6 +481,8 @@ class AutoReplyConfigResponse(BaseModel):
     promo_only_relevant: bool = True
     promo_max_ctas: int = 1
     handoff_link_enabled: bool = True
+    # Effective state: true only when the opt-in is on and WhatsApp is connected.
+    handoff_link_active: bool = False
     handoff_code_ttl_days: int = 1
 
 

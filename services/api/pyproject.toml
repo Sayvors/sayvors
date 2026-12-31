@@ -94,3 +94,4 @@ testpaths = ["tests"]
 # Redis cross-talk while still filling every available CPU. Always keep xdist
 # enabled, including scoped single-file runs.
 addopts = "-ra -n auto --dist loadscope"
+markers = ["no_auto_whatsapp: opt out of the default connected-WhatsApp test fixture"]

@@ -143,13 +143,14 @@ async def test_unknown_code_has_no_destination(db):
     assert await resolve_short_link(db, "not a code!") is None
 
 
-async def test_code_without_a_whatsapp_number_has_no_destination(
+async def test_code_without_a_whatsapp_number_is_not_minted(
     db, channel_id, user_id
 ):
     issue = await _issue(db, channel_id, user_id)
     code = await ensure_handoff_code(db, tenant_id=user_id, issue=issue)
-    assert code
-    assert await resolve_short_link(db, code) is None
+    assert code is None
+    await db.refresh(issue)
+    assert issue.handoff_code is None
 
 
 # --- the public endpoint --------------------------------------------------

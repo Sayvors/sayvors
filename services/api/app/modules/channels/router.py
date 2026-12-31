@@ -3635,10 +3635,23 @@ async def get_autoreply_config(
         db.add(config)
         await db.commit()
         await db.refresh(config)
-    return _config_response(config)
+    return await _config_response(config, db)
 
 
-def _config_response(config: AutoReplyConfig) -> AutoReplyConfigResponse:
+async def _tenant_whatsapp_number_for_config(
+    db: AsyncSession, config: AutoReplyConfig
+) -> str | None:
+    from ..review_engine.handoff import tenant_whatsapp_number
+
+    channel = await db.get(Channel, config.channel_id)
+    if channel is None:
+        return None
+    return await tenant_whatsapp_number(db, tenant_id=channel.user_id)
+
+
+async def _config_response(
+    config: AutoReplyConfig, db: AsyncSession
+) -> AutoReplyConfigResponse:
     return AutoReplyConfigResponse(
         channel_id=config.channel_id,
         enabled=config.enabled,
@@ -3659,6 +3672,8 @@ def _config_response(config: AutoReplyConfig) -> AutoReplyConfigResponse:
         promo_max_ctas=config.promo_max_ctas
         if config.promo_max_ctas is not None else 1,
         handoff_link_enabled=bool(getattr(config, "handoff_link_enabled", True)),
+        handoff_link_active=bool(getattr(config, "handoff_link_enabled", True))
+        and bool(await _tenant_whatsapp_number_for_config(db, config)),
         handoff_code_ttl_days=max(
             1, min(30, int(getattr(config, "handoff_code_ttl_days", 1) or 1))
         ),
@@ -3763,7 +3778,7 @@ async def update_autoreply_config(
 
     await db.commit()
     await db.refresh(config)
-    return _config_response(config)
+    return await _config_response(config, db)
 
 
 # ── Review replies ──────────────────────────────────────

@@ -86,6 +86,7 @@ interface ChannelCfg {
   promo_only_relevant: boolean;
   promo_max_ctas: number;
   handoff_link_enabled: boolean;
+  handoff_link_active?: boolean;
   handoff_code_ttl_days: number;
 }
 
@@ -279,6 +280,9 @@ export default function SettingsPage() {
   }>(null);
 
   const isBulk = selectedId === ALL;
+  const handoffActive = isBulk
+    ? channels.some((c) => configs[c.id]?.handoff_link_active === true)
+    : Boolean(selectedId && configs[selectedId]?.handoff_link_active);
   const bulkBranches = isBulk ? channels.map((c) => ({ id: c.id, name: c.display_name || st.locationFallback })) : [];
 
   const [tab, setTab] = useState<SettingsTab>("accountTeam");
@@ -1506,9 +1510,9 @@ export default function SettingsPage() {
                 <label className="flex cursor-pointer items-start gap-2.5">
                   <input
                     type="checkbox"
-                    checked={handoffLink}
+                    checked={handoffLink && handoffActive}
                     onChange={(e) => setHandoffLink(e.target.checked)}
-                    disabled={busy !== null}
+                    disabled={busy !== null || !handoffActive}
                     className="mt-0.5 h-4 w-4 rounded text-deep-violet focus:ring-deep-violet/40"
                   />
                   <span>
@@ -1519,6 +1523,11 @@ export default function SettingsPage() {
                     <span className="block text-[11px] text-ink/65 dark:text-fog/65">
                       {st.handoff.hint}
                     </span>
+                    {!handoffActive && (
+                      <span className="mt-1 block text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        {st.handoff.paused}
+                      </span>
+                    )}
                   </span>
                 </label>
                 <button
@@ -1536,7 +1545,7 @@ export default function SettingsPage() {
                       (ids) => runBulkCfg(st.bulkNames.waLink, patch, ids),
                     );
                   }}
-                  disabled={busy !== null}
+                  disabled={busy !== null || !handoffActive}
                   className="rounded-[8px] bg-deep-violet px-4 py-2 text-[12px] font-bold text-white transition hover:bg-deep-violet/90 disabled:opacity-40"
                 >
                   {busy === "handoffLink" ? st.saving : bulk ? fill(st.applyN, { n: fmt(bulk.branches.length) }) : st.handoff.save}
