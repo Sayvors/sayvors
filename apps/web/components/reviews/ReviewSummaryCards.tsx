@@ -169,10 +169,7 @@ export default function ReviewSummaryCards({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-[18px] font-bold tracking-tight text-ink dark:text-fog sm:text-[22px]">
-          {copy.title}
-        </h1>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {headerRight}
       </div>
       <div className="flex flex-wrap gap-2">

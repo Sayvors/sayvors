@@ -60,6 +60,12 @@ vi.mock("@/components/reviews/GoogleReviewCard", () => ({
   ReviewAvatar: () => null,
 }));
 
+async function openAllReviews() {
+  await screen.findByText("Total reviews");
+  fireEvent.click(screen.getByRole("button", { name: /^Total reviews/ }));
+  await screen.findAllByTestId("review-card");
+}
+
 import ReviewsPage from "./page";
 
 function makeReviews() {
@@ -133,7 +139,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
   it("shows accurate review counts and paginated pages using the shared pagination control", async () => {
     renderReviews();
 
-    await screen.findAllByTestId("review-card");
+    await openAllReviews();
     expect(screen.getAllByTestId("table-pagination-summary")[0]).toHaveTextContent(
       "Showing 1–10 of 13",
     );
@@ -158,7 +164,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
 
   it("filters by rating and search and clears filters", async () => {
     renderReviews();
-    await screen.findAllByTestId("review-card");
+    await openAllReviews();
 
     fireEvent.change(screen.getByLabelText("Rating"), {
       target: { value: "1" },
@@ -216,7 +222,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     });
 
     renderReviews();
-    await screen.findAllByTestId("review-card");
+    await openAllReviews();
     expect(screen.getAllByTestId("review-card")).toHaveLength(3);
     await waitFor(() =>
       expect(api.apiFetch).toHaveBeenCalledWith(
@@ -227,7 +233,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
 
   it("routes the ask-for-review shortcut to the Review requests tab instead of duplicating it", async () => {
     renderReviews();
-    await screen.findAllByTestId("review-card");
+    await openAllReviews();
     expect(screen.getByRole("link", { name: /Ask for a review/ })).toHaveAttribute(
       "href",
       "/dashboard/growth?tab=reviewRequests",
@@ -250,7 +256,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
       { id: "r3", review_id: "r3", channel_id: "ch-1", reviewer_name: "Gamma", rating: 4, review_text: "mid", created_at: "2026-06-01T10:00:00Z", replied: true },
     ]);
     renderReviews();
-    await screen.findAllByTestId("review-card");
+    await openAllReviews();
     const names = () =>
       screen.getAllByTestId("review-card").map((c) => c.querySelector("h3")?.textContent);
     expect(names()).toEqual(["Beta", "Gamma", "Alpha"]);
@@ -273,7 +279,7 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
 
   it("opens a filtered review slice with a breadcrumb when a summary card is clicked", async () => {
     renderReviews();
-    await screen.findAllByTestId("review-card");
+    await screen.findByText("Total reviews");
     const positiveTile = screen
       .getAllByRole("button", { name: /^Positive/ })
       .find((b) => b.hasAttribute("aria-pressed"));
@@ -283,6 +289,6 @@ describe("ReviewsPage inside Customers → Inbox → Google reviews", () => {
     expect(screen.getAllByTestId("review-card")).toHaveLength(10);
     fireEvent.click(screen.getByRole("button", { name: "Reviews" }));
     expect(screen.queryAllByText("Positive (12)")).toHaveLength(0);
-    expect(screen.getAllByText("Showing 1–10 of 13").length).toBeGreaterThan(0);
+    expect(screen.getByText("Total reviews")).toBeInTheDocument();
   });
 });
