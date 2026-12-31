@@ -75,7 +75,7 @@ export function matchesSlice(key: ReviewSliceKey, r: SliceableReview): boolean {
   return SLICE_PREDICATES[key](r);
 }
 
-/** Counts for every card and every toolbar tab, from the same predicates. */
+/** Counts for every card and every slice, from the same predicates. */
 export function countSlices(reviews: SliceableReview[]): ReviewSliceCounts {
   return Object.fromEntries(
     REVIEW_SLICE_KEYS.map((key) => [key, reviews.filter((r) => matchesSlice(key, r)).length]),
@@ -91,7 +91,7 @@ export function dominantSentiment(counts: ReviewSliceCounts): "positive" | "neut
   return "neutral";
 }
 
-/** Shared copy so a card's label, breadcrumb label and list description agree. */
+/** Shared copy so a card's label and its breadcrumb label always agree. */
 export const SLICE_COPY = {
   en: {
     labels: {
@@ -105,18 +105,6 @@ export const SLICE_COPY = {
       abusive: "Abusive",
       removed: "Removed",
       edited: "Edited",
-    },
-    descriptions: {
-      all: "All live reviews across the selected branches.",
-      unanswered: "Live reviews with no reply and not flagged for human review.",
-      flagged: "Live reviews skipped and flagged for human review.",
-      replied: "Live reviews that already have a published reply.",
-      positive: "Live reviews rated 4 or 5 stars.",
-      neutral: "Live reviews rated 3 stars.",
-      negative: "Live reviews rated 1 or 2 stars.",
-      abusive: "Live reviews flagged as abusive.",
-      removed: "Reviews removed from the live set.",
-      edited: "Live reviews whose reply was edited.",
     },
     sentiment: "Sentiment",
     sentimentMix: "Sentiment mix",
@@ -136,18 +124,6 @@ export const SLICE_COPY = {
       abusive: "مسيئة",
       removed: "محذوفة",
       edited: "مُعدّلة",
-    },
-    descriptions: {
-      all: "جميع التقييمات النشطة في الفروع المحددة.",
-      unanswered: "تقييمات نشطة بلا رد وغير مُبلّغ عنها للمراجعة البشرية.",
-      flagged: "تقييمات نشطة تم تجاوزها وإبلاغ عنها للمراجعة البشرية.",
-      replied: "تقييمات نشطة تم الرد عليها بالفعل.",
-      positive: "تقييمات نشطة بتقييم 4 أو 5 نجوم.",
-      neutral: "تقييمات نشطة بتقييم 3 نجوم.",
-      negative: "تقييمات نشطة بتقييم نجمة أو نجمتين.",
-      abusive: "تقييمات نشطة مُبلّغ عنها كمسيئة.",
-      removed: "تقييمات محذوفة من القائمة النشطة.",
-      edited: "تقييمات نشطة تم تعديل الرد عليها.",
     },
     sentiment: "المشاعر العامة",
     sentimentMix: "توزيع المشاعر",

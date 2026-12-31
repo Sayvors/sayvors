@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApproveReply, useEditReply } from "@/lib/mutation-hooks";
 import { queryKeys } from "@/lib/query-keys";
@@ -111,9 +110,6 @@ const REVIEW_FETCH_LIMIT = 200;
 // still keeping counts/pages accurate for normal workspaces.
 const MAX_LOADED_REVIEWS = 1000;
 
-const PRIMARY_TABS: ReviewTab[] = ["all", "edited"];
-const MORE_TABS: ReviewTab[] = ["unanswered", "flagged", "replied", "positive", "neutral", "negative", "abusive", "removed"];
-
 export default function ReviewsPage() {
   return (
     <Suspense>
@@ -167,24 +163,6 @@ function ReviewsInner() {
   const [tab, setTab] = useState<ReviewTab>("all");
   const [slice, setSlice] = useState<ReviewSliceKey | null>(null);
   const [initialTabSet, setInitialTabSet] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const moreBtnRef = useRef<HTMLButtonElement | null>(null);
-  // Screen coords for the portal menu. The tab row clips (overflow-x-auto),
-  // so the menu must render outside it (document.body) to be visible.
-  const [morePos, setMorePos] = useState<{ top: number; left: number } | null>(null);
-
-  // Close the More menu when the page scrolls/resizes so it never floats
-  // detached from its trigger.
-  useEffect(() => {
-    if (!moreOpen) return;
-    const close = () => setMoreOpen(false);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [moreOpen]);
 
   // Read tab from URL after hydration to avoid SSR mismatch
   useEffect(() => {
@@ -192,6 +170,7 @@ function ReviewsInner() {
       const t = searchParams.get("reviews_tab") ?? searchParams.get("tab");
       if (t === "unanswered" || t === "replied" || t === "positive" || t === "negative" || t === "all" || t === "edited") {
         setTab(t as ReviewTab);
+        if (t !== "all" && t !== "edited") setSlice(t as ReviewSliceKey);
       }
       setInitialTabSet(true);
     }
@@ -1002,77 +981,7 @@ function ReviewsInner() {
                       locale={locale}
                       right={branchSelect}
                     >
-                  <div className="space-y-2">
-                  <div className="flex flex-nowrap items-center gap-1.5" role="tablist" aria-label={rv.tabs.filtersAria}>
-                        {PRIMARY_TABS.map((tabKey) => (
-                          <button
-                            key={tabKey}
-                            role="tab"
-                            aria-selected={tab === tabKey}
-                            onClick={() => pickTab(tabKey)}
-                            className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                              tab === tabKey
-                                ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
-                                : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
-                            }`}
-                          >
-                            {rv.tabs[tabKey]} ({fmt(counts[tabKey])})
-                          </button>
-                        ))}
-                        <div className="relative shrink-0">
-                          <button
-                            ref={moreBtnRef}
-                            aria-haspopup="menu"
-                            aria-expanded={moreOpen}
-                            onClick={() => {
-                              const rect = moreBtnRef.current?.getBoundingClientRect();
-                              if (rect) {
-                                setMorePos({
-                                  top: rect.bottom + 6,
-                                  left: Math.min(rect.left, window.innerWidth - 192),
-                                });
-                              }
-                              setMoreOpen((o) => !o);
-                            }}
-                            className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-2 text-[12px] font-semibold outline-none transition focus-visible:ring-2 focus-visible:ring-deep-violet/40 ${
-                              MORE_TABS.includes(tab)
-                                ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet"
-                                : "border-ink/[0.08] bg-white text-ink/60 hover:border-ink/[0.16] hover:text-ink dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60 dark:hover:text-fog"
-                            }`}
-                          >
-                            {MORE_TABS.includes(tab) ? `${rv.tabs[tab]} (${fmt(counts[tab])})` : rv.tabs.more}
-                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden className={`h-3 w-3 transition ${moreOpen ? "rotate-180" : ""}`}>
-                              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                          {moreOpen && morePos && createPortal(
-                            <>
-                              <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                              <div
-                                role="menu"
-                                className="fixed z-50 w-44 rounded-[8px] border border-ink/[0.08] bg-white py-1 shadow-lg dark:border-fog/[0.1] dark:bg-ink"
-                                style={{ top: morePos.top, left: morePos.left }}
-                              >
-                                {MORE_TABS.map((tabKey) => (
-                                  <button
-                                    key={tabKey}
-                                    role="menuitem"
-                                    onClick={() => { pickTab(tabKey); setMoreOpen(false); }}
-                                    className={`flex w-full items-center justify-between px-3 py-2 text-left text-[12px] font-medium outline-none transition hover:bg-ink/[0.03] focus-visible:bg-ink/[0.03] dark:hover:bg-fog/[0.05] ${
-                                      tab === tabKey ? "font-bold text-deep-violet" : "text-ink/70 dark:text-fog/70"
-                                    }`}
-                                  >
-                                    {rv.tabs[tabKey]}
-                                    <span className="text-[11px] tabular-nums opacity-60">{fmt(counts[tabKey])}</span>
-                                  </button>
-                                ))}
-                              </div>
-                            </>,
-                            document.body,
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex flex-wrap items-end gap-2">
                           <FilterBar
                             ariaLabel={rv.tabs.filtersAria}
                             groups={[
@@ -1144,7 +1053,6 @@ function ReviewsInner() {
                               ))}
                             </select>
                           </label>
-                      </div>
                   </div>
 
                     {

@@ -5,8 +5,7 @@ import { sliceCopy, type ReviewSliceKey } from "./review-slices";
 
 /**
  * Drill-down component for one fact card: an internal breadcrumb that names the
- * exact slice and count, an accurate description of what the slice includes,
- * and the filtered review list as children.
+ * exact slice and count, with the filtered review list as children.
  */
 export default function ReviewSliceView({
   slice,
@@ -52,7 +51,6 @@ export default function ReviewSliceView({
         </nav>
         {right}
       </div>
-      <p className="px-1 text-[11.5px] text-[var(--ui-ink-2)]">{copy.descriptions[slice]}</p>
       {children}
     </div>
   );
