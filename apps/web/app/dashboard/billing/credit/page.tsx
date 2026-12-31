@@ -213,6 +213,9 @@ export default function CreditLedgerPage() {
         <p className="mt-2 max-w-[640px] text-[12px] font-medium leading-relaxed text-ink/65 dark:text-fog/65">
           {c.subtitle2}
         </p>
+        <p className="mt-2 max-w-[640px] text-[11.5px] font-medium leading-relaxed text-ink/65 dark:text-fog/65">
+          {t.dashboard.billing.scNote}
+        </p>
       </div>
 
       {/* Wallet cards */}
