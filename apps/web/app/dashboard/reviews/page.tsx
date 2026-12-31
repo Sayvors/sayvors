@@ -198,7 +198,6 @@ function ReviewsInner() {
   const [banner, setBanner] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [replying, setReplying] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   // Channels already asked to verify stale rows against Google this visit.
   // The DB status is reconciled by the 60s poll, but a reply Google accepted
   // can sit "failed" until then — asking Google directly closes that gap.
@@ -332,26 +331,21 @@ function ReviewsInner() {
     }
   };
 
-  const fetchReviews = async (withSync: boolean) => {
-    // Mutations and the Reconcile button can fire while the query is still
-    // loading; one in-flight pass is enough and prevents request storms.
+  const fetchReviews = async () => {
+    // Mutations can fire while the query is still loading; one in-flight pass
+    // is enough and prevents request storms.
     if (fetchInFlight.current) return;
     fetchInFlight.current = true;
-    setRefreshing(true);
     try {
       const loc = locations.find((l) => l.id === selectedId);
       const items = await loadInsights(selectedGroup ? groupChannels : loc?.channelId ? [loc.channelId] : undefined);
       setReviews(items);
       await verifyStaleReplies();
-      // Native Google polls on its own 5-minute cadence; this button reloads
-      // the stored reviews instead of triggering a provider sync.
-      if (withSync) setBanner({ kind: "ok", text: ra.refreshed });
     } catch {
       setReviews([]);
       setBanner({ kind: "err", text: ra.loadError });
     } finally {
       fetchInFlight.current = false;
-      setRefreshing(false);
     }
   };
 
@@ -687,7 +681,7 @@ function ReviewsInner() {
       await approveReplyHook.mutateAsync({ channelId: d.channel_id, replyId: d.id });
       setBanner({ kind: "ok", text: ra.approvedPublished });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.approveFailed) });
       setTimeout(() => setBanner(null), 6000);
@@ -702,7 +696,7 @@ function ReviewsInner() {
       await rejectReply(d.channel_id, d.id);
       setBanner({ kind: "ok", text: ra.discarded });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.discardFailed) });
       setTimeout(() => setBanner(null), 5000);
@@ -731,7 +725,7 @@ function ReviewsInner() {
       }
       setBanner({ kind: "ok", text: opts?.ok ?? ra.done });
       setTimeout(() => setBanner(null), 4000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch (e) {
       setBanner({ kind: "err", text: detailMsg(e, ra.updateReportFailed) });
       setTimeout(() => setBanner(null), 5000);
@@ -747,7 +741,7 @@ function ReviewsInner() {
       await apiFetch(`/api/v1/analytics/reviews/insights/${active!.id}/skip`, { method: "POST" });
       setBanner({ kind: "ok", text: ra.skipOk });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch {
       setBanner({ kind: "err", text: ra.skipFailed });
       setTimeout(() => setBanner(null), 3000);
@@ -761,7 +755,7 @@ function ReviewsInner() {
       await apiFetch(`/api/v1/analytics/reviews/insights/${reviewId}/skip`, { method: "POST" });
       setBanner({ kind: "ok", text: ra.flagOk });
       setTimeout(() => setBanner(null), 3000);
-      void fetchReviews(false);
+      void fetchReviews();
     } catch {
       setBanner({ kind: "err", text: ra.flagFailed });
       setTimeout(() => setBanner(null), 3000);
@@ -969,10 +963,6 @@ function ReviewsInner() {
               </select>
               <svg className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/65" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </div>
-            <button onClick={() => fetchReviews(true)} disabled={refreshing} className="btn-secondary flex-1 justify-center disabled:opacity-50 sm:flex-none">
-              {refreshing ? <span className="inline-flex items-center gap-1.5"><LogoLoader size={14} /> {rv.header.syncing}</span> : rv.header.reconcile}
-            </button>
-            <a href="/dashboard/reviews/issues" className="btn-secondary flex-1 justify-center text-center sm:flex-none">{rv.header.tickets}</a>
           </div>
         </div>
         {banner && (
