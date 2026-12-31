@@ -2755,6 +2755,8 @@ const ar: Dict = {
       reanalyze: "إعادة التحليل بالذكاء",
       analyzing: "جارٍ التحليل…",
       period: "الفترة",
+      basisLocal: "فحص الكلمات المفتاحية · {period} · {count} تقييمات",
+      basisAi: "تحليل الذكاء الاصطناعي · {period} · {count} تقييمات",
       monthAria: "شهر محدد",
       clear: "مسح",
       loadingPeriod: "جارٍ تحميل {label}…",

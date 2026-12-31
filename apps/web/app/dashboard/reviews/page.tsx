@@ -24,6 +24,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/ReviewSummaryCards";
 import ReviewSliceView from "@/components/reviews/ReviewSliceView";
 import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
+import { basisLabel, reviewsInWindow } from "@/components/reviews/intelligence-window";
 import type { Dict } from "@/lib/i18n/en";
 import HeatLegend, { heatCell } from "./HeatLegend";
 
@@ -401,7 +402,12 @@ function ReviewsInner() {
 
   const active = view.kind === "detail" ? reviews.find((r) => r.id === view.id) ?? null : null;
   const starGroup = view.kind === "star" ? live.filter((r) => r.rating === view.stars) : [];
-  const intelligence = useMemo(() => buildIntelligence(live, { hx: rv.intel, fmt, fmtRating }), [live, rv.intel, fmt, fmtRating]);
+  // Analysis interval. Presets scope the review set and the LLM run.
+  const [intelDays, setIntelDays] = useState(90);
+  // The stored AI report is scoped to `intelDays`; scope the local tables and
+  // heuristic cards to that same window so their counts agree in period.
+  const intelReviews = useMemo(() => reviewsInWindow(live, intelDays), [live, intelDays]);
+  const intelligence = useMemo(() => buildIntelligence(intelReviews, { hx: rv.intel, fmt, fmtRating }), [intelReviews, rv.intel, fmt, fmtRating]);
 
   // Stored intelligence (analyze once, serve from DB; re-run on demand).
   const [intelOverride, setIntelOverride] = useState<{
@@ -410,8 +416,6 @@ function ReviewsInner() {
     heldOut: HeldOutCounts | null;
   } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  // Analysis interval. Presets scope the review set and the LLM run.
-  const [intelDays, setIntelDays] = useState(90);
 
   const intelInterval = useMemo(() => {
     const labels: Record<number, string> = { 7: ra.last7, 30: ra.last30, 90: ra.last90, 365: ra.last12 };
@@ -2425,6 +2429,12 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const analyzedLabel = aiMeta?.analyzedAt
     ? `${new Date(aiMeta.analyzedAt).toLocaleString(dateLocale)}${aiMeta.stale ? fill(ih.analyzedStale, { n: fmt(aiMeta.newCount) }) : ih.analyzedFresh}`
     : null;
+  // Both the cards and the drivers table state the same review window and
+  // review count, so any keyword-vs-AI theme difference is explicit.
+  const basisPeriod = periodName(intelDays);
+  const basisCount = fmt(i.ratingDistribution.reduce((sum, row) => sum + row.count, 0));
+  const cardsBasis = basisLabel(ih, { isAI, period: basisPeriod, count: basisCount });
+  const driversBasis = basisLabel(ih, { isAI: false, period: basisPeriod, count: basisCount });
 
   // Derived business impact
   const atRiskPct = total ? Math.round(((i.dislike.reduce((a, b) => a + b.mentions, 0) / Math.max(1, total)) * 100)) : 0;
@@ -2761,6 +2771,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       </div>
 
       {/* LOVE / DISLIKE — balanced, actionable */}
+      <p className="mt-4 text-[11px] text-[#5F6368]">{cardsBasis}</p>
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
@@ -2807,6 +2818,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="rounded-lg border border-[#DADCE0] bg-white p-5">
         <h3 className="text-[14px] font-medium text-[#202124]">{ih.driversTitle}</h3>
         <p className="text-[12px] text-[#5F6368]">{ih.driversSub}</p>
+        <p className="mt-1 text-[11px] text-[#5F6368]">{driversBasis}</p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[520px] text-[12px]">
             <thead>

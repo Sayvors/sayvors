@@ -2751,6 +2751,8 @@ const en = {
       reanalyze: "Re-analyze with AI",
       analyzing: "Analyzing…",
       period: "Period",
+      basisLocal: "Keyword scan · {period} · {count} reviews",
+      basisAi: "AI analysis · {period} · {count} reviews",
       monthAria: "Specific month",
       clear: "Clear",
       loadingPeriod: "Loading {label}…",
