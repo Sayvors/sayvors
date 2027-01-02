@@ -104,15 +104,7 @@ def _gcs_client():
     return _gcs.Client()
 
 
-# GCS signed URLs expire at most 7 days. A week keeps cached Google/Meta media
-# readable while allowing the bucket to stay private (required by org policies
-# such as Domain Restricted Sharing that forbid `allUsers` bucket bindings).
-MEDIA_SIGNED_URL_TTL_SECONDS = 7 * 24 * 60 * 60
 
-
-def _signed_media_url(bucket: str, key: str) -> str:
-    blob = _gcs_client().bucket(bucket).blob(key)
-    return blob.generate_signed_url(expiration=MEDIA_SIGNED_URL_TTL_SECONDS)
 
 
 # ── local layout (historic paths, unchanged) ──────────────────────
@@ -181,13 +173,9 @@ def put_media(user_id: str, filename: str, data: bytes, content_type: str | None
         client = _gcs_client()
         blob = client.bucket(settings.GCS_PUBLIC_BUCKET.strip()).blob(key)
         blob.upload_from_string(data, content_type=safe_type)
-        try:
-            blob.make_public()
-        except Exception as e:
-            # Uniform-public buckets need no per-object ACL; anything else
-            # surfaces here instead of failing silently into a 403 later.
-            logger.debug("GCS make_public skipped/failed for %s: %s", key, e)
-        return key, _signed_media_url(settings.GCS_PUBLIC_BUCKET.strip(), key)
+        # Bucket stays private: callers build the authenticated /media-files
+        # URL, which get_media() resolves from this same GCS object.
+        return key, ""
     dest = _local_media_root() / user_id / stored
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(data)
@@ -394,7 +382,7 @@ def update_media(user_id: str, storage_key: str, data: bytes, content_type: str)
         bucket = settings.GCS_PUBLIC_BUCKET.strip()
         _gcs_client().bucket(bucket).blob(full_key).upload_from_string(data, content_type=safe_type)
         return {"operation": "update", "bucket": bucket, "key": full_key,
-                "url": _signed_media_url(bucket, full_key), "size": len(data),
+                "url": "", "size": len(data),
                 "content_type": safe_type}
     target = _local_media_root() / user_id / Path(storage_key).name
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -516,7 +504,7 @@ def list_media_objects(user_id: str) -> dict:
         blobs = _gcs_client().bucket(bucket).list_blobs(prefix=f"media/{user_id}/")
         items = [{"key": b.name.removeprefix(f"media/{user_id}/"), "size": b.size,
                   "etag": b.etag, "last_modified": b.updated.isoformat() if b.updated else None,
-                  "url": _signed_media_url(bucket, b.name)} for b in blobs]
+                  "url": None} for b in blobs]
         return {"bucket": bucket, "prefix": user_id, "count": len(items), "items": items}
     root = _local_media_root() / user_id
     items = (

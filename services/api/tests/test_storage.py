@@ -279,8 +279,8 @@ def test_gcs_without_package_raises_clear_error(monkeypatch):
             storage.put_media("u1", "a.jpg", b"x", "image/jpeg")
 
 
-def test_gcs_media_uses_signed_urls_on_a_private_bucket(monkeypatch):
-    """Domain-restricted orgs forbid allUsers; GCS media must use signed URLs."""
+def test_gcs_media_uses_private_proxy_urls(monkeypatch):
+    """No public IAM or signed URLs: media is served via /media-files."""
     from app.core import storage
 
     monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
@@ -294,13 +294,14 @@ def test_gcs_media_uses_signed_urls_on_a_private_bucket(monkeypatch):
             self.size = 3
             self.etag = "e"
             self.updated = None
+            self.downloaded = False
 
         def upload_from_string(self, data, content_type=None):
             calls.append(("upload", self.name, content_type))
 
-        def generate_signed_url(self, expiration):
-            calls.append(("sign", self.name, expiration))
-            return f"https://storage.googleapis.com/sayvors-media/{self.name}?X-Goog-Signature=abc"
+        def download_as_bytes(self):
+            self.downloaded = True
+            return b"jpeg"
 
     class _Bucket:
         def blob(self, name):
@@ -315,9 +316,11 @@ def test_gcs_media_uses_signed_urls_on_a_private_bucket(monkeypatch):
             return _Bucket()
 
     monkeypatch.setattr(storage, "_gcs_client", lambda: _Client())
-    key, url = storage.put_media("u1", "photo.jpg", b"jpeg", "image/jpeg")
-    assert url.endswith("?X-Goog-Signature=abc")
-    listed = storage.list_media_objects("u1")
-    assert listed["items"][0]["url"].endswith("?X-Goog-Signature=abc")
-    assert ("sign", key, storage.MEDIA_SIGNED_URL_TTL_SECONDS) in calls
-    assert all("public_url" not in str(c) for c in calls)
+    key, public_url = storage.put_media("u1", "photo.jpg", b"jpeg", "image/jpeg")
+    assert public_url == ""
+    assert storage.local_media_url("https://api.example.com", "u1", key) == (
+        f"https://api.example.com/media-files/u1/{key}"
+    )
+    assert storage.get_media("u1", key) == b"jpeg"
+    assert storage.list_media_objects("u1")["items"][0]["url"] is None
+    assert ("upload", key, "image/jpeg") in calls
