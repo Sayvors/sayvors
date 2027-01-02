@@ -57,21 +57,22 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       {/* Right form area */}
-      <main className="relative flex flex-1 items-center justify-center px-6 py-10">
-        {/* Back link */}
-        <Link
-          href="https://sayvors.com"
-          className="absolute left-6 top-6 z-10 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink/65 transition-colors duration-200 hover:text-ink/60"
-        >
-          <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5">
-            <path fillRule="evenodd" d="M12 8a.75.75 0 01-.75.75H5.56l2.22 2.22a.75.75 0 11-1.06 1.06l-3.5-3.5a.75.75 0 010-1.06l3.5-3.5a.75.75 0 011.06 1.06L5.56 7.25h5.69A.75.75 0 0112 8z" clipRule="evenodd" />
-          </svg>
-          Home
-        </Link>
-
-        {/* Mobile logo */}
-        <div className="absolute left-6 top-6 flex items-center lg:hidden">
-          <Image src="/Sayvors_Wordmark_Light.png" alt="Sayvors" width={160} height={28} className="h-7 w-auto" />
+      <main className="relative flex flex-1 items-center justify-center px-6 py-16 sm:py-10">
+        {/* Top bar: mobile shows logo + Home apart; desktop shows Home only
+            (the brand panel already carries the logo on the left). */}
+        <div className="absolute inset-x-6 top-6 z-10 flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center lg:hidden">
+            <Image src="/Sayvors_Wordmark_Light.png" alt="Sayvors" width={160} height={28} className="h-7 w-auto" />
+          </div>
+          <Link
+            href="https://sayvors.com"
+            className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-ink/65 transition-colors duration-200 hover:text-ink/60 lg:mr-auto"
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
+              <path fillRule="evenodd" d="M12 8a.75.75 0 01-.75.75H5.56l2.22 2.22a.75.75 0 11-1.06 1.06l-3.5-3.5a.75.75 0 010-1.06l3.5-3.5a.75.75 0 011.06 1.06L5.56 7.25h5.69A.75.75 0 0112 8z" clipRule="evenodd" />
+            </svg>
+            Home
+          </Link>
         </div>
 
         <div className="w-full max-w-[380px]">
