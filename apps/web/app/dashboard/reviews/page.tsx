@@ -21,6 +21,8 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { getEntitlements } from "@/lib/api-billing";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/ReviewSummaryCards";
 import ReviewSliceView from "@/components/reviews/ReviewSliceView";
 import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
@@ -147,6 +149,11 @@ function ReviewsInner() {
     queryKey: ["channels", "google-import-latest"],
     queryFn: () =>
       apiFetch("/api/v1/channels/google/import-sessions/latest").catch(() => null),
+    staleTime: 60_000,
+  });
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
     staleTime: 60_000,
   });
   const scopeDays = (
@@ -1188,6 +1195,7 @@ function ReviewsInner() {
                     {/* Ask for reviews lives in the Review requests tab; this is
                         a shortcut to the canonical surface instead of a
                         duplicated copy of its components. */}
+                    {entitlementsQuery.data?.features?.review_requests === true && (
                     <Link
                       href="/dashboard/growth?tab=reviewRequests"
                       className="block w-full rounded-[8px] border border-ink/[0.06] bg-white p-4 text-left transition hover:border-deep-violet/25 hover:bg-deep-violet/[0.02] dark:border-fog/[0.06] dark:bg-ink"
@@ -1202,12 +1210,20 @@ function ReviewsInner() {
                           </svg>
                         </span>
                         <div className="min-w-0">
-                          <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</h3>
+                          <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink dark:text-fog">
+                            <span>{rv.stats.askTitle}</span>
+                            {isPilotFeature("review_requests") && (
+                              <span className="inline-flex shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                {t.dashboard.plans.inPilot}
+                              </span>
+                            )}
+                          </h3>
                           <p className="text-[11px] leading-snug text-ink/65">{rv.stats.askBody}</p>
                         </div>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
                     </Link>
+                    )}
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
                       <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>

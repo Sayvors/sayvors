@@ -83,6 +83,12 @@ export default function GoogleQuestionsCard({
     ? qa.loadFailed
     : null);
 
+  // Hide the panel when there is nothing to show (P13). Keep it visible
+  // while loading or when there is an error so the state is explainable.
+  if (!query.isLoading && !error && questions.length === 0) {
+    return null;
+  }
+
   return (
     <section className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink">
       <div className="flex flex-wrap items-start justify-between gap-3">
