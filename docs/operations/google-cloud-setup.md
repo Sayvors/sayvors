@@ -76,8 +76,18 @@ gcloud sql instances create sayvors-staging-db \
 gcloud sql databases create sayvors --instance=sayvors-staging-db
 ```
 
-## Scaling later
+## Scaling later — no new VM needed
 
-- More traffic: `e2-standard-4` (4 vCPU / 16 GB), `UVICORN_WORKERS=3`.
-- More DB: Cloud SQL `db-custom-4-16384` + read replica; storage autogrows to 100 GB as needed (you only pay for what you use).
+Compute Engine VMs scale **in place**; you do not recreate the VM or move data:
+
+- **More CPU/RAM**: stop the VM, change the machine type within the `e2` family, start it. Same IP, same disk, same Docker Compose, ~1–2 min downtime:
+  ```bash
+  gcloud compute instances stop sayvors-staging
+  gcloud compute instances set-machine-type sayvors-staging --machine-type=e2-standard-4
+  gcloud compute instances start sayvors-staging
+  ```
+  Then bump `UVICORN_WORKERS=3` in `deploy/env.prod.example` / `.env` and restart the compose stack.
+- **More disk**: increase the boot disk size in place (`gcloud compute disks resize ... --size=100GB`), then extend the filesystem inside the VM. Disks can grow but not shrink.
+- **Cloud SQL** also scales in place (CPU/RAM with a brief restart; disk autogrows to 100 GB with no downtime). **GCS** scales automatically — nothing to resize.
+- **When you would create a new VM**: switching machine *families* (e2 → n2/c3), changing OS, or horizontal scaling (2+ API VMs behind a load balancer / managed instance group). For horizontal scaling, point every VM at the same Cloud SQL + Memorystore (job claims already use `FOR UPDATE SKIP LOCKED` and leases, so multiple workers are safe) and put Caddy behind the load balancer.
 - Same credentials/keys **can** be reused for production, but use **separate buckets, separate DB instance, and separate VM** — never point production at the staging bucket or database.
