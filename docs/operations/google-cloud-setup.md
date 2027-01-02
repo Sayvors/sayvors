@@ -125,6 +125,21 @@ Approximate, billed by the hour (~730 h/month); committed-use discounts can cut 
 
 Cheaper first test: `db-custom-1-3840` (1 vCPU / 3.75 GB) instead of 2/4 saves ~$50/mo → **~$115–145/mo**. Do **not** use `db-f1-micro` (0.6 GB) — it cannot handle migrations + pgvector comfortably.
 
+## Moving to `e2-standard-4` (cutover expectations)
+
+If storage, Postgres and Redis are **external** (Cloud SQL + Memorystore + GCS), cutting over is just infrastructure config — no DB migration and no file copy:
+
+1. Create the `e2-standard-4` VM with the same Docker Compose image and `.env` (same `DATABASE_URL`, `REDIS_URL`, `GCS_*`, `GOOGLE_APPLICATION_CREDENTIALS`). Bump `UVICORN_WORKERS=3`.
+2. Point `https://api.<env>.sayvors.com` (DNS or load balancer backend) at the new VM.
+3. `NEXT_PUBLIC_API_URL` is read at **frontend build time** — if the API hostname changes, redeploy the Vercel frontend with the new URL. If the hostname stays the same (DNS/LB swap), no frontend redeploy is needed.
+
+**Downtime reality:**
+- In-place resize (`stop` → `set-machine-type` → `start`): **~1–2 minutes**, not 1–3 seconds.
+- New VM + load-balancer backend swap: **a few seconds** of dropped/retried in-flight requests; DNS-only cutover depends on TTL (set TTL 60 s beforehand → ~1–5 min for everyone).
+- Sessions and cookies stay valid because auth state lives in Cloud SQL + Memorystore; an open browser tab may need **one refresh** to pick up the new endpoint. If Redis is still inside the old VM, all sessions/CSRF tokens reset and every user must sign in again — move Redis to Memorystore first.
+
+During any overlap, run background workers (`RUN_BACKGROUND_WORKERS=true`) on **one** VM only, then stop the old VM once traffic has drained.
+
 ## Two `e2-standard-2` VMs + load balancer — the minimum setup
 
 Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one thing is a hard requirement beyond the single-VM setup:
