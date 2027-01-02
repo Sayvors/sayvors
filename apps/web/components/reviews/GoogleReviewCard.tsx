@@ -108,20 +108,32 @@ export function GoogleStars({ rating, size = "h-3.5 w-3.5" }: { rating: number; 
 
 export function ReviewAvatar({ name, photoUrl }: { name: string; photoUrl?: string | null }) {
   const [imgFailed, setImgFailed] = useState(false);
-  if (photoUrl && !imgFailed) {
+  const safePhotoUrl = typeof photoUrl === "string" ? photoUrl.trim() : "";
+  // Reset failure when the photo changes (component reused across reviews).
+  const [lastUrl, setLastUrl] = useState(safePhotoUrl);
+  if (lastUrl !== safePhotoUrl) {
+    setLastUrl(safePhotoUrl);
+    setImgFailed(false);
+  }
+  if (safePhotoUrl && !imgFailed) {
     return (
       // Plain img: Google serves reviewer photos from arbitrary hosts
       // (googleusercontent, wikimedia, ...). next/image would reject any
       // host that is not on a fixed allowlist.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={photoUrl}
+        src={safePhotoUrl}
         alt=""
         aria-hidden
         width={32}
         height={32}
         className="h-8 w-8 shrink-0 rounded-full bg-[#F1F3F4] object-cover ring-1 ring-[#E8EAED]"
         onError={() => setImgFailed(true)}
+        onLoad={(e) => {
+          // Some broken/placeholder responses load as a 0x0 image.
+          const img = e.currentTarget;
+          if (!img.naturalWidth || !img.naturalHeight) setImgFailed(true);
+        }}
       />
     );
   }
@@ -282,7 +294,7 @@ export default function GoogleReviewCard({
             <span className="text-[11px] leading-4 text-[#5F6368]" title={exact(review.createdAt)}>
               {exact(review.createdAt)}
             </span>
-            {review.sentiment && <SentimentBadge sentiment={review.sentiment} labels={c} />}
+            {/* Sentiment tag hidden until classification is reliable (P10). */}
           </div>
         </div>
       </header>
@@ -522,7 +534,7 @@ export function GoogleReviewCompact({
                 <span title={exact}>{rel}</span>
               </div>
             </div>
-            {review.sentiment && <SentimentBadge sentiment={review.sentiment} labels={c} />}
+            {/* Sentiment tag hidden until classification is reliable (P10). */}
           </div>
           <p
             dir="auto"

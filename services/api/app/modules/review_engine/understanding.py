@@ -260,7 +260,7 @@ def _rule_based_analysis(review_text: str, rating: int) -> ReviewAnalysis:
     elif rating == 3:
         sentiment = "neutral"
     else:
-        sentiment = "negative" if rating == 4 else "very_negative"
+        sentiment = "very_negative" if rating <= 1 else "negative"
 
     text = review_text.lower() if review_text else ""
     issue_type = None
