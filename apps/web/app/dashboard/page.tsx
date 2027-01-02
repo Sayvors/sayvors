@@ -61,7 +61,7 @@ interface AttentionFeed {
 }
 
 const ATTENTION_KINDS = new Set([
-  "drafts", "failed", "unanswered", "tickets", "alerts", "changes", "scheduled", "rating",
+  "drafts", "failed", "failed_drafts", "failed_publish", "unanswered", "tickets", "alerts", "changes", "scheduled", "rating",
 ]);
 
 function attentionText(
@@ -74,6 +74,8 @@ function attentionText(
   switch (item.kind) {
     case "drafts": return copy.drafts.replace("{n}", n);
     case "failed": return copy.failed.replace("{n}", n);
+    case "failed_drafts": return (copy.failedDrafts ?? copy.failed).replace("{n}", n);
+    case "failed_publish": return (copy.failedPublish ?? copy.failed).replace("{n}", n);
     case "unanswered": return copy.unanswered.replace("{n}", n);
     case "tickets": return copy.tickets.replace("{n}", n);
     case "alerts": return copy.alerts.replace("{n}", n);
