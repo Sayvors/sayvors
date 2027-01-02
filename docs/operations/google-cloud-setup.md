@@ -90,6 +90,24 @@ Compute Engine VMs scale **in place**; you do not recreate the VM or move data:
 - **More disk**: increase the boot disk size in place (`gcloud compute disks resize ... --size=100GB`), then extend the filesystem inside the VM. Disks can grow but not shrink.
 - **Cloud SQL** also scales in place (CPU/RAM with a brief restart; disk autogrows to 100 GB with no downtime). **GCS** scales automatically — nothing to resize.
 - **When you would create a new VM**: switching machine *families* (e2 → n2/c3), changing OS, or horizontal scaling (2+ API VMs behind a load balancer / managed instance group). For horizontal scaling, point every VM at the same Cloud SQL + Memorystore (job claims already use `FOR UPDATE SKIP LOCKED` and leases, so multiple workers are safe) and put Caddy behind the load balancer.
+## Rough monthly estimate — 1 × `e2-standard-2` (on-demand, me-central2)
+
+Approximate, billed by the hour (~730 h/month); committed-use discounts can cut 20–37% once steady.
+
+| Item | Monthly |
+|---|---:|
+| `e2-standard-2` VM (2 vCPU / 8 GB) | ~$50–55 |
+| 50 GB `pd-balanced` boot disk | ~$5 |
+| Cloud SQL `db-custom-2-4096` (2 vCPU / 4 GB) + 20 GB SSD | ~$105–120 |
+| Redis **in the VM** (staging shortcut) | $0 |
+| *or* Memorystore `basic` 1 GB | *~$35* |
+| Cloud Storage (10–100 GB actually stored @ $0.030/GB) | ~$0.30–3 |
+| Internet egress (small pilot) | ~$5–15 |
+| **Total minimal (Redis in VM)** | **~$165–195/mo** |
+| **Total with managed Redis** | **~$200–230/mo** |
+
+Cheaper first test: `db-custom-1-3840` (1 vCPU / 3.75 GB) instead of 2/4 saves ~$50/mo → **~$115–145/mo**. Do **not** use `db-f1-micro` (0.6 GB) — it cannot handle migrations + pgvector comfortably.
+
 ## Two `e2-standard-2` VMs + load balancer — the minimum setup
 
 Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one thing is a hard requirement beyond the single-VM setup:
