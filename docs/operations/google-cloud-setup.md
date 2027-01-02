@@ -90,4 +90,19 @@ Compute Engine VMs scale **in place**; you do not recreate the VM or move data:
 - **More disk**: increase the boot disk size in place (`gcloud compute disks resize ... --size=100GB`), then extend the filesystem inside the VM. Disks can grow but not shrink.
 - **Cloud SQL** also scales in place (CPU/RAM with a brief restart; disk autogrows to 100 GB with no downtime). **GCS** scales automatically — nothing to resize.
 - **When you would create a new VM**: switching machine *families* (e2 → n2/c3), changing OS, or horizontal scaling (2+ API VMs behind a load balancer / managed instance group). For horizontal scaling, point every VM at the same Cloud SQL + Memorystore (job claims already use `FOR UPDATE SKIP LOCKED` and leases, so multiple workers are safe) and put Caddy behind the load balancer.
+## Two `e2-standard-2` VMs + load balancer — the minimum setup
+
+Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one thing is a hard requirement beyond the single-VM setup:
+
+1. **Move Redis out of the VM to Memorystore (1 GB).** If Redis runs inside VM #1's Docker Compose, sessions, CSRF tokens, rate limits and job admission counters split between the two VMs and users get random logouts / 403s. Both VMs must share the same Redis URL.
+2. **Share Cloud SQL and GCS** (already external): same `DATABASE_URL`, same two bucket names, same service account JSON on both VMs.
+3. **Identical VM image** with the Docker Compose stack and `.env` (no VM-local state). Add both VMs to a **Managed Instance Group (size 2)** with a `/health` check.
+4. **HTTP(S) Load Balancer** with a managed SSL certificate: terminate TLS at the LB and forward HTTP to port 8000 on the VMs. Caddy can be removed on the backend or kept as a plain proxy without its own TLS.
+5. **Kafka is optional in staging** (the app degrades gracefully when unreachable); if used, both VMs must point at the same managed Kafka broker.
+6. `app.workers` can run on **both** VMs: job claims use `FOR UPDATE SKIP LOCKED` and leases, so no job runs twice.
+
+Budget Roughly: 2 × `e2-standard-2` (~$97/mo) + LB (~$18/mo) + Memorystore 1 GB (~$35/mo) + Cloud SQL `db-custom-2-4096` (~$100/mo) ≈ **$250/mo**, plus GCS usage/egress. To scale further, raise the MIG size to 3–5+; watch DB connections (~20–30 per VM), adding PgBouncer and a read replica at 4+ VMs.
+
+**Caveat about admin backups:** `app/modules/admin/backup.py` currently uses **S3/boto3** (`S3_BACKUP_BUCKET` / `S3_DOCS_BUCKET`), not GCS. GCS backs media (`GCS_PUBLIC_BUCKET`) and databank documents/exports (`GCS_PRIVATE_BUCKET`). To test admin DB backups on Google Cloud you need either an S3-compatible bucket (e.g. GCS interoperable HMAC keys via `boto3` endpoint override) or a small code change to add a GCS backup backend.
+
 - Same credentials/keys **can** be reused for production, but use **separate buckets, separate DB instance, and separate VM** — never point production at the staging bucket or database.
