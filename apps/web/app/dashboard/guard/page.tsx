@@ -12,6 +12,7 @@ import { apiFetch } from "@/lib/api-rag";
 import { formatGuardValue } from "@/lib/guard-format";
 import { queryKeys } from "@/lib/query-keys";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { Switch } from "@/components/channels/ui";
 
 interface GuardMode {
   enabled: boolean;
@@ -468,7 +469,7 @@ function GuardGuide({
       >
         {copy.guideTitle}
       </h2>
-      <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
+      <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)]">
         {copy.guideSub}
       </p>
 
@@ -927,7 +928,7 @@ export default function GuardPage({
               <h1 className="mt-1 text-[20px] font-bold tracking-tight text-[var(--ui-text)] sm:text-[24px]">
                 {copy.title}
               </h1>
-              <p className="mt-1 max-w-3xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
+              <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-[var(--ui-ink-2)] sm:text-[13px]">
                 {copy.sub}
               </p>
             </div>
@@ -1046,33 +1047,12 @@ export default function GuardPage({
                     : `${copy.guardModeOff} · ${mode.total_locations} location(s)`}
                 </p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={modeEnabled}
-                aria-label={copy.guardMode}
+              <Switch
+                checked={modeEnabled}
+                onChange={(v) => void toggleGuardMode(v)}
+                label={modeEnabled ? copy.guardModeOn : copy.guardModeOff}
                 disabled={busy !== null}
-                onClick={() => void toggleGuardMode(!modeEnabled)}
-                className={`inline-flex h-8 items-center gap-2 rounded-[8px] border px-2.5 text-[11px] font-bold transition disabled:opacity-50 ${
-                  modeEnabled
-                    ? "border-deep-violet/30 bg-deep-violet/[0.06] text-deep-violet dark:text-violet-soft"
-                    : "border-[var(--ui-line)] bg-[var(--ui-sunken)] text-[var(--ui-ink-2)]"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition ${
-                    modeEnabled ? "bg-deep-violet" : "bg-ink/25 dark:bg-fog/25"
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-3 w-3 rounded-full bg-white transition ${
-                      modeEnabled ? "translate-x-3.5" : "translate-x-0.5"
-                    }`}
-                  />
-                </span>
-                {modeEnabled ? copy.guardModeOn : copy.guardModeOff}
-              </button>
+              />
             </div>
             <div
               className={`mt-2.5 rounded-[8px] border p-3 ${
