@@ -26,10 +26,12 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { planLabel } from "@/lib/plan-gating";
 import { HIDE_PRICING, PILOT_FEATURES } from "@/lib/pilot-pricing";
 
+// Indexes into each plan's hardcoded highlights (below). Keep in sync when
+// highlight order changes. Pilot = not sold as ready; tagged "In pilot" in UI.
 const PILOT_HIGHLIGHT_INDEXES: Record<string, number[]> = {
-  core: [3],
+  core: [3, 4],
   growth: [1, 2],
-  enterprise: [3],
+  enterprise: [2, 3],
 };
 
 function fmtCents(c: number, locale: string): string {
@@ -62,7 +64,8 @@ const PLAN_PRESENTATION: Record<
         "Dialect replies with your approval rules",
         "Tickets, alerts and today brief",
         "Reports",
-        "Benchmarking and employee mentions included",
+        "Benchmarking included",
+        "Employee mentions included",
         "Posts & media, team roles, location setup, Google updates, Memory, Ask Sayvors, Data Bank and MCP",
       ],
     },
@@ -97,7 +100,8 @@ const PLAN_PRESENTATION: Record<
         "ردود بلهجة المقيّم مع قواعد الموافقة الخاصة بك",
         "التذاكر والتنبيهات وملخص اليوم",
         "التقارير",
-        "المقارنة المعيارية وذكر الموظفين مشمولة",
+        "المقارنة المعيارية مشمولة",
+        "ذكر الموظفين مشمول",
         "المنشورات والوسائط والفرق والمواقع وتحديثات Google والذاكرة وAsk Sayvors وبنك البيانات وMCP",
       ],
     },
@@ -457,15 +461,17 @@ export default function PlansPage() {
           </div>
         )}
 
-        <div className="-mt-4 mb-8 flex justify-end">
-          <Link
-            href="/dashboard/billing/topup"
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/60 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60"
-          >
-            {t.dashboard.plans.topup}
-            <span aria-hidden>→</span>
-          </Link>
-        </div>
+        {!HIDE_PRICING && (
+          <div className="-mt-4 mb-8 flex justify-end">
+            <Link
+              href="/dashboard/billing/topup"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-ink/[0.08] bg-white px-3.5 py-2 text-[12px] font-semibold text-ink/60 transition hover:border-deep-violet/30 hover:text-deep-violet dark:border-fog/[0.1] dark:bg-ink dark:text-fog/60"
+            >
+              {t.dashboard.plans.topup}
+              <span aria-hidden>→</span>
+            </Link>
+          </div>
+        )}
 
         {/* plan grid */}
         <div className={`grid grid-cols-1 gap-6 ${sortedPlans.length >= 3 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>

@@ -30,6 +30,13 @@ function fill(s: string, vars: Record<string, string | number>): string {
   );
 }
 
+function humanError(err: string | null | undefined): string | null {
+  if (!err) return null;
+  // Strip internal prefixes/codes (e.g. "budget: ...") for client-facing UI.
+  const cleaned = err.replace(/^[a-z_]+:\s*/i, "").trim();
+  return cleaned || null;
+}
+
 let arRtf: Intl.RelativeTimeFormat | null = null;
 function timeAgo(iso: string, locale?: string): string {
   const ms = Date.now() - new Date(iso).getTime();
@@ -699,9 +706,9 @@ export default function OutboxPage({
                   {r.reply_text || "—"}
                 </p>
               </div>
-              {r.error && (
+              {humanError(r.error) && (
                 <p className="mt-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-[11px] font-medium leading-relaxed text-red-600">
-                  {r.error}
+                  {humanError(r.error)}
                 </p>
               )}
               <div className="mt-2 flex items-center justify-end gap-2">

@@ -267,9 +267,6 @@ async def test_profile_picture_upload_and_remove(
     monkeypatch.setattr(settings, "MEDIA_PUBLIC_PATH", "/media-files")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
 
     emp = client.post(
         "/api/v1/staff", json={"name": "Ahmad", "listing_id": "loc-1"}

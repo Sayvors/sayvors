@@ -29,12 +29,13 @@ it; a plain delete would lose it.
 - **Idempotency**: two timestamps on the policy row (`*_archived_through`) are
   high-water marks. The hourly sweep only archives rows newer than the mark;
   the same rows are never uploaded twice.
-- **Fail closed**: if `archive_enabled` and the S3 upload raises, the caller
+- **Fail closed**: if `archive_enabled` and the GCS upload raises, the caller
   skips deletion for that kind entirely and reports `-1`. Manual clean-now
   returns 502 with no rows deleted. Archiving off means ordinary time-based
   deletion, which preserves the behaviour that shipped before this feature.
-- **S3**: `S3_ARCHIVE_BUCKET` only. The adapter has no fallback to the public
-  media bucket. Keys are categorised as
+- **Private GCS**: `GCS_ARCHIVE_BUCKET` (falling back to `GCS_PRIVATE_BUCKET`),
+  accessed via Application Default Credentials. The adapter never falls back
+  to the media bucket. Keys are categorised as
   `retention/<kind>/<year>/<month>/<timestamp>-<random>.jsonl.gz`.
 - **PII**: reviewer names and operator identifiers are removed from the JSONL.
   Review text is retained because it is the model input; removing it would make

@@ -203,8 +203,22 @@ async def _handle_discovered(payload: dict) -> None:
             tenant_id=insight.user_id or None,
             db=db,
         )
-        insight.sentiment = result["sentiment"]
-        insight.sentiment_score = result["sentiment_score"]
+        sentiment = result["sentiment"]
+        sentiment_score = result["sentiment_score"]
+        # Rating is a strong signal: 4-5★ should not surface as neutral/negative
+        # unless the text clearly indicates a complaint; 1-2★ should not be
+        # surfaced as positive/neutral. (P10)
+        rating = insight.rating or 0
+        if rating >= 4 and sentiment != "positive":
+            sentiment = "positive"
+            if sentiment_score < 0.2:
+                sentiment_score = 0.2
+        elif rating <= 2 and sentiment == "positive":
+            sentiment = "negative"
+            if sentiment_score > -0.2:
+                sentiment_score = -0.2
+        insight.sentiment = sentiment
+        insight.sentiment_score = sentiment_score
         insight.topics = result["topics"]
         insight.products = result["products"]
         insight.problems = result["problems"]

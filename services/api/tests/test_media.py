@@ -249,8 +249,6 @@ async def test_upload_from_computer_returns_public_url(monkeypatch, tmp_path, db
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     r = client.post(
         "/api/v1/media/upload",
@@ -318,8 +316,6 @@ async def test_upload_repairs_a_lying_extension(monkeypatch, tmp_path, client):
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
 
     buf = io.BytesIO()
@@ -340,8 +336,6 @@ async def test_upload_still_rejects_unknown_bytes(monkeypatch, tmp_path, client)
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     r = client.post(
         "/api/v1/media/upload",
@@ -409,14 +403,13 @@ def test_generic_storage_routes_upload_get_list_update_delete(monkeypatch, tmp_p
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
     # Keep the media base on the request origin: a public FRONTEND_URL (or
     # PUBLIC_API_URL) would take precedence and this test is about the
     # storage routes, not that.
     monkeypatch.setattr(settings, "FRONTEND_URL", "http://localhost:3000")
     monkeypatch.setattr(settings, "PUBLIC_API_URL", "")
+    monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
+    monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
     headers = {"host": "localhost"}
 
     uploaded = client.post(
@@ -516,8 +509,6 @@ async def test_upload_stores_content_type_derived_from_extension(monkeypatch, tm
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     png_magic = b"\x89PNG\r\n\x1a\n" + b"rest-of-png"
     r = client.post(

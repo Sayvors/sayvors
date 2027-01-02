@@ -107,8 +107,6 @@ async def test_banner_check_queue_end_to_end(client, db, monkeypatch, tmp_path):
     from app.modules.media.models import BannerCheck
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
 
     res = client.post(
@@ -165,8 +163,6 @@ async def test_banner_check_accepts_library_url(client, db, monkeypatch, tmp_pat
     from app.modules.media import service
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
 
     up = client.post(
@@ -202,8 +198,6 @@ async def test_banner_check_queue_rejects_lying_file(client, tmp_path, monkeypat
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     res = client.post(
         "/api/v1/media/banner-checks",
@@ -224,8 +218,6 @@ async def test_banner_check_repairs_a_lying_extension(client, tmp_path, monkeypa
     from app.config import settings
 
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
 
     buf = io.BytesIO()

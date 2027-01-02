@@ -30,7 +30,7 @@ export default function ProfileStrength({ profile }: { profile: Profile }) {
     percent >= 80
       ? { bar: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" }
       : percent >= 50
-        ? { bar: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" }
+        ? { bar: "bg-amber-500", text: "text-amber-600 dark:text-amber-300" }
         : { bar: "bg-red-500", text: "text-red-600" };
 
   return (

@@ -16,18 +16,19 @@ Do these before the first production deploy:
 2. **Environment file**: copy `deploy/env.production.example` to
    `.env.production` on the production host (mode `600`) and replace every
    `CHANGE_ME`. It supplies production hosts, `ADMIN_CONSOLE_URL`, admin CORS,
-   `TRUSTED_PROXIES`, `DB_MAX_CONNECTIONS`, `S3_BACKUP_BUCKET`, alerting and
+   `TRUSTED_PROXIES`, `DB_MAX_CONNECTIONS`, `GCS_BACKUP_BUCKET`, alerting and
    pub/sub values that the staging template was missing.
 3. **Secrets escrow (DEPLOY-4)**: store `CHANNEL_ENCRYPTION_KEY`,
    `JWT_SECRET`, `EMAIL_UNSUBSCRIBE_SECRET`, `DATABASE_URL` and provider keys
    in AWS Secrets Manager (or an offline vault/password manager) before first
    boot. The repo does not contain escrow credentials; the operator must create
    the secret entry and verify it can be retrieved by a second admin.
-4. **Buckets + IAM (DEPLOY-2/4)**: create three distinct S3 buckets —
-   public media, private docs and private **backups** (`S3_BACKUP_BUCKET`).
-   Enable versioning/block-public-access/lifecycle retention on the backup
-   bucket and give the instance role `s3:PutObject` / `s3:GetObject` /
-   `s3:ListBucket` there. Keep backup access separate from media permissions.
+4. **Buckets + IAM (DEPLOY-2/4)**: create distinct private GCS buckets —
+   media, private docs and private **backups** (`GCS_BACKUP_BUCKET`).
+   Enable versioning and public access prevention on the backup bucket; grant
+   the VM's attached service account **Storage Object Admin** on the buckets
+   (Application Default Credentials — no JSON key). Keep backup access separate
+   from media permissions.
 5. **GitHub Environment**: create the `production` environment in GitHub with
    required reviewers (and any branch/tag restrictions) so
    `.github/workflows/promote-production.yml` needs manual approval.
@@ -92,7 +93,7 @@ an end-to-end synthetic Alertmanager alert delivered to the admin bell.
   default `TRUE` plus migration `20261231310200`). Confirm a scheduled run
   appears in Admin → Backups after the first interval.
 - Manual backup from the repo checkout on the production host (root
-  `scripts/db_backup.py` needs `DATABASE_URL` and `S3_BACKUP_BUCKET` in its
+  `scripts/db_backup.py` needs `DATABASE_URL` and `GCS_BACKUP_BUCKET` in its
   environment; the admin console runs the same pipeline in-process via
   `admin/backup.py`):
   `python scripts/db_backup.py`

@@ -224,7 +224,13 @@ describe("Sidebar plan contrast", () => {
 
     expect(screen.getByText("Plan")).toHaveClass("text-ink");
     expect(screen.getByText("Plan")).not.toHaveClass("text-ink/50");
-    expect(screen.getByRole("link", { name: "$5.00 AI credit left" })).toHaveClass("text-ink");
-    expect(screen.getByRole("link", { name: "$5.00 AI credit left" })).not.toHaveClass("text-ink/55");
+    // N1: pilot pricing hides dollar/credit amounts. The secondary line stays
+    // readable (neutral "View usage") with the same contrast contract.
+    const usageLinks = screen.getAllByRole("link", { name: "View usage" });
+    const creditLine = usageLinks.find((el) => el.textContent?.trim() === "View usage");
+    expect(creditLine).toBeDefined();
+    expect(creditLine).toHaveClass("text-ink");
+    expect(creditLine).not.toHaveClass("text-ink/55");
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
   });
 });

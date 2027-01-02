@@ -93,17 +93,17 @@ async def test_backup_run_starts_background(client, admin_csrf, monkeypatch):
 
 
 @pytest.fixture
-def no_s3_bucket(monkeypatch):
+def no_gcs_bucket(monkeypatch):
     """These tests assert the no-bucket behavior; the dev .env may configure
-    S3 buckets, so blank them out for hermeticity."""
+    GCS buckets, so blank them out for hermeticity."""
     from app.modules.admin import backup as backup_mod
 
-    monkeypatch.setattr(backup_mod.settings, "S3_DOCS_BUCKET", "", raising=False)
-    monkeypatch.setattr(backup_mod.settings, "AWS_S3_BUCKET", "", raising=False)
+    monkeypatch.setattr(backup_mod.settings, "GCS_PRIVATE_BUCKET", "", raising=False)
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
 
 
 @pytest.mark.asyncio
-async def test_backup_list_empty_without_bucket(client, admin_csrf, no_s3_bucket):
+async def test_backup_list_empty_without_bucket(client, admin_csrf, no_gcs_bucket):
     r = client.get("/api/v1/admin/backups", headers=admin_csrf)
     assert r.status_code == 200
     body = r.json()
@@ -112,14 +112,14 @@ async def test_backup_list_empty_without_bucket(client, admin_csrf, no_s3_bucket
 
 
 @pytest.mark.asyncio
-async def test_backup_delete_requires_bucket(client, admin_csrf, no_s3_bucket):
+async def test_backup_delete_requires_bucket(client, admin_csrf, no_gcs_bucket):
     r = client.delete("/api/v1/admin/backups?key=backups/x.sql.gz", headers=admin_csrf)
     assert r.status_code == 400
 
 
 @pytest.mark.asyncio
-async def test_backup_download_requires_bucket(client, admin_csrf, no_s3_bucket):
-    r = client.get("/api/v1/admin/backups/download?key=backups/x.sql.gz", headers=admin_csrf)
+async def test_backup_content_requires_bucket(client, admin_csrf, no_gcs_bucket):
+    r = client.get("/api/v1/admin/backups/content?key=backups/x.sql.gz", headers=admin_csrf)
     assert r.status_code == 400
 
 
@@ -134,3 +134,83 @@ def test_only_backup_objects_can_be_addressed():
     for bad in ("", "other/x.sql.gz", "backups/../secrets", "/backups/x", "backups\\x"):
         with pytest.raises(ValueError):
             backup_mod._validated_backup_key(bad)
+
+
+@pytest.mark.asyncio
+async def test_gcs_backend_uploads_lists_and_deletes_backups(
+    monkeypatch, db, user_id, tmp_path
+):
+    """GCS backend works with ADC: no JSON key and no public bucket."""
+    from contextlib import contextmanager
+    from app.modules.admin import backup as backup_mod
+
+    @contextmanager
+    def _tmpdir():
+        yield str(tmp_path)
+
+    monkeypatch.setattr(backup_mod.tempfile, "TemporaryDirectory", _tmpdir)
+
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
+    monkeypatch.setattr(backup_mod.settings, "GCS_PRIVATE_BUCKET", "sayvors-private-test", raising=False)
+    async def _dump(path):
+        return _write(path / "dump.sql", b"dump")
+
+    async def _gzip(path):
+        return _write(path.with_suffix(path.suffix + ".gz"), b"gz")
+
+    monkeypatch.setattr(backup_mod, "_pg_dump", _dump)
+    monkeypatch.setattr(backup_mod, "_gzip", _gzip)
+
+    uploaded, deleted = [], []
+
+    class _Blob:
+        def __init__(self, name, generation=1):
+            self.name = name
+            self.generation = generation
+            self.size = 2
+            self.updated = None
+
+        def upload_from_filename(self, filename, content_type=None):
+            uploaded.append((self.name, filename, content_type))
+
+        def download_as_bytes(self):
+            return b"gz"
+
+    class _Bucket:
+        def blob(self, name):
+            return _Blob(name)
+
+        def list_blobs(self, prefix, versions=False):
+            return [_Blob(uploaded[0][0], generation=2), _Blob(uploaded[0][0], generation=1)] if uploaded else []
+
+        def delete_blob(self, name, generation=None):
+            deleted.append((name, generation))
+
+    class _Client:
+        def bucket(self, name):
+            assert name == "sayvors-private-test"
+            return _Bucket()
+
+    monkeypatch.setattr(backup_mod, "_gcs_client", lambda: _Client())
+
+    result = await backup_mod.run_backup(db, trigger="manual")
+    assert result["status"] == "success", result
+    assert result["backup_key"].startswith("backups/sayvors-db-")
+    assert uploaded[0][2] == "application/gzip"
+
+    listed = await backup_mod.list_backups(db)
+    assert listed["objects"][0]["key"] == result["backup_key"]
+    assert [v["version_id"] for v in listed["objects"][0]["versions"]] == ["2", "1"]
+    assert sum(1 for v in listed["objects"][0]["versions"] if v["is_latest"]) == 1
+
+    url = await backup_mod.download_url(db, result["backup_key"])
+    assert url.startswith("/api/v1/admin/backups/content?key=")
+    assert await backup_mod.download_backup_bytes(db, result["backup_key"]) == (b"gz", result["backup_key"].rsplit("/", 1)[-1])
+    deleted_result = await backup_mod.delete_backup(db, result["backup_key"])
+    assert deleted_result["deleted_versions"] == 2
+    assert len(deleted) == 2
+
+
+def _write(path, data):
+    path.write_bytes(data)
+    return path

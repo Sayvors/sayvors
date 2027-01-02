@@ -581,11 +581,13 @@ async def sync_whitelist_from_channels(
     existing = {row.place_id: row for row in existing_rows}
     now = _utcnow()
     synced = 0
+    connected_place_ids: set[str] = set()
     for channel in channels:
         values = _official_values_from_channel(channel, _snapshot_fields(states.get(channel.id)))
         place_id = values["place_id"]
         if not place_id:
             continue
+        connected_place_ids.add(place_id)
         row = existing.get(place_id)
         if row is None:
             row = GuardWhitelistLocation(
@@ -620,6 +622,17 @@ async def sync_whitelist_from_channels(
                         setattr(row, key, value)
             db.add(row)
         synced += 1
+    # A disconnected Google channel must stop being treated as an official
+    # protected place. Manually added whitelist rows are untouched.
+    for row in existing_rows:
+        if (
+            row.source == "google_channel"
+            and row.place_id not in connected_place_ids
+            and row.is_active
+        ):
+            row.is_active = False
+            row.updated_at = now
+            db.add(row)
     # Keywords are extra aliases only. The brand name is always queried
     # automatically; remove legacy rows that duplicate it, are already covered
     # by it, or are just connected branch display names wasting Places quota.

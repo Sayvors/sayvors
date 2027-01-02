@@ -13,6 +13,7 @@ import StaffPanel from "@/components/analytics/StaffPanel";
 import StaffProfile from "@/components/analytics/StaffProfile";
 import { sectionByKey } from "@/lib/dashboard-ia";
 import { apiFetch } from "@/lib/api-rag";
+import { API_BASE } from "@/lib/api-base";
 import { useI18n } from "@/lib/i18n/I18nProvider";
 
 /**
@@ -542,7 +543,7 @@ export default function ReportsPage() {
                         {nameOf(r.channel_id)} — {r.month} ({copy.version.replace("{n}", String(r.version))})
                       </span>
                       <a
-                        href={`/api/v1/reports/${encodeURIComponent(r.id)}/download`}
+                        href={`${API_BASE}/api/v1/reports/${encodeURIComponent(r.id)}/download`}
                         className={`rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)] ${FOCUS}`}
                       >
                         {copy.download}
@@ -585,7 +586,7 @@ export default function ReportsPage() {
                         {copy.preview}
                       </button>
                       <a
-                        href={`/api/v1/reports/${encodeURIComponent(r.id)}/download`}
+                        href={`${API_BASE}/api/v1/reports/${encodeURIComponent(r.id)}/download`}
                         className={`rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)] ${FOCUS}`}
                       >
                         {copy.download}
@@ -626,7 +627,7 @@ export default function ReportsPage() {
               </div>
               <iframe
                 title={copy.dialogAria}
-                src={`/api/v1/reports/${encodeURIComponent(viewing.id)}/download?inline=true`}
+                src={`${API_BASE}/api/v1/reports/${encodeURIComponent(viewing.id)}/download?inline=true`}
                 className="min-h-0 flex-1 bg-white"
               />
             </div>
@@ -764,7 +765,7 @@ export default function ReportsPage() {
                 >
                   {r.status === "ready" ? (
                     <img
-                      src={`/api/v1/reports/${encodeURIComponent(r.id)}/preview`}
+                      src={`${API_BASE}/api/v1/reports/${encodeURIComponent(r.id)}/preview`}
                       alt=""
                       className="h-full w-full object-cover object-top transition duration-300 group-hover:scale-[1.02] group-hover:opacity-90"
                       onError={(e) => {
@@ -824,7 +825,7 @@ export default function ReportsPage() {
                       {copy.preview}
                     </button>
                     <a
-                      href={`/api/v1/reports/${encodeURIComponent(r.id)}/download`}
+                      href={`${API_BASE}/api/v1/reports/${encodeURIComponent(r.id)}/download`}
                       className={`rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)] transition hover:opacity-90 ${FOCUS}`}
                     >
                       {copy.download}
@@ -868,7 +869,7 @@ export default function ReportsPage() {
                 {copy.version.replace("{n}", String(viewing.version))}
               </p>
               <a
-                href={`/api/v1/reports/${encodeURIComponent(viewing.id)}/download`}
+                href={`${API_BASE}/api/v1/reports/${encodeURIComponent(viewing.id)}/download`}
                 className="rounded-[8px] bg-[var(--ui-ink)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ui-on-ink)]"
               >
                 {copy.download}
@@ -885,7 +886,7 @@ export default function ReportsPage() {
             {/* Inline, so the browser renders the PDF (or the HTML) itself. */}
             <iframe
               title={copy.dialogAria}
-              src={`/api/v1/reports/${encodeURIComponent(viewing.id)}/download?inline=true`}
+              src={`${API_BASE}/api/v1/reports/${encodeURIComponent(viewing.id)}/download?inline=true`}
               className="min-h-0 flex-1 bg-white"
             />
           </div>

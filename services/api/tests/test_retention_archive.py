@@ -66,7 +66,7 @@ async def test_archive_rows_records_success(db):
 
     run = await archive_rows(
         db, kind="review_generation", rows=[_row()],
-        trigger="manual", s3_put=_put,
+        trigger="manual", object_put=_put,
     )
     assert run.status == "success"
     assert calls[0][0] == "archive"
@@ -80,7 +80,7 @@ async def test_failed_upload_marks_run_failed_and_raises(db):
     with pytest.raises(RuntimeError):
         await archive_rows(
             db, kind="review_generation", rows=[_row()],
-            trigger="manual", s3_put=_boom,
+            trigger="manual", object_put=_boom,
         )
     failed = (
         await db.execute(

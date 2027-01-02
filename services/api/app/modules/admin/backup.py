@@ -1,11 +1,12 @@
 """Database backup service for the admin console.
 
-Runs ``pg_dump`` → gzip → S3 upload (the same pipeline as
-``scripts/db_backup.py`` but in-process so the admin API and the worker
-scheduler can drive it), lists S3 object versions, and supports deleting
-objects. Schedule config lives in ``admin_backup_config``; every attempt is
-recorded in ``admin_backup_runs`` so the admin page shows history even when
-S3 is unreachable.
+Runs ``pg_dump`` → gzip → GCS upload with Application Default Credentials
+(google-cloud-storage), lists object versions, and supports deleting versions.
+Schedule config lives in ``admin_backup_config``; every attempt is recorded in
+``admin_backup_runs`` so the admin page shows history even when GCS is
+unreachable. No service-account JSON key is needed: local dev uses
+``gcloud auth application-default login`` and GCE uses the attached service
+account.
 """
 from __future__ import annotations
 
@@ -68,7 +69,7 @@ async def get_config(db: AsyncSession) -> dict:
         "enabled": bool(cfg.enabled),
         "interval_hours": cfg.interval_hours,
         "bucket": _backup_bucket(cfg),
-        "region": cfg.region or "eu-north-1",
+        "region": cfg.region or "me-central2",
         "last_run_at": cfg.last_run_at.isoformat() if cfg.last_run_at else None,
         "next_run_at": cfg.next_run_at.isoformat() if cfg.next_run_at else None,
     }
@@ -83,8 +84,9 @@ async def update_config(db: AsyncSession, *, enabled: bool, interval_hours: int,
     cfg.interval_hours = interval_hours
     if bucket is not None:
         cfg.bucket = bucket.strip() or None
+    # Region is retained on the row for older APIs but GCS buckets are regional at creation.
     if region is not None:
-        cfg.region = region.strip() or "eu-north-1"
+        cfg.region = region.strip() or "me-central2"
     if enabled and cfg.next_run_at is None:
         cfg.next_run_at = datetime.now(timezone.utc) + timedelta(hours=interval_hours)
     await db.commit()
@@ -92,44 +94,33 @@ async def update_config(db: AsyncSession, *, enabled: bool, interval_hours: int,
 
 
 # ---------------------------------------------------------------------------
-# S3 helpers
+# GCS helpers (Application Default Credentials, no JSON key)
 # ---------------------------------------------------------------------------
 
-def _s3_client(region: str):
+def _gcs_client():
     try:
-        import boto3
-        from botocore.config import Config
-    except ImportError:
-        raise RuntimeError("boto3 is not installed; cannot manage S3 backups")
-    return boto3.client("s3", region_name=region, config=Config(retries={"max_attempts": 3}))
+        from google.cloud import storage as gcs
+    except ImportError as exc:
+        raise RuntimeError("google-cloud-storage is not installed; cannot manage GCS backups") from exc
+    return gcs.Client()
 
 
 def _backup_bucket(cfg: AdminBackupConfig | None = None) -> str:
-    """Resolve the private backup bucket.
-
-    ``S3_BACKUP_BUCKET`` is preferred over ``S3_DOCS_BUCKET`` so database
-    dumps can live in a dedicated bucket (separate IAM/lifecycle/retention
-    from tenant documents). The old fallback stays for existing deployments
-    that have not set the new variable yet.
-    """
+    """Resolve the private GCS backup bucket."""
     explicit = (cfg.bucket if cfg is not None else None) or ""
     return (
         explicit.strip()
-        or os.environ.get("S3_BACKUP_BUCKET", "").strip()
-        or settings.S3_DOCS_BUCKET
+        or os.environ.get("GCS_BACKUP_BUCKET", "").strip()
+        or settings.GCS_PRIVATE_BUCKET
         or ""
     )
 
 
-def _resolve_bucket_region(cfg: AdminBackupConfig) -> tuple[str, str]:
+def _resolve_bucket(cfg: AdminBackupConfig) -> str:
     bucket = _backup_bucket(cfg)
     if not bucket:
-        raise ValueError(
-            "No S3 backup bucket configured "
-            "(set S3_BACKUP_BUCKET, S3_DOCS_BUCKET or admin config)"
-        )
-    region = cfg.region or settings.AWS_REGION or "eu-north-1"
-    return bucket, region
+        raise ValueError("No GCS backup bucket configured (set GCS_PRIVATE_BUCKET or admin config)")
+    return bucket
 
 
 # ---------------------------------------------------------------------------
@@ -212,7 +203,7 @@ async def run_backup(db: AsyncSession, trigger: str = "manual") -> dict:
     key = None
     try:
         cfg = await _get_config_row(db, for_update=True)
-        bucket, region = _resolve_bucket_region(cfg)
+        bucket = _resolve_bucket(cfg)
 
         timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
         key = f"{BACKUP_PREFIX}sayvors-db-{timestamp}.sql.gz"
@@ -221,12 +212,8 @@ async def run_backup(db: AsyncSession, trigger: str = "manual") -> dict:
             dump_path = await _pg_dump(Path(tmpdir))
             gz_path = await _gzip(dump_path)
             size = gz_path.stat().st_size
-            client = _s3_client(region)
-            client.upload_file(
-                Filename=str(gz_path),
-                Bucket=bucket,
-                Key=key,
-                ExtraArgs={"ServerSideEncryption": "AES256"},
+            _gcs_client().bucket(bucket).blob(key).upload_from_filename(
+                str(gz_path), content_type="application/gzip"
             )
 
         now = datetime.now(timezone.utc)
@@ -237,7 +224,7 @@ async def run_backup(db: AsyncSession, trigger: str = "manual") -> dict:
         run.size_bytes = size
         run.finished_at = now
         await db.commit()
-        logger.info("Backup %s complete: s3://%s/%s (%d bytes)", trigger, bucket, key, size)
+        logger.info("Backup %s complete: gs://%s/%s (%d bytes)", trigger, bucket, key, size)
         return {"id": run_id, "status": "success", "backup_key": key, "size_bytes": size}
     except Exception as e:  # noqa: BLE001 — never raise out of a backup attempt
         now = datetime.now(timezone.utc)
@@ -256,29 +243,29 @@ async def run_backup(db: AsyncSession, trigger: str = "manual") -> dict:
 
 async def list_backups(db: AsyncSession) -> dict:
     cfg = await _get_config_row(db)
-    bucket, region = None, None
-    try:
-        bucket, region = _resolve_bucket_region(cfg)
-    except ValueError:
-        bucket, region = None, None
+    bucket = _backup_bucket(cfg)
 
     objects: dict[str, dict] = {}
     if bucket:
         try:
-            client = _s3_client(region)
-            paginator = client.get_paginator("list_object_versions")
-            for page in paginator.paginate(Bucket=bucket, Prefix=BACKUP_PREFIX):
-                for v in page.get("Versions", []):
-                    key = v["Key"]
-                    entry = objects.setdefault(key, {"key": key, "versions": []})
-                    entry["versions"].append({
-                        "version_id": v.get("VersionId", "null"),
-                        "is_latest": bool(v.get("IsLatest", True)),
-                        "size_bytes": v.get("Size", 0),
-                        "last_modified": v.get("LastModified"),
-                    })
+            blobs = list(
+                _gcs_client().bucket(bucket).list_blobs(prefix=BACKUP_PREFIX, versions=True)
+            )
+            latest_generation: dict[str, int] = {}
+            for blob in blobs:
+                latest_generation[blob.name] = max(
+                    latest_generation.get(blob.name, 0), int(blob.generation or 0)
+                )
+            for blob in blobs:
+                entry = objects.setdefault(blob.name, {"key": blob.name, "versions": []})
+                entry["versions"].append({
+                    "version_id": str(blob.generation or "null"),
+                    "is_latest": int(blob.generation or 0) == latest_generation[blob.name],
+                    "size_bytes": blob.size or 0,
+                    "last_modified": blob.updated.isoformat() if blob.updated else None,
+                })
         except Exception as e:  # noqa: BLE001
-            logger.warning("S3 list_object_versions failed: %s", e)
+            logger.warning("GCS backup listing failed: %s", e)
 
     runs = (await db.execute(
         select(AdminBackupRun).order_by(AdminBackupRun.started_at.desc())
@@ -307,7 +294,7 @@ async def list_backups(db: AsyncSession) -> dict:
             "error": run.error if run else None,
         })
 
-    # Runs whose S3 object was already deleted or never uploaded stay visible.
+    # Runs whose GCS object was already deleted or never uploaded stay visible.
     known_keys = set(objects)
     oldest_runs = sorted(runs, key=lambda r: r.started_at, reverse=True)
     for r in oldest_runs:
@@ -348,26 +335,18 @@ def _validated_backup_key(key: str) -> str:
 async def delete_backup(db: AsyncSession, key: str, version_id: str | None = None) -> dict:
     key = _validated_backup_key(key)
     cfg = await _get_config_row(db)
-    bucket, region = _resolve_bucket_region(cfg)
-    client = _s3_client(region)
+    bucket = _resolve_bucket(cfg)
+    bucket_obj = _gcs_client().bucket(bucket)
 
     deleted = 0
     if version_id and version_id != "null":
-        client.delete_object(Bucket=bucket, Key=key, VersionId=version_id)
+        bucket_obj.delete_blob(key, generation=int(version_id))
         deleted = 1
     else:
-        # Delete every version so the object is fully gone (a plain delete only
-        # adds a delete marker over the latest version).
-        paginator = client.get_paginator("list_object_versions")
-        for page in paginator.paginate(Bucket=bucket, Prefix=key):
-            for v in page.get("Versions", []):
-                if v["Key"] == key:
-                    client.delete_object(Bucket=bucket, Key=key, VersionId=v["VersionId"])
-                    deleted += 1
-            for v in page.get("DeleteMarkers", []):
-                if v["Key"] == key:
-                    client.delete_object(Bucket=bucket, Key=key, VersionId=v["VersionId"])
-                    deleted += 1
+        for blob in bucket_obj.list_blobs(prefix=key, versions=True):
+            if blob.name == key:
+                bucket_obj.delete_blob(key, generation=int(blob.generation))
+                deleted += 1
 
     await db.execute(
         update(AdminBackupRun)
@@ -375,21 +354,30 @@ async def delete_backup(db: AsyncSession, key: str, version_id: str | None = Non
         .values(status="deleted", finished_at=datetime.now(timezone.utc))
     )
     await db.commit()
-    logger.info("Deleted backup s3://%s/%s (%d versions)", bucket, key, deleted)
+    logger.info("Deleted backup gs://%s/%s (%d versions)", bucket, key, deleted)
     return {"key": key, "deleted_versions": deleted}
 
 
 async def download_url(db: AsyncSession, key: str, version_id: str | None = None) -> str:
+    """Authenticated proxy URL: works with ADC (no key, no signBlob permission)."""
+    key = _validated_backup_key(key)
+    params = {"key": key}
+    if version_id and version_id != "null":
+        params["version_id"] = version_id
+    return f"/api/v1/admin/backups/content?{urlencode(params)}"
+
+
+async def download_backup_bytes(
+    db: AsyncSession, key: str, version_id: str | None = None
+) -> tuple[bytes, str]:
+    """Read the backup object via the admin-authenticated proxy route."""
     key = _validated_backup_key(key)
     cfg = await _get_config_row(db)
-    bucket, region = _resolve_bucket_region(cfg)
-    client = _s3_client(region)
-    params = {"Bucket": bucket, "Key": key}
+    bucket = _resolve_bucket(cfg)
+    blob = _gcs_client().bucket(bucket).blob(key)
     if version_id and version_id != "null":
-        params["VersionId"] = version_id
-    return client.generate_presigned_url(
-        "get_object", Params=params, ExpiresIn=300
-    )
+        blob.generation = int(version_id)
+    return blob.download_as_bytes(), key.rsplit("/", 1)[-1]
 
 
 # ---------------------------------------------------------------------------

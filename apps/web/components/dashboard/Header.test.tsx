@@ -101,12 +101,9 @@ afterEach(() => {
 describe("Header account menu and IA links", () => {
   it("shows the identity profile link and preferences, without duplicate Team/Settings rows", async () => {
     render(<Header />);
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /Approvals/ })).toHaveAttribute(
-        "href",
-        "/dashboard/customers?tab=inbox&view=approvals&approval=needs-approval",
-      ),
-    );
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: /Approvals/ })).not.toBeInTheDocument();
+    });
 
     const identity = await openAccountMenu();
     expect(identity).toHaveAttribute(
@@ -171,11 +168,12 @@ describe("Header global entry points", () => {
     expect(within(arCrumb).getByText(ar.ia.sections.settings)).toBeInTheDocument();
   });
 
-  it("shows pending approval count and opens the profile menu only once", async () => {
+  it("keeps Approvals out of the main header and opens the profile menu only once", async () => {
     render(<Header />);
-    await waitFor(() =>
-      expect(screen.getByRole("link", { name: /2 pending approval/ })).toBeInTheDocument(),
-    );
+    await waitFor(() => {
+      expect(screen.queryByRole("link", { name: /pending approval/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /Approvals/ })).not.toBeInTheDocument();
+    });
     const menuButton = screen.getByRole("button", { name: en.account.menu });
     expect(menuButton).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(menuButton);

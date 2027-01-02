@@ -30,7 +30,7 @@ code:
 | ID | What still needs the server / operator | Where |
 |----|----------------------------------------|-------|
 | DEPLOY-1-SERVER | Provision production host(s) and DNS (`api.sayvors.com`, `app.sayvors.com`, `admin.sayvors.com`) + TLS; create `.env.production` on the host from `deploy/env.production.example` with real values; configure GitHub `production` environment required reviewers; run `promote-production.yml` to get the immutable digest; deploy `docker-compose.production.yml` with `SAYVORS_API_IMAGE`; run smoke checks and one rollback drill. | `docs/operations/production-deploy.md`, `.github/workflows/promote-production.yml`, `docker-compose.production.yml`, `deploy/Caddyfile.production` |
-| DEPLOY-2-SERVER | Create a private versioned `S3_BACKUP_BUCKET` separate from docs/media, with IAM/lifecycle/permissions; set it in `.env.production`; apply migration `20261231310200_default_backup_enabled.py` (scheduled backups now default on); confirm the first scheduled admin backup lands; run a real restore rehearsal into a scratch DB with `RESTORE_CONFIRM=drop-and-restore`; schedule `scripts/uploads_backup.py` on the host. | `scripts/db_backup.py`, `scripts/db_restore.py`, `scripts/uploads_backup.py`, `admin/backup.py:117-175` |
+| DEPLOY-2-SERVER | Create a private versioned `GCS_BACKUP_BUCKET` separate from docs/media; grant the VM service account `Storage Object Admin` (ADC, no JSON key) and set the bucket in `.env.production`; apply migration `20261231310200_default_backup_enabled.py` (scheduled backups now default on); confirm the first scheduled admin backup lands; run a real restore rehearsal into a scratch DB with `RESTORE_CONFIRM=drop-and-restore`; schedule `scripts/uploads_backup.py` on the host. | `scripts/db_backup.py`, `scripts/db_restore.py`, `scripts/uploads_backup.py`, `admin/backup.py` |
 | DEPLOY-3-SERVER | Put a non-empty real `ALERT_WEBHOOK_SECRET` (32+ random chars) and `UVICORN_WORKERS` in the server `.env.prod` / `.env.production`; recreate api/worker/alertmanager; confirm `/tmp/am/webhook-secret` is non-empty inside Alertmanager and send a synthetic firing alert that reaches the admin bell/ops email. Compose now passes `.env.prod`/`.env.production` via `env_file` and escapes `$${UVICORN_WORKERS}`; the real value still lives only on the server. | `docker-compose.prod.yml`, `docker-compose.production.yml`, `docs/operations/alerting.md` |
 | DEPLOY-4-SERVER | Store `CHANNEL_ENCRYPTION_KEY` in AWS Secrets Manager / offline vault (off-host escrow) and prove a second operator can retrieve it; verify recovery using the escrowed key against a restored DB; create off-host uploads backups (schedule `uploads_backup.py`, IAM for the `uploads/` prefix) and verify a restore; uploads volume is now mounted on the worker in both compose files. | `scripts/uploads_backup.py`, `docs/operations/production-deploy.md`, `deploy/env.production.example` |
 
@@ -90,7 +90,7 @@ With 6–8 GB, you have plenty of headroom for: 100k+ active sessions, rate-limi
 
 | Item | Why it can't be done now | What to do later |
 |------|-------------------------|------------------|
-| S3 buckets for uploads | `S3_DOCS_BUCKET` empty; uploads go to local Docker volume | Set `S3_DOCS_BUCKET` + `S3_MEDIA_BUCKET`, private docs in separate bucket |
+| GCS buckets for uploads | `GCS_PRIVATE_BUCKET` empty; uploads go to local Docker volume | Set `GCS_PUBLIC_BUCKET` + `GCS_PRIVATE_BUCKET` (+ `GCS_BACKUP_BUCKET`), attach a VM service account with `Storage Object Admin` |
 
 ## Compute HA
 
@@ -116,7 +116,7 @@ infrastructure and two decisions:
 
 | Item | Why it can't be done now | What to do later |
 |------|-------------------------|------------------|
-| RDS PITR ≥ 7 days + restore rehearsal | AWS console config | Verify PITR on; rehearse restore using `RESTORE_CONFIRM=drop-and-restore` and a scratch DB; confirm `S3_BACKUP_BUCKET` is separate and the default-on schedule fires. |
+| RDS PITR ≥ 7 days + restore rehearsal | AWS console config | Verify PITR on; rehearse restore using `RESTORE_CONFIRM=drop-and-restore` and a scratch DB; confirm `GCS_BACKUP_BUCKET` is separate and the default-on schedule fires. |
 | Grafana/CloudWatch dashboards | Need `/metrics` endpoint (just added) + Prometheus target | Hook Prometheus to `/metrics`, build dashboards |
 | Off-host uploads backup + key escrow (DEPLOY-4) | Ops/secret store | Schedule `scripts/uploads_backup.py` to the private backup bucket; store `CHANNEL_ENCRYPTION_KEY` in AWS Secrets Manager / offline vault and verify recovery. |
 

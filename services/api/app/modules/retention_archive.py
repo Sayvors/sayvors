@@ -5,8 +5,9 @@ worth keeping because it records *how* an answer was made — the tool call, the
 selected strategy, the retrieved offer and the generated text. That is the
 format a tool-using model needs if we ever fine-tune one.
 
-Archive objects are private: a dedicated S3_ARCHIVE_BUCKET, never the public
-media bucket. Reviewer names are dropped (personal data); review text is kept
+Archive objects are private: a dedicated GCS_ARCHIVE_BUCKET (falling back to
+GCS_PRIVATE_BUCKET), never the media bucket. Reviewer names are dropped
+(personal data); review text is kept
 because it is the model's input. Failures are loud — the caller must not delete
 rows it failed to archive.
 """
@@ -85,9 +86,9 @@ async def archive_rows(
     kind: str,
     rows: list[Any],
     trigger: str,
-    s3_put,
+    object_put,
 ) -> RetentionRun:
-    """Upload one batch, record the run, return it. Raises on S3 failure."""
+    """Upload one batch, record the run, return it. Raises on GCS failure."""
     data, count = format_archive(kind, rows)
     key = archive_key(kind)
     started = datetime.now(timezone.utc)
@@ -98,7 +99,7 @@ async def archive_rows(
     )
     db.add(run)
     try:
-        s3_put("archive", key, data, "application/gzip")
+        object_put("archive", key, data, "application/gzip")
     except Exception as e:  # noqa: BLE001 - surface it so the caller won't delete
         run.status = "failed"
         run.error = str(e)[:500]

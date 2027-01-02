@@ -121,10 +121,10 @@ def test_backup_script_streams_without_memory_pipe(monkeypatch, tmp_path):
 
 
 def test_backup_bucket_prefers_dedicated_backup_bucket(monkeypatch):
-    monkeypatch.delenv("S3_BACKUP_BUCKET", raising=False)
-    monkeypatch.setattr(backup_mod.settings, "S3_DOCS_BUCKET", "docs-bucket")
-    assert backup_mod._backup_bucket() == "docs-bucket"
-    monkeypatch.setenv("S3_BACKUP_BUCKET", "backup-bucket")
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
+    monkeypatch.setattr(backup_mod.settings, "GCS_PRIVATE_BUCKET", "private-bucket")
+    assert backup_mod._backup_bucket() == "private-bucket"
+    monkeypatch.setenv("GCS_BACKUP_BUCKET", "backup-bucket")
     assert backup_mod._backup_bucket() == "backup-bucket"
 
     class _Cfg:
@@ -164,7 +164,7 @@ def test_restore_refuses_without_confirmation_or_bad_target(monkeypatch, capsys)
     restore = _load_script("db_restore.py")
     monkeypatch.delenv("RESTORE_CONFIRM", raising=False)
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db/scratch")
-    # Both guards fire before any S3 or subprocess call.
+    # Both guards fire before any GCS or subprocess call.
     assert asyncio.run(restore.restore_once()) == 1
     assert "RESTORE_CONFIRM=drop-and-restore" in capsys.readouterr().err
 
@@ -191,18 +191,17 @@ def test_uploads_backup_archive_and_bucket_preference(monkeypatch, tmp_path):
         member = next(n for n in names if n.endswith("doc.txt"))
         assert archive.extractfile(member).read() == b"private doc"
 
-    monkeypatch.delenv("S3_BACKUP_BUCKET", raising=False)
-    monkeypatch.setenv("S3_DOCS_BUCKET", "docs-bucket")
-    monkeypatch.setenv("AWS_S3_BUCKET", "aws-bucket")
-    assert uploads._backup_bucket() == "docs-bucket"
-    monkeypatch.setenv("S3_BACKUP_BUCKET", "backup-bucket")
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
+    monkeypatch.setenv("GCS_PRIVATE_BUCKET", "private-bucket")
+    assert uploads._backup_bucket() == "private-bucket"
+    monkeypatch.setenv("GCS_BACKUP_BUCKET", "backup-bucket")
     assert uploads._backup_bucket() == "backup-bucket"
 
 
 def test_uploads_backup_rejects_missing_directory(monkeypatch, tmp_path, capsys):
     uploads = _load_script("uploads_backup.py")
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "missing"))
-    monkeypatch.setenv("S3_BACKUP_BUCKET", "backup-bucket")
+    monkeypatch.setenv("GCS_BACKUP_BUCKET", "backup-bucket")
     assert asyncio.run(uploads.backup_once()) == 1
     assert "uploads directory does not exist" in capsys.readouterr().err
 
@@ -253,7 +252,7 @@ def test_production_caddy_and_env_template():
         "TRUSTED_PROXIES=",
         "DB_MAX_CONNECTIONS=",
         "DATABASE_READER_URL=",
-        "S3_BACKUP_BUCKET=",
+        "GCS_BACKUP_BUCKET=",
         "ALERT_WEBHOOK_SECRET=",
         "GOOGLE_PUBSUB_PUSH_AUDIENCE=",
         "UVICORN_WORKERS=",

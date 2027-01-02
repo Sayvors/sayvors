@@ -21,10 +21,14 @@ import GoogleQuestionsCard from "@/components/dashboard/GoogleQuestionsCard";
 import { ALL_BRANCHES, groupValue, parseGroupValue, useLocationGroups } from "@/lib/location-groups";
 import { isReplyLive } from "@/lib/reply-status";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { getEntitlements } from "@/lib/api-billing";
+import { isPilotFeature } from "@/lib/pilot-pricing";
 import ReviewSummaryCards, { type ReviewSliceKey } from "@/components/reviews/ReviewSummaryCards";
 import ReviewSliceView from "@/components/reviews/ReviewSliceView";
 import { countSlices, matchesSlice } from "@/components/reviews/review-slices";
+import { basisLabel, reviewsInWindow } from "@/components/reviews/intelligence-window";
 import type { Dict } from "@/lib/i18n/en";
+import HeatLegend, { heatCell } from "./HeatLegend";
 
 type IntelDict = Dict["reviews"]["intel"];
 type InsightDict = Dict["reviews"]["insight"];
@@ -145,6 +149,11 @@ function ReviewsInner() {
     queryKey: ["channels", "google-import-latest"],
     queryFn: () =>
       apiFetch("/api/v1/channels/google/import-sessions/latest").catch(() => null),
+    staleTime: 60_000,
+  });
+  const entitlementsQuery = useQuery({
+    queryKey: queryKeys.billing.entitlements(),
+    queryFn: getEntitlements,
     staleTime: 60_000,
   });
   const scopeDays = (
@@ -400,7 +409,12 @@ function ReviewsInner() {
 
   const active = view.kind === "detail" ? reviews.find((r) => r.id === view.id) ?? null : null;
   const starGroup = view.kind === "star" ? live.filter((r) => r.rating === view.stars) : [];
-  const intelligence = useMemo(() => buildIntelligence(live, { hx: rv.intel, fmt, fmtRating }), [live, rv.intel, fmt, fmtRating]);
+  // Analysis interval. Presets scope the review set and the LLM run.
+  const [intelDays, setIntelDays] = useState(90);
+  // The stored AI report is scoped to `intelDays`; scope the local tables and
+  // heuristic cards to that same window so their counts agree in period.
+  const intelReviews = useMemo(() => reviewsInWindow(live, intelDays), [live, intelDays]);
+  const intelligence = useMemo(() => buildIntelligence(intelReviews, { hx: rv.intel, fmt, fmtRating }), [intelReviews, rv.intel, fmt, fmtRating]);
 
   // Stored intelligence (analyze once, serve from DB; re-run on demand).
   const [intelOverride, setIntelOverride] = useState<{
@@ -409,8 +423,6 @@ function ReviewsInner() {
     heldOut: HeldOutCounts | null;
   } | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
-  // Analysis interval. Presets scope the review set and the LLM run.
-  const [intelDays, setIntelDays] = useState(90);
 
   const intelInterval = useMemo(() => {
     const labels: Record<number, string> = { 7: ra.last7, 30: ra.last30, 90: ra.last90, 365: ra.last12 };
@@ -1183,6 +1195,7 @@ function ReviewsInner() {
                     {/* Ask for reviews lives in the Review requests tab; this is
                         a shortcut to the canonical surface instead of a
                         duplicated copy of its components. */}
+                    {entitlementsQuery.data?.features?.review_requests === true && (
                     <Link
                       href="/dashboard/growth?tab=reviewRequests"
                       className="block w-full rounded-[8px] border border-ink/[0.06] bg-white p-4 text-left transition hover:border-deep-violet/25 hover:bg-deep-violet/[0.02] dark:border-fog/[0.06] dark:bg-ink"
@@ -1197,12 +1210,20 @@ function ReviewsInner() {
                           </svg>
                         </span>
                         <div className="min-w-0">
-                          <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.askTitle}</h3>
+                          <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink dark:text-fog">
+                            <span>{rv.stats.askTitle}</span>
+                            {isPilotFeature("review_requests") && (
+                              <span className="inline-flex shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                {t.dashboard.plans.inPilot}
+                              </span>
+                            )}
+                          </h3>
                           <p className="text-[11px] leading-snug text-ink/65">{rv.stats.askBody}</p>
                         </div>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="ml-auto h-3.5 w-3.5 shrink-0 text-ink/65"><path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                       </div>
                     </Link>
+                    )}
                     <div className="rounded-[8px] border border-ink/[0.06] bg-white p-4 dark:border-fog/[0.06] dark:bg-ink">
                       <h3 className="text-[13px] font-semibold text-ink dark:text-fog">{rv.stats.trend}</h3>
                       <p className="text-[11px] text-ink/65">{fill(rv.stats.trendSub, { this: fmt(analytics.thisMonth), last: fmt(analytics.lastMonth) })}</p>
@@ -1245,7 +1266,7 @@ function ReviewsInner() {
                 <div className="flex items-start gap-3 px-4 pt-4">
                   <ReviewAvatar name={active.reviewer} photoUrl={active.reviewerPhoto} />
                   <div className="min-w-0 flex-1">
-                    <h2 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
+                    <h2 dir="auto" className="block w-fit max-w-full truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
                       <span className="inline-flex items-center gap-1">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3.5 w-3.5">
@@ -2391,24 +2412,6 @@ const PERIOD_PRESETS = [
  * green. Intensity is relative to the busiest cell in the table so small
  * accounts still get a readable spread, and the legend states that.
  */
-const HEAT_STEPS = [
-  { label: "0", sample: "0", cls: "bg-[#F8F9FA] text-[#5F6368] ring-1 ring-[#E8EAED]" },
-  { label: "few", sample: "1", cls: "bg-[#3D1D6E]/10 text-[#3D1D6E]" },
-  { label: "some", sample: "3", cls: "bg-[#3D1D6E]/30 text-[#14101F]" },
-  { label: "many", sample: "6", cls: "bg-[#B0338A] text-white" },
-  { label: "most", sample: "9+", cls: "bg-[#3D1D6E] text-white" },
-];
-
-function heatCell(value: number, max: number): { cls: string } {
-  if (value <= 0) return { cls: HEAT_STEPS[0].cls };
-  // Relative thresholds so a table whose busiest cell is 2 is still readable.
-  const ratio = max > 0 ? value / max : 0;
-  if (ratio > 0.66) return { cls: HEAT_STEPS[4].cls };
-  if (ratio > 0.33) return { cls: HEAT_STEPS[3].cls };
-  if (ratio > 0.15) return { cls: HEAT_STEPS[2].cls };
-  return { cls: HEAT_STEPS[1].cls };
-}
-
 function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, aiLoading, analyzing, onAnalyze, onBack, onOpenStar, intelDays, intelInterval, setIntelDays }: {
   intelligence: Intelligence; total: number; locationName: string;
   aiMeta: { source: string; model: string | null; ragUsed: boolean; analyzedAt: string | null; stale: boolean; newCount: number; heldOut: HeldOutCounts | null } | null;
@@ -2428,8 +2431,6 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const fmtRating = (n: number) =>
     n.toLocaleString(dateLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const periodName = (d: number) => d === 7 ? ih.p7 : d === 30 ? ih.p30 : d === 90 ? ih.p90 : ih.p365;
-  const heatWord = (label: string) =>
-    label === "0" ? label : ih.heat[label as keyof typeof ih.heat] ?? label;
   const isAI = aiMeta?.source === "ai";
   const isLoading = aiLoading || analyzing;
 
@@ -2444,6 +2445,12 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
   const analyzedLabel = aiMeta?.analyzedAt
     ? `${new Date(aiMeta.analyzedAt).toLocaleString(dateLocale)}${aiMeta.stale ? fill(ih.analyzedStale, { n: fmt(aiMeta.newCount) }) : ih.analyzedFresh}`
     : null;
+  // Both the cards and the drivers table state the same review window and
+  // review count, so any keyword-vs-AI theme difference is explicit.
+  const basisPeriod = periodName(intelDays);
+  const basisCount = fmt(i.ratingDistribution.reduce((sum, row) => sum + row.count, 0));
+  const cardsBasis = basisLabel(ih, { isAI, period: basisPeriod, count: basisCount });
+  const driversBasis = basisLabel(ih, { isAI: false, period: basisPeriod, count: basisCount });
 
   // Derived business impact
   const atRiskPct = total ? Math.round(((i.dislike.reduce((a, b) => a + b.mentions, 0) / Math.max(1, total)) * 100)) : 0;
@@ -2780,6 +2787,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       </div>
 
       {/* LOVE / DISLIKE — balanced, actionable */}
+      <p className="mt-4 text-[11px] text-[#5F6368]">{cardsBasis}</p>
       <div className="grid gap-3 lg:grid-cols-2">
         <section className="rounded-lg border border-[#DADCE0] bg-white p-5">
           <h3 className="flex items-center gap-2 text-[14px] font-medium text-[#202124]">
@@ -2826,6 +2834,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
       <div className="rounded-lg border border-[#DADCE0] bg-white p-5">
         <h3 className="text-[14px] font-medium text-[#202124]">{ih.driversTitle}</h3>
         <p className="text-[12px] text-[#5F6368]">{ih.driversSub}</p>
+        <p className="mt-1 text-[11px] text-[#5F6368]">{driversBasis}</p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[520px] text-[12px]">
             <thead>
@@ -2870,21 +2879,7 @@ function IntelligencePage({ intelligence: intel, total, locationName, aiMeta, ai
           </table>
         </div>
         {/* INTENSITY SCALE — the legend makes the shading readable */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-[#E8EAED] pt-3 text-[11px] text-[#5F6368]">
-          <span className="font-medium text-[#202124]">{ih.scale}</span>
-          <span className="text-[#5F6368]">{ih.scaleHint}</span>
-          <span className="flex items-center gap-1.5">
-            {HEAT_STEPS.map((s) => (
-              <span key={s.label} className="flex items-center gap-1">
-                <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-medium tabular-nums ${s.cls}`}>
-                  {s.sample === "9+" ? s.sample : heatWord(s.label)}
-                </span>
-                <span className="text-[#5F6368]">{heatWord(s.label)}</span>
-              </span>
-            ))}
-          </span>
-          <span className="text-[#B42318]">{ih.redNote}</span>
-        </div>
+        <HeatLegend copy={ih} />
       </div>
 
       {/* OPPORTUNITIES + STRENGTHS */}

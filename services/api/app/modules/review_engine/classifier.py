@@ -124,8 +124,28 @@ async def classify_review(
             raw["subcategory"] = sub[0]
         else:
             raw["subcategory"] = "other"
+        # Rating is a strong sentiment signal. A 4-5★ review should not be
+        # tagged neutral/mixed unless there is a real complaint/refund/problem;
+        # and it must never open a ticket just because an LLM over-classified it.
+        if rating >= 4 and raw["sentiment"] == "mixed" and direction not in {
+            "complaint", "request_refund", "report_problem", "request_change"
+        }:
+            raw["sentiment"] = "positive"
+        if rating >= 4 and direction not in {"complaint", "request_refund"}:
+            raw["needs_attention"] = False
+            if raw["priority"] in {"urgent", "high"}:
+                raw["priority"] = "normal"
         # Tag needs attention by priority is done by clamp
-        return clamp_classification(raw, sub)
+        result = clamp_classification(raw, sub)
+        # Clamp can force needs_attention for negative/high priority; for 4-5★
+        # praise (no complaint/refund) keep it non-actionable.
+        if rating >= 4 and direction not in {"complaint", "request_refund"}:
+            result.needs_attention = False
+            if result.sentiment != "positive" and direction in {"praise", "ask_question", "information_request"}:
+                result.sentiment = "positive"
+            if result.priority in {"urgent", "high"}:
+                result.priority = "normal"
+        return result
     except Exception as e:
         logger.warning("classify_review: LLM failed: %s — using rule fallback", e)
 
@@ -145,4 +165,19 @@ async def classify_review(
         "subcategory_detail": getattr(analysis, "customer_request", None),
         "summary": None,
     }
-    return clamp_classification(raw, sub)
+    if rating >= 4 and raw["sentiment"] == "mixed" and direction not in {
+        "complaint", "request_refund", "report_problem", "request_change"
+    }:
+        raw["sentiment"] = "positive"
+    if rating >= 4 and direction not in {"complaint", "request_refund"}:
+        raw["needs_attention"] = False
+        if raw["priority"] in {"urgent", "high"}:
+            raw["priority"] = "normal"
+    result = clamp_classification(raw, sub)
+    if rating >= 4 and direction not in {"complaint", "request_refund"}:
+        result.needs_attention = False
+        if result.sentiment != "positive" and direction in {"praise", "ask_question", "information_request"}:
+            result.sentiment = "positive"
+        if result.priority in {"urgent", "high"}:
+            result.priority = "normal"
+    return result

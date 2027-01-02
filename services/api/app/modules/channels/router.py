@@ -297,6 +297,22 @@ async def get_channel_by_id(
     return _channel_response(channel, status, verified)
 
 
+async def _sync_guard_after_disconnect(
+    db: AsyncSession, tenant_id: str
+) -> None:
+    """Remove disconnected locations from Guard's official-place whitelist."""
+    try:
+        from ..guard.brand_protection import ensure_brand
+
+        await ensure_brand(db, tenant_id)
+    except Exception as exc:  # noqa: BLE001 - disconnect must not fail on Guard
+        logger.warning(
+            "Guard whitelist sync after disconnect failed tenant=%s: %s",
+            str(tenant_id)[:8],
+            exc,
+        )
+
+
 @router.post("/google/disconnect")
 async def disconnect_google(
     ctx: TenantContext = Depends(require_perm("channels.remove")),
@@ -344,6 +360,7 @@ async def disconnect_google(
     from ..profile.facts_store import rebuild_facts_safe
 
     await rebuild_facts_safe(db, uid)
+    await _sync_guard_after_disconnect(db, uid)
     return {"disconnected": len(channels)}
 
 
@@ -499,6 +516,7 @@ async def disconnect_channel(
         channel.refresh_token = None
         channel.token_expires_at = None
         await db.commit()
+        await _sync_guard_after_disconnect(db, tenant_id_of(ctx.user))
         return
     deleted = await delete_channel(channel_id, ctx.user, db)
     if not deleted:
@@ -771,6 +789,27 @@ async def publish_google_import_session(
             item_ids=body.item_ids,
             publish_all=bool(body.all),
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return await _import_session_out(db, session)
+
+
+@router.post(
+    "/google/import-sessions/{session_id}/finish",
+    response_model=ConnectImportSessionOut,
+)
+async def finish_google_import_session(
+    session_id: str,
+    ctx: TenantContext = Depends(require_perm("channels.edit")),
+    db: AsyncSession = Depends(get_db),
+):
+    from .connect_import import finish_import, get_session
+
+    session = await get_session(db, tenant_id_of(ctx.user), session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Import session not found")
+    try:
+        session = await finish_import(db, session)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return await _import_session_out(db, session)

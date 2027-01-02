@@ -190,6 +190,9 @@ export default function TopUpPage() {
                 {fmtNum(Math.round(balanceCredits), locale)}
                 <span className="ml-1 text-[11px] font-semibold text-ink/65 dark:text-fog/65">SC</span>
               </p>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-ink/65 dark:text-fog/65">
+                {t.dashboard.billing.scNote}
+              </p>
             </div>
           </div>
           <div className="rounded-[8px] border border-ink/[0.07] bg-white p-4 dark:border-fog/[0.08] dark:bg-ink/60">

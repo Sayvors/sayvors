@@ -168,9 +168,9 @@ everything else is config or docs.
 
 | # | Check | Type | Status |
 |---|-------|------|--------|
-| G-1 | **Backup scripts off S3-only** | Code | ⬜ Open — `scripts/db_backup.py` / `db_restore.py` import `boto3` and require `S3_DOCS_BUCKET`; on GCP the nightly backup silently stops. Add a GCS backend (`google-cloud-storage` is already a dependency) or a pluggable uploader. |
-| G-2 | **Remove the duplicate S3 adapter** | Code | ⬜ Open — `integrations/storage/s3.py` (repo root) and `services/api/integrations/storage/s3.py` both exist and differ by ~540 lines; the effective adapter depends on the launch directory. Keep the `services/api/` one. |
-| G-3 | **GCS storage config** | Config | ✅ Supported — `GCS_PUBLIC_BUCKET` / `GCS_PRIVATE_BUCKET` + `GOOGLE_APPLICATION_CREDENTIALS`; clear the `S3_*` vars so GCS wins. No code change. |
+| G-1 | **Backup scripts on GCS** | Code | ✅ Done — `scripts/db_backup.py`, `db_restore.py`, `uploads_backup.py` and `app/modules/admin/backup.py` use `google-cloud-storage` via ADC; `boto3` removed from `pyproject.toml`/`uv.lock`. |
+| G-2 | **Remove the S3 adapter** | Code | ✅ Done — `integrations/storage/s3.py` deleted; all runtime storage goes through `app/core/storage.py` (GCS + local fallback). |
+| G-3 | **GCS storage config** | Config | ✅ Done — `GCS_PUBLIC_BUCKET` / `GCS_PRIVATE_BUCKET` (+ optional `GCS_BACKUP_BUCKET`, `GCS_ARCHIVE_BUCKET`) via ADC; no JSON key or env-var precedence. |
 | G-4 | **Cloud SQL for PostgreSQL** | Infra | ⬜ Open — enable `pgvector`, confirm the tier's `max_connections` before reusing `DB_POOL_SIZE`, point `DATABASE_URL` at the instance (Cloud SQL connector or TLS). |
 | G-5 | **Memorystore for Redis** | Infra | ⬜ Open — set `maxmemory-policy=noeviction`, size 1–2 GB, point `REDIS_URL` at it. No `CONFIG SET` at runtime. |
 | G-6 | **Kafka** | Infra | ⬜ Open — Cloud Run cannot host the compose sidecars; a lift-and-shift Compute Engine VM keeps the current topology, otherwise use a managed Kafka and set `KAFKA_BOOTSTRAP_SERVERS`. |
@@ -218,9 +218,10 @@ REDIS_URL=rediss://<elasticache-endpoint>:6379/0   # rediss = TLS to Redis
 KAFKA_BOOTSTRAP_SERVERS=<broker1:9092,broker2:9092,broker3:9092>
 KAFKA_AUTO_CREATE_TOPICS_ENABLE=false
 
-# S3
-S3_DOCS_BUCKET=sayvors-docs-prod
-S3_MEDIA_BUCKET=sayvors-media-prod
+# GCS (ADC — no JSON key)
+GCS_PUBLIC_BUCKET=sayvors-media-prod
+GCS_PRIVATE_BUCKET=sayvors-private-prod
+GCS_BACKUP_BUCKET=sayvors-backups-prod
 
 # Observability
 GLITCHTIP_DSN=<your-sentry-dsn>

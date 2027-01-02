@@ -35,6 +35,9 @@ vi.mock("@/lib/api-analytics", () => ({
   verifyPostedReplies: vi.fn(async () => ({ healed: 0 })),
 }));
 vi.mock("@/lib/api-rag", () => ({ apiFetch: api.apiFetch }));
+vi.mock("@/lib/api-billing", () => ({
+  getEntitlements: vi.fn(async () => ({ features: { review_requests: true } })),
+}));
 vi.mock("@/components/LogoLoader", () => ({
   default: () => <div data-testid="logo-loader" />,
 }));

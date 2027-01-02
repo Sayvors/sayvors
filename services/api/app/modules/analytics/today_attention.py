@@ -78,17 +78,34 @@ async def compute_attention_rows(db, user_id: str) -> list[dict[str, Any]]:
             "/dashboard/approvals?type=reviews",
             drafts, order=0)
 
-        failed = (
+        # Split failures: empty reply_text means the draft was never written
+        # (e.g. AI credit ran out); a non-empty reply_text means the draft
+        # exists but publishing to Google failed. (P16)
+        failed_drafts = (
             await db.execute(
                 select(func.count(ReviewReply.id)).where(
                     ReviewReply.channel_id.in_(channel_ids),
                     ReviewReply.status == "failed",
+                    (ReviewReply.reply_text.is_(None) | (func.length(func.trim(ReviewReply.reply_text)) == 0)),
                 )
             )
         ).scalar() or 0
-        add("failed", "failed", "high", "Replies are not drafted or published",
-            "/dashboard/approvals?type=reviews",
-            failed, order=1)
+        failed_publish = (
+            await db.execute(
+                select(func.count(ReviewReply.id)).where(
+                    ReviewReply.channel_id.in_(channel_ids),
+                    ReviewReply.status == "failed",
+                    ReviewReply.reply_text.is_not(None),
+                    func.length(func.trim(ReviewReply.reply_text)) > 0,
+                )
+            )
+        ).scalar() or 0
+        add("failed_drafts", "failed", "high", "Drafts could not be written",
+            "/dashboard/customers?tab=inbox&view=approvals",
+            failed_drafts, order=1)
+        add("failed_publish", "failed", "high", "Replies could not be published to Google",
+            "/dashboard/customers?tab=inbox&view=approvals",
+            failed_publish, order=2)
 
         unanswered = (
             await db.execute(

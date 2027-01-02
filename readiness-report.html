@@ -1250,11 +1250,11 @@
 <section id="gcp">
   <div class="eyebrow">§§ 6c · platform portability</div>
   <h2>Cloud portability — AWS staging → Google Cloud</h2>
-  <p><span class="chip code">Code mostly portable</span> <span class="chip warn">Docs + 2 scripts AWS-only</span>&nbsp; The staging box is EC2 + RDS + ElastiCache references, but the <em>image</em> is plain Docker and the <em>runtime</em> is URL-configured. Moving to Google Cloud is a deployment project, not a rewrite — except for the backup scripts (boto3/S3 only) and the AWS-specific prose in the security docs.</p>
+  <p><span class="chip ok">S3 removed — GCS/ADC only</span>&nbsp; The staging box still uses EC2 + RDS + ElastiCache, but the <em>image</em> is plain Docker and the <em>runtime</em> is URL-configured. All runtime storage and backup paths now use Google Cloud Storage via Application Default Credentials (no JSON key, no public bucket); see <code>docs/operations/google-cloud-setup.md</code>. Older AWS-specific prose in historical audit/security docs remains for reference.</p>
 
   <h3>Already portable — no change</h3>
   <ul>
-    <li><strong>Object storage:</strong> GCS is a first-class backend. <code>app/core/storage.py</code> prefers S3 when <code>S3_*</code> is set, else <code>GCS_PUBLIC_BUCKET</code>/<code>GCS_PRIVATE_BUCKET</code> via <code>GOOGLE_APPLICATION_CREDENTIALS</code>, else local disk. Moving = clear the S3 vars, set the GCS ones.</li>
+    <li><strong>Object storage:</strong> <code>app/core/storage.py</code> uses <code>GCS_PUBLIC_BUCKET</code>/<code>GCS_PRIVATE_BUCKET</code> (plus optional <code>GCS_ARCHIVE_BUCKET</code>, <code>GCS_BACKUP_BUCKET</code>) via ADC, else local disk. Media is served through <code>/media-files</code> and private docs/backups through authenticated API routes — no <code>allUsers</code> binding or key file.</li>
     <li><strong>Container image:</strong> <code>services/api/Dockerfile</code> + GHCR; no AWS SDK in the build. The web app is <code>output: "standalone"</code>, so Cloud Run/GKE works unchanged.</li>
     <li><strong>Postgres / Redis / Kafka:</strong> plain URLs (<code>DATABASE_URL</code>, <code>REDIS_URL</code>, <code>KAFKA_BOOTSTRAP_SERVERS</code>). Cloud SQL, Memorystore and Managed Kafka are drop-in.</li>
     <li><strong>Metrics:</strong> Prometheus <code>/metrics</code>; Google Managed Prometheus scrapes the same endpoint.</li>
@@ -1265,24 +1265,24 @@
 
   <h3>Must change before the move</h3>
   <div class="scroll"><table>
-    <tr><th>Item</th><th>Type</th><th>Why it breaks on GCP</th><th>Action</th></tr>
+    <tr><th>Item</th><th>Type</th><th>Why it breaks on GCP / was AWS-only</th><th>Action / status</th></tr>
     <tr>
-      <td><strong><code>scripts/db_backup.py</code> / <code>db_restore.py</code></strong></td>
+      <td><strong><code>scripts/db_backup.py</code> / <code>db_restore.py</code> / <code>uploads_backup.py</code></strong></td>
       <td><span class="chip code">Code</span></td>
-      <td>boto3 + <code>S3_DOCS_BUCKET</code> only. On GCP they fail at the first upload — the backup story (OPS-1) silently stops working.</td>
-      <td>Add a GCS backend using the already-installed <code>google-cloud-storage</code> (or make the uploader pluggable); keep S3 as the AWS path.</td>
+      <td>Were boto3 + <code>S3_DOCS_BUCKET</code> only, failing at the first upload on GCP.</td>
+      <td><span class="chip ok">Done</span> — ported to GCS/ADC; downloads use the authenticated <code>/api/v1/admin/backups/content</code> proxy.</td>
     </tr>
     <tr>
-      <td><strong>Duplicate S3 adapter</strong></td>
+      <td><strong>S3 adapter and <code>boto3</code></strong></td>
       <td><span class="chip code">Code</span></td>
-      <td>Both <code>integrations/storage/s3.py</code> (repo root) and <code>services/api/integrations/storage/s3.py</code> exist and differ by ~540 lines. Whichever is on <code>sys.path</code> first wins, so the storage behaviour depends on the launch directory.</td>
-      <td>Delete the stale copy and keep the one under <code>services/api/</code>; add an import test that pins it.</td>
+      <td>Old S3-only adapter and <code>boto3</code> dependency.</td>
+      <td><span class="chip ok">Done</span> — deleted <code>integrations/storage/s3.py</code>, S3 config/backend branches and <code>boto3</code>.</td>
     </tr>
     <tr>
       <td><strong><code>deploy/env.prod.example</code></strong></td>
       <td><span class="chip config">Config</span></td>
-      <td>RDS endpoint, EC2 instance-profile/IAM wording, real S3 bucket + <code>amazonaws.com</code> public base. GCS vars exist but are commented out.</td>
-      <td>Add a Cloud SQL + Memorystore + GCS example block and a <code>sslmode</code> note; keep the S3 block for AWS.</td>
+      <td>Still describes the RDS endpoint and EC2 instance-profile setup; the storage block is now GCS/ADC only.</td>
+      <td>Cloud SQL + Memorystore + GCS/ADC example and <code>sslmode</code> note in <code>docs/operations/google-cloud-setup.md</code>; flip the RDS/EC2 values at cutover.</td>
     </tr>
     <tr>
       <td><strong><code>app/database.py</code> pool comment</strong></td>

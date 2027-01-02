@@ -519,6 +519,11 @@ export default function BillingPage() {
                       : fmtMoney(budget.balance_dollars, locale)
                     : "—"}
                 </p>
+                {HIDE_PRICING && (
+                  <p className="mt-1.5 max-w-xs text-[11px] leading-relaxed text-white/60">
+                    {b.scNote}
+                  </p>
+                )}
                 {lowBalance ? (
                   <p className="mt-2 text-[12px] font-bold text-amber-300">
                     {b.lowBalance}

@@ -9,6 +9,7 @@ import pytest
 from app.modules.billing.budget import RESERVE_CENTS
 from app.modules.channels.connect_import import (
     estimate_draft_cost,
+    finish_import,
     start_generation,
 )
 from app.modules.channels.models import ConnectImportItem, ConnectImportSession
@@ -93,3 +94,21 @@ async def test_estimate_reports_affordable_drafts_and_shortfall(db, user_id, cha
     assert estimate["wallet_balance_cents"] == 1000
     assert estimate["affordable_drafts"] == 1000 // RESERVE_CENTS
     assert estimate["shortfall_cents"] == 250 * RESERVE_CENTS - 1000
+
+
+@pytest.mark.asyncio
+async def test_finish_import_completes_a_ready_session_with_no_drafts(
+    db, user_id, channel_id
+):
+    """`no_drafts` leaves the session ready; finish must let it complete."""
+    session = _session(db, user_id)
+    _item(db, session, channel_id, datetime.now(timezone.utc) - timedelta(days=5))
+    await db.commit()
+    await start_generation(db, session, 0, "no_drafts")
+    assert session.status == "ready"
+
+    done = await finish_import(db, session)
+    assert done.status == "completed"
+    assert done.summary is not None
+    # Re-running finish is idempotent.
+    assert (await finish_import(db, done)).status == "completed"

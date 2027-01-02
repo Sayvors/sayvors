@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   deleteBackup,
-  downloadBackup,
+  fetchBackupBlob,
   fetchBackups,
   saveBackupConfig,
   triggerBackup,
@@ -203,7 +203,7 @@ export default function BackupsPage() {
   };
 
   const handleDelete = async (obj: BackupObject) => {
-    if (!window.confirm(`Delete backup ${obj.key.split("/").pop()}? This removes it from S3.`)) return;
+    if (!window.confirm(`Delete backup ${obj.key.split("/").pop()}? This removes it from Google Cloud Storage.`)) return;
     setError(null);
     try {
       const res = await deleteBackup(obj.key);
@@ -218,8 +218,15 @@ export default function BackupsPage() {
     setError(null);
     try {
       const latest = obj.versions.find((v) => v.is_latest) ?? obj.versions[0];
-      const url = await downloadBackup(obj.key, latest?.version_id);
-      window.open(url, "_blank", "noopener,noreferrer");
+      const blob = await fetchBackupBlob(obj.key, latest?.version_id);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = obj.key.split("/").pop() || "sayvors-db-backup.sql.gz";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Download failed.");
     }
@@ -231,7 +238,7 @@ export default function BackupsPage() {
         <div>
           <h1 className="text-[20px] font-bold text-ink">Database backups</h1>
           <p className="mt-0.5 text-[12px] text-ink/50">
-            PostgreSQL dumps to S3. Configure automatic schedule, run on demand, and manage stored backups/versions.
+            PostgreSQL dumps to a private Google Cloud Storage bucket. Configure automatic schedule, run on demand, and manage stored backups/versions.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -295,22 +302,15 @@ export default function BackupsPage() {
             />
             <p className="mt-0.5 text-[10px] text-ink/40">1h–720h (30 days)</p>
           </div>
-          <div className="sm:col-span-2 lg:col-span-1">
-            <label className="mb-1 block text-[11px] font-semibold text-ink/50">S3 bucket</label>
+          <div className="sm:col-span-2 lg:col-span-2">
+            <label className="mb-1 block text-[11px] font-semibold text-ink/50">GCS backup bucket</label>
             <input
               value={bucket}
               onChange={(e) => setBucket(e.target.value)}
               placeholder="sayvors-prod-backups-…"
               className="input-field font-mono text-[11px]"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] font-semibold text-ink/50">Region</label>
-            <input
-              value={region}
-              onChange={(e) => setRegion(e.target.value)}
-              className="input-field font-mono text-[11px]"
-            />
+            <p className="mt-0.5 text-[10px] text-ink/40">Leave empty to use GCS_BACKUP_BUCKET / GCS_PRIVATE_BUCKET from .env.</p>
           </div>
         </div>
 
@@ -336,7 +336,7 @@ export default function BackupsPage() {
           <div>
             <h2 className="text-[15px] font-bold text-ink">Backup files</h2>
             <p className="mt-0.5 text-[11.5px] text-ink/50">
-              Every attempt is recorded here; S3 object versions are listed per backup.
+              Every attempt is recorded here; GCS object generations are listed per backup.
             </p>
           </div>
           <span className="rounded-full bg-ink/[0.05] px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-ink/55">

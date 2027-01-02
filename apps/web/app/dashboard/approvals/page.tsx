@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import TablePagination from "@/components/shared/TablePagination";
 
 import { apiFetch } from "@/lib/api-rag";
 import {
@@ -14,6 +15,7 @@ import {
   type ReviewReplyDTO,
 } from "@/lib/api-analytics";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { buildReviewDecisions, type ReviewDecision } from "./review-decisions";
 
 type ApprovalStatus = "pending" | "approved" | "rejected" | "all";
 
@@ -52,7 +54,8 @@ interface ApprovalItem {
 
 interface ApprovalListResponse {
   items: ApprovalItem[];
-  next_cursor: string | null;
+  total?: number;
+  next_cursor?: string | null;
 }
 
 interface DecisionResponse {
@@ -64,21 +67,6 @@ interface DecisionResponse {
 
 /** One review needing a human decision: either an AI draft to approve or a
  *  low-confidence review that needs a reply generated or marked reviewed. */
-interface ReviewDecision {
-  review_id: string;
-  insight_id: string | null;
-  channel_id: string;
-  branch: string | null;
-  rating: number | null;
-  reviewer_name: string | null;
-  review_text: string | null;
-  draft: ReviewReplyDTO | null;
-  needs_human: boolean;
-  failed?: boolean;
-  failedReplyId?: string | null;
-  created_at: string;
-}
-
 type DecisionType = "all" | "reviews" | "needs_human" | "actions";
 
 const COPY = {
@@ -112,7 +100,7 @@ const COPY = {
     reviewGenerated: "Draft generated. Approve it to publish.",
     reviewReviewed: "Marked as reviewed.",
     loading: "Loading drafts…",
-    loadMore: "Load more",
+    paginationAria: "Approval pagination",
     empty: "No drafts match this filter.",
     loadFail: "Could not load drafts.",
     decideFail: "Could not record the decision.",
@@ -189,7 +177,7 @@ const COPY = {
     reviewGenerated: "تم إنشاء المسودة. وافق عليها للنشر.",
     reviewReviewed: "تم تحديده كمُراجَع.",
     loading: "جارٍ تحميل المسودات…",
-    loadMore: "تحميل المزيد",
+    paginationAria: "????? ??????????",
     empty: "لا توجد مسودات تطابق هذا الفلتر.",
     loadFail: "تعذّر تحميل المسودات.",
     decideFail: "تعذّر تسجيل القرار.",
@@ -390,9 +378,12 @@ export default function ApprovalsPage({
   const copy = COPY[localeKey];
   const [status, setStatus] = useState<ApprovalStatus>(initialStatus);
   const [items, setItems] = useState<ApprovalItem[] | null>(null);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [reviewPageSize, setReviewPageSize] = useState(10);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -416,64 +407,33 @@ export default function ApprovalsPage({
         apiFetch("/api/v1/channels?limit=100") as Promise<{
           channels?: Array<{ id: string; display_name?: string | null }>;
         }>,
-        apiFetch("/api/v1/analytics/reviews/insights?limit=200") as Promise<{
+        // `status=unanswered` excludes replied and skipped reviews at the
+        // source; posted replies are also fetched below as a second guard.
+        apiFetch("/api/v1/analytics/reviews/insights?status=unanswered&limit=200") as Promise<{
           items?: ReviewInsight[];
         }>,
       ]);
       const channels = channelsData.channels ?? [];
       const insights = insightsData.items ?? [];
-      const branchOf = new Map(channels.map((c) => [c.id, c.display_name || null]));
+      // Fetch posted replies too: a review with a live reply must never appear
+      // as "Reply is not drafted (low confidence)" even if the insight's
+      // needs_human flag was never cleared.
       const replyLists = await Promise.all(
         channels.flatMap((ch) =>
-          ["pending_approval", "failed"].map(async (status) => {
+          ["pending_approval", "failed", "posted"].map(async (status) => {
             try {
               const r = (await apiFetch(
                 `/api/v1/channels/${encodeURIComponent(ch.id)}/reviews?status=${status}&limit=100`,
               )) as { replies?: ReviewReplyDTO[] };
-              return (r.replies ?? []).map((reply) => ({ status, reply }));
+              return (r.replies ?? []).map((reply) => ({ ...reply, status }));
             } catch {
               return [];
             }
           }),
         ),
       );
-      const byReview = new Map<string, ReviewDecision>();
-      for (const { status, reply: d } of replyLists.flat()) {
-        const insight = insights.find((i) => i.review_id === d.review_id);
-        byReview.set(d.review_id, {
-          review_id: d.review_id,
-          insight_id: insight?.id ?? null,
-          channel_id: d.channel_id,
-          branch: branchOf.get(d.channel_id) ?? null,
-          rating: insight?.rating ?? null,
-          reviewer_name: insight?.reviewer_name ?? null,
-          review_text: insight?.review_text ?? null,
-          draft: status === "pending_approval" ? d : null,
-          needs_human: false,
-          failed: status === "failed",
-          failedReplyId: status === "failed" ? d.id : null,
-          created_at: d.created_at || insight?.created_at || "",
-        });
-      }
-      // Low-confidence reviews without an existing draft become one actionable
-      // card each — no duplicate card for the same review.
-      for (const i of insights) {
-        if (!i.meaning?.needs_human || byReview.has(i.review_id)) continue;
-        byReview.set(i.review_id, {
-          review_id: i.review_id,
-          insight_id: i.id,
-          channel_id: i.channel_id,
-          branch: branchOf.get(i.channel_id) ?? null,
-          rating: i.rating,
-          reviewer_name: i.reviewer_name,
-          review_text: i.review_text,
-          draft: null,
-          needs_human: true,
-          created_at: i.created_at || "",
-        });
-      }
       setReviewDecisions(
-        [...byReview.values()].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+        buildReviewDecisions({ channels, insights, replies: replyLists.flat() }),
       );
     } catch {
       setReviewDecisions([]);
@@ -481,61 +441,53 @@ export default function ApprovalsPage({
   }, []);
 
   const loadPage = useCallback(
-    async (
-      wanted: ApprovalStatus,
-      cursor: string | null,
-      append: boolean,
-      options?: { silent?: boolean },
-    ) => {
+    async (wanted: ApprovalStatus, options?: { silent?: boolean }) => {
       const silent = options?.silent === true;
       const seq = ++requestSeq.current;
       if (!silent) {
         setError(null);
-        if (append) {
-          setLoadingMore(true);
-        } else {
-          setLoading(true);
-          setItems(null);
-        }
+        setLoading(true);
       }
       try {
         const params = new URLSearchParams();
         if (wanted !== "all") {
           params.set("status", wanted === "approved" ? "decided" : wanted);
         }
-        params.set("limit", "50");
-        if (cursor) params.set("cursor", cursor);
+        params.set("limit", String(pageSize));
+        params.set("offset", String((page - 1) * pageSize));
         const data = (await apiFetch(
           `/api/v1/mcp/approvals?${params.toString()}`,
         )) as ApprovalListResponse;
         if (seq !== requestSeq.current) return;
-        setItems((current) => {
-          if (!append || !current) return data.items;
-          const seen = new Set(current.map((item) => item.id));
-          return [...current, ...data.items.filter((item) => !seen.has(item.id))];
-        });
-        setNextCursor(data.next_cursor ?? null);
+        setItems(data.items);
+        setTotal(data.total ?? data.items.length);
       } catch (e) {
         if (seq !== requestSeq.current) return;
         if (silent) return;
         setError(e instanceof Error ? e.message : copy.loadFail);
-        if (!append) setItems([]);
+        setItems([]);
+        setTotal(0);
       } finally {
-        if (!silent && seq === requestSeq.current) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+        if (!silent && seq === requestSeq.current) setLoading(false);
       }
     },
-    [copy.loadFail],
+    [copy.loadFail, page, pageSize],
   );
 
   useEffect(() => {
     setEdits({});
     setNotes({});
-    void loadPage(status, null, false);
+    setPage(1);
+    setReviewPage(1);
+  }, [status, typeFilter]);
+
+  useEffect(() => {
+    void loadPage(status);
+  }, [status, loadPage]);
+
+  useEffect(() => {
     void loadReviewDecisions();
-  }, [status, loadPage, loadReviewDecisions]);
+  }, [loadReviewDecisions]);
 
   const decideReview = async (row: ReviewDecision, action: "approve" | "discard" | "generate" | "reviewed" | "retry") => {
     if (reviewBusy) return;
@@ -584,7 +536,7 @@ export default function ApprovalsPage({
   useEffect(() => {
     if (!hasInFlight) return;
     const timer = window.setInterval(() => {
-      void loadPage(status, null, false, { silent: true });
+      void loadPage(status, { silent: true });
     }, 2000);
     return () => window.clearInterval(timer);
   }, [hasInFlight, status, loadPage]);
@@ -640,20 +592,11 @@ export default function ApprovalsPage({
   return (
     <div className="h-full overflow-y-auto">
       <div className="w-full px-4 pb-16 pt-4 sm:px-6 sm:pt-6">
-        <header className="mb-4">
-        <h1 className="text-[22px] font-bold tracking-tight text-ink dark:text-fog">
-          {copy.title}
-        </h1>
-        <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink/65 dark:text-fog/65">
-          {copy.subtitle}
-        </p>
-      </header>
-
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => {
-            void loadPage(status, null, false);
+            void loadPage(status);
             void loadReviewDecisions();
           }}
           disabled={loading}
@@ -717,7 +660,7 @@ export default function ApprovalsPage({
           <span>{error}</span>
           <button
             type="button"
-            onClick={() => void loadPage(status, null, false)}
+            onClick={() => void loadPage(status)}
             className="rounded-[8px] border border-red-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-red-100 dark:border-red-800 dark:hover:bg-red-900/30 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-red-500/40"
           >
             {copy.refresh}
@@ -735,6 +678,10 @@ export default function ApprovalsPage({
             : [];
         const visibleActions =
           typeFilter === "all" || typeFilter === "actions" ? items ?? [] : [];
+        // Review decisions come from one bounded client-side fetch, so page
+        // them locally; AI actions are paginated on the server below.
+        const reviewFrom = (reviewPage - 1) * reviewPageSize;
+        const pagedReviews = visibleReviews.slice(reviewFrom, reviewFrom + reviewPageSize);
         const showSkeleton = loading || reviewDecisions === null;
         if (showSkeleton) {
           return (
@@ -758,12 +705,12 @@ export default function ApprovalsPage({
         }
         return (
           <>
-            {visibleReviews.length > 0 && (
+            {pagedReviews.length > 0 && (
               <section className="mt-3 space-y-3" aria-label={copy.reviewHeading}>
                 <h2 className="text-[12px] font-bold uppercase tracking-wide text-ink/60 dark:text-fog/60">
                   {copy.reviewHeading} ({visibleReviews.length})
                 </h2>
-                {visibleReviews.map((row) => {
+                {pagedReviews.map((row) => {
                   const busy = reviewBusy === row.review_id;
                   const editValue =
                     reviewEdits[row.review_id] ?? row.draft?.reply_text ?? "";
@@ -868,6 +815,21 @@ export default function ApprovalsPage({
                   );
                 })}
               </section>
+            )}
+            {visibleReviews.length > reviewPageSize && (
+              <div className="mt-3">
+                <TablePagination
+                  total={visibleReviews.length}
+                  page={reviewPage}
+                  pageSize={reviewPageSize}
+                  onPageChange={setReviewPage}
+                  onPageSizeChange={(size) => {
+                    setReviewPageSize(size);
+                    setReviewPage(1);
+                  }}
+                  ariaLabel={copy.paginationAria}
+                />
+              </div>
             )}
             {visibleActions.length > 0 && (
               <ul className="mt-3 space-y-3">
@@ -1119,16 +1081,19 @@ export default function ApprovalsPage({
         );
       })()}
 
-      {nextCursor && (
-        <div className="mt-4 flex justify-center">
-          <button
-            type="button"
-            disabled={loadingMore}
-            onClick={() => void loadPage(status, nextCursor, true)}
-            className="rounded-[8px] border border-ink/[0.12] bg-white px-4 py-2 text-[12px] font-semibold text-ink/70 transition hover:border-ink/25 disabled:opacity-50 dark:border-fog/[0.14] dark:bg-ink dark:text-fog/70 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
-          >
-            {copy.loadMore}
-          </button>
+      {(typeFilter === "all" || typeFilter === "actions") && (
+        <div className="mt-4">
+          <TablePagination
+            total={total}
+            page={page}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+            ariaLabel={copy.paginationAria}
+          />
         </div>
       )}
       </div>

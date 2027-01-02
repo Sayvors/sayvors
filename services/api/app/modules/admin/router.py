@@ -3024,9 +3024,11 @@ async def admin_config_health(_admin=Depends(require_admin)):
         {"group": "X (Twitter)", "items": [
             item("X_CONNECT_ENABLED", "true" if settings.X_CONNECT_ENABLED else ""),
         ]},
-        {"group": "Storage", "items": [
-            item("AWS_S3_BUCKET", settings.AWS_S3_BUCKET),
-            item("AWS_S3_ENDPOINT_URL", settings.AWS_S3_ENDPOINT_URL),
+        {"group": "Storage (GCS / ADC)", "items": [
+            item("GCS_PUBLIC_BUCKET", settings.GCS_PUBLIC_BUCKET),
+            item("GCS_PRIVATE_BUCKET", settings.GCS_PRIVATE_BUCKET),
+            item("GCS_ARCHIVE_BUCKET", settings.GCS_ARCHIVE_BUCKET),
+            item("GCS_BACKUP_BUCKET", settings.GCS_BACKUP_BUCKET),
         ]},
     ]
 
@@ -4210,7 +4212,7 @@ async def download_backup(
     version_id: str | None = Query(default=None, max_length=64),
     _admin=Depends(require_admin),
 ):
-    """Return a short-lived presigned S3 GET URL for the backup object."""
+    """Return the admin-authenticated proxy URL for the backup object."""
     from .backup import download_url, get_session_factory
 
     async with get_session_factory()() as db:
@@ -4219,6 +4221,28 @@ async def download_backup(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {"url": url}
+
+
+@router.get("/backups/content")
+async def backup_content(
+    key: str = Query(..., min_length=1, max_length=500),
+    version_id: str | None = Query(default=None, max_length=64),
+    _admin=Depends(require_admin),
+):
+    """Stream a GCS backup object through the admin-auth proxy (ADC, no keys)."""
+    from fastapi.responses import Response
+    from .backup import download_backup_bytes, get_session_factory
+
+    async with get_session_factory()() as db:
+        try:
+            data, filename = await download_backup_bytes(db, key, version_id)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return Response(
+            content=data,
+            media_type="application/gzip",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
 
 # ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n/I18nProvider";
 import { getBudget, getEntitlements, type Budget } from "@/lib/api-billing";
 import { queryKeys } from "@/lib/query-keys";
 import { useTeamContext } from "@/lib/use-team-context";
-import { hasGrantedPilotFeature } from "@/lib/pilot-pricing";
+import { HIDE_PRICING, hasGrantedPilotFeature } from "@/lib/pilot-pricing";
 import {
   DASHBOARD_SECTIONS,
   dashboardRoleTier,
@@ -403,6 +403,8 @@ function UsageCard({ rail }: { rail: boolean }) {
   const planName = budget ? planNames[budget.plan] || budget.plan : "";
   const hasPlan = !!budget && budget.plan !== "free";
   const hasCredit = (budget?.balance_cents ?? 0) > 0;
+  // The top plan has nothing to upgrade to — never show an upgrade line there.
+  const isTopPlan = budget?.plan === "enterprise";
   const planLabel = hasPlan ? t.sidebar.managePlan : t.sidebar.upgradePlan;
 
   if (rail) {
@@ -456,7 +458,11 @@ function UsageCard({ rail }: { rail: boolean }) {
             href={hasPlan ? usageHref : billingHref}
             className="mt-0.5 block truncate rounded-[8px] text-[10.5px] font-medium tabular-nums text-ink outline-none transition hover:text-ink/80 focus-visible:ring-2 focus-visible:ring-ink/30"
           >
-            {hasCredit ? `$${budget.balance_dollars.toFixed(2)} ${t.sidebar.creditLeft}` : t.sidebar.freeHint}
+            {HIDE_PRICING || isTopPlan
+              ? t.sidebar.viewUsage
+              : hasCredit
+                ? `$${budget.balance_dollars.toFixed(2)} ${t.sidebar.creditLeft}`
+                : t.sidebar.freeHint}
           </Link>
         </div>
       ) : (

@@ -212,6 +212,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
     const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
     if (!clientId) return;
     const w = window as any;
+    const pageLocale = document.documentElement.lang === "ar" ? "ar" : "en";
     const init = () => {
       try {
         w.google.accounts.id.initialize({
@@ -231,6 +232,7 @@ export default function AuthForm({ mode }: { mode: Mode }) {
             size: "large",
             text: "continue_with",
             width: Math.min(googleBtnRef.current.offsetWidth || 360, 400),
+            locale: pageLocale,
           });
         }
       } catch (e) {
@@ -243,7 +245,8 @@ export default function AuthForm({ mode }: { mode: Mode }) {
       return;
     }
     const s = document.createElement("script");
-    s.src = "https://accounts.google.com/gsi/client";
+    // Pin GSI to the page language so the button doesn't follow browser locale (M10).
+    s.src = `https://accounts.google.com/gsi/client?hl=${encodeURIComponent(pageLocale)}`;
     s.async = true;
     s.onload = init;
     s.onerror = (e) => {

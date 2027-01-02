@@ -25,8 +25,6 @@ PHONE = "+966500000041"
 
 def _local_docs(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
 
 

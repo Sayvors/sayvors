@@ -213,25 +213,20 @@ class Settings(BaseSettings):
     # multimodal AI verdict on banner/promotion photos. Empty = rule-based
     # check only (no LLM cost).
     BANNER_VISION_MODEL: str = ""
-    # Storage (optional; empty = local disk). GCS remains supported; S3 can
-    # be selected independently for public media and private documents. S3
-    # private docs require their own bucket; never reuse the media fallback.
-    #   GCS_PUBLIC_BUCKET  — owner photos/videos (uniform PUBLIC access).
-    #                        The provider fetches media from public URLs.
-    #   GCS_PRIVATE_BUCKET — databank docs/scrapes/exports (private).
-    # Auth is standard: GOOGLE_APPLICATION_CREDENTIALS points at the
-    # service-account JSON (mounted as a secret, never committed).
+    # Storage (optional; empty = local disk). GCS with Application Default
+    # Credentials is the only object backend: local dev uses
+    # `gcloud auth application-default login`, GCE uses the attached service
+    # account. No service-account JSON key is required.
+    #   GCS_PUBLIC_BUCKET  — owner photos/videos (private bucket is fine;
+    #                        media is served via /media-files, so no public
+    #                        IAM binding is needed).
+    #   GCS_PRIVATE_BUCKET — databank docs/scrapes/exports, admin backups (private).
+    #   GCS_ARCHIVE_BUCKET — cold retention archives (private; optional,
+    #                        falls back to GCS_PRIVATE_BUCKET).
     GCS_PUBLIC_BUCKET: str = ""
     GCS_PRIVATE_BUCKET: str = ""
-    AWS_S3_BUCKET: str = ""  # shared default; per-purpose buckets override it
-    S3_MEDIA_BUCKET: str = ""
-    S3_DOCS_BUCKET: str = ""
-    # Private, cold storage for retention archives. Never falls back to the
-    # public media bucket: these exports contain customer-derived text.
-    S3_ARCHIVE_BUCKET: str = ""
-    AWS_REGION: str = "eu-north-1"
-    AWS_S3_ENDPOINT_URL: str = ""  # optional for S3-compatible providers
-    S3_MEDIA_PUBLIC_BASE_URL: str = ""  # optional CDN/custom public object base
+    GCS_ARCHIVE_BUCKET: str = ""
+    GCS_BACKUP_BUCKET: str = ""
 
     # ── Channel encryption ────────────────────────────────
     CHANNEL_ENCRYPTION_KEY: str = ""  # Falls back to JWT_SECRET if empty
@@ -634,7 +629,9 @@ class Settings(BaseSettings):
     # the admin token (XSS-readable storage).
     ADMIN_COOKIE_NAME: str = "sayvors_admin_token"
 
-    model_config = {"env_file": ".env"}
+    # Ignore legacy S3_* / AWS_* keys left in existing .env files so removing
+    # the S3 backend cannot crash startup on a half-migrated host.
+    model_config = {"env_file": ".env", "extra": "ignore"}
 
 
 settings = Settings()
