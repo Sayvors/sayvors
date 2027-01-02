@@ -27,9 +27,9 @@ For both:
 - **Location**: `me-central2 (Dammam)`, **Region** (matches your existing Saudi region and $0.030/GB-month).
 - **Storage class**: `Standard`.
 - **Hierarchical namespace**: **Enabled** is fine for new buckets; leave **Disabled** if you may need to enable object versioning later (HNS + versioning rules are stricter). Simplest: **Disabled**.
-- **Prevent public access**: **ON for both buckets**, Access control = **Uniform**. Sayvors serves GCS media via **7-day signed URLs** (`MEDIA_SIGNED_URL_TTL_SECONDS`), so no `allUsers` IAM binding is ever needed — this satisfies org policies like `constraints/iam.allowedPolicyMemberDomains` (Domain Restricted Sharing).
+- **Prevent public access**: **ON for both buckets**, Access control = **Uniform**. Sayvors serves GCS media through its own authenticated **`/media-files`** route (no `allUsers` binding, no signed URLs, no service-account JSON key needed). This satisfies org policies like Domain Restricted Sharing and `iam.managed.disableServiceAccountKeyCreation`.
   - **Private bucket**: also turn **Object versioning = ON** and **Soft delete = 7 days**.
-  - Note: generating signed URLs on a GCE VM using an attached service account (no JSON key) needs `roles/iam.serviceAccountTokenCreator` on that service account; a JSON key signs directly.
+  - **Local testing**: grant **your own Google user email** `Storage Object Admin` on the bucket, run `gcloud auth application-default login`, and set `GCS_PUBLIC_BUCKET` (+ empty `S3_MEDIA_BUCKET`). No key file, no `GOOGLE_APPLICATION_CREDENTIALS`.
 
 ### Where the credentials come from
 
