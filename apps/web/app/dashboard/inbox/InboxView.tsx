@@ -1968,7 +1968,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
                               <span className="flex min-w-0 items-center gap-1.5">
-                                <span className="truncate text-[13.5px] font-semibold text-ink dark:text-fog">
+                                <span dir="auto" className="truncate text-[13.5px] font-semibold text-ink dark:text-fog">
                                   {t.display_name || u.unknownSender}
                                 </span>
                                 {t.lead_category && (
@@ -2118,7 +2118,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                   </Avatar>
                   <span className="min-w-0 flex-1">
                     <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold text-ink dark:text-fog">
-                      <span className="truncate">
+                      <span dir="auto" className="truncate">
                         {target.display_name || u.unknownSender}
                       </span>
                       {(threadState?.lead_category ?? target.lead_category) && (
@@ -3053,7 +3053,7 @@ export default function InboxView({ initialPlatform }: { initialPlatform?: strin
                     <PlatformBadge platform={target.platform} />
                   </Avatar>
                 </button>
-                <p className="mt-2 text-[14px] font-semibold text-ink dark:text-fog">
+                <p dir="auto" className="mt-2 text-[14px] font-semibold text-ink dark:text-fog">
                   {target.display_name || u.unknownSender}
                 </p>
                 {target.username && (
