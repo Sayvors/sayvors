@@ -216,8 +216,9 @@ class Settings(BaseSettings):
     # Storage (optional; empty = local disk). GCS remains supported; S3 can
     # be selected independently for public media and private documents. S3
     # private docs require their own bucket; never reuse the media fallback.
-    #   GCS_PUBLIC_BUCKET  — owner photos/videos (uniform PUBLIC access).
-    #                        The provider fetches media from public URLs.
+    #   GCS_PUBLIC_BUCKET  — owner photos/videos (private bucket is fine;
+    #                        media is served via 7-day signed URLs so orgs
+    #                        forbidding `allUsers` policy bindings still work).
     #   GCS_PRIVATE_BUCKET — databank docs/scrapes/exports (private).
     # Auth is standard: GOOGLE_APPLICATION_CREDENTIALS points at the
     # service-account JSON (mounted as a secret, never committed).

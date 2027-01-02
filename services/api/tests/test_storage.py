@@ -277,3 +277,47 @@ def test_gcs_without_package_raises_clear_error(monkeypatch):
     except ImportError:
         with pytest.raises(RuntimeError, match="google-cloud-storage is not installed"):
             storage.put_media("u1", "a.jpg", b"x", "image/jpeg")
+
+
+def test_gcs_media_uses_signed_urls_on_a_private_bucket(monkeypatch):
+    """Domain-restricted orgs forbid allUsers; GCS media must use signed URLs."""
+    from app.core import storage
+
+    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
+    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
+    monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "sayvors-media")
+    calls = []
+
+    class _Blob:
+        def __init__(self, name):
+            self.name = name
+            self.size = 3
+            self.etag = "e"
+            self.updated = None
+
+        def upload_from_string(self, data, content_type=None):
+            calls.append(("upload", self.name, content_type))
+
+        def generate_signed_url(self, expiration):
+            calls.append(("sign", self.name, expiration))
+            return f"https://storage.googleapis.com/sayvors-media/{self.name}?X-Goog-Signature=abc"
+
+    class _Bucket:
+        def blob(self, name):
+            return _Blob(name)
+
+        def list_blobs(self, prefix):
+            return [_Blob(prefix + "photo.jpg")]
+
+    class _Client:
+        def bucket(self, name):
+            calls.append(("bucket", name))
+            return _Bucket()
+
+    monkeypatch.setattr(storage, "_gcs_client", lambda: _Client())
+    key, url = storage.put_media("u1", "photo.jpg", b"jpeg", "image/jpeg")
+    assert url.endswith("?X-Goog-Signature=abc")
+    listed = storage.list_media_objects("u1")
+    assert listed["items"][0]["url"].endswith("?X-Goog-Signature=abc")
+    assert ("sign", key, storage.MEDIA_SIGNED_URL_TTL_SECONDS) in calls
+    assert all("public_url" not in str(c) for c in calls)

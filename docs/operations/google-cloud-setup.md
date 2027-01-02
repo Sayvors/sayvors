@@ -27,9 +27,9 @@ For both:
 - **Location**: `me-central2 (Dammam)`, **Region** (matches your existing Saudi region and $0.030/GB-month).
 - **Storage class**: `Standard`.
 - **Hierarchical namespace**: **Enabled** is fine for new buckets; leave **Disabled** if you may need to enable object versioning later (HNS + versioning rules are stricter). Simplest: **Disabled**.
-- **Prevent public access**:
-  - **Private bucket**: **Enforce public access prevention = ON**, Access control = **Uniform**. Turn **Object versioning = ON** and **Soft delete = 7 days**.
-  - **Media bucket**: keep **public access prevention OFF** if you serve cover/profile images directly from GCS; Access control = **Uniform**, then grant `allUsers` `roles/storage.objectViewer` only on this bucket. (Alternative: keep public access prevention ON on both and proxy media through the API.)
+- **Prevent public access**: **ON for both buckets**, Access control = **Uniform**. Sayvors serves GCS media via **7-day signed URLs** (`MEDIA_SIGNED_URL_TTL_SECONDS`), so no `allUsers` IAM binding is ever needed — this satisfies org policies like `constraints/iam.allowedPolicyMemberDomains` (Domain Restricted Sharing).
+  - **Private bucket**: also turn **Object versioning = ON** and **Soft delete = 7 days**.
+  - Note: generating signed URLs on a GCE VM using an attached service account (no JSON key) needs `roles/iam.serviceAccountTokenCreator` on that service account; a JSON key signs directly.
 
 ### Where the credentials come from
 
