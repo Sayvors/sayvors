@@ -90,6 +90,23 @@ Compute Engine VMs scale **in place**; you do not recreate the VM or move data:
 - **More disk**: increase the boot disk size in place (`gcloud compute disks resize ... --size=100GB`), then extend the filesystem inside the VM. Disks can grow but not shrink.
 - **Cloud SQL** also scales in place (CPU/RAM with a brief restart; disk autogrows to 100 GB with no downtime). **GCS** scales automatically — nothing to resize.
 - **When you would create a new VM**: switching machine *families* (e2 → n2/c3), changing OS, or horizontal scaling (2+ API VMs behind a load balancer / managed instance group). For horizontal scaling, point every VM at the same Cloud SQL + Memorystore (job claims already use `FOR UPDATE SKIP LOCKED` and leases, so multiple workers are safe) and put Caddy behind the load balancer.
+## How to divide 8 GB RAM (single `e2-standard-2`, Redis inside the VM)
+
+RAM is consumed by **concurrent activity**, not by the number of stored tenant rows. These budgets keep one 8 GB VM healthy for roughly **50–150 simultaneously active businesses**:
+
+| Consumer | Budget | Guardrail |
+|---|---:|---|
+| OS + page cache | 1.0 GB | keep ≥500 MB free for disk cache |
+| API `uvicorn` × 2 workers | 1.6 GB | ~0.8 GB each; `UVICORN_WORKERS=2` |
+| `app.workers` (all background loops + job runners) | 1.5 GB | `WORKER_LOOPS` allowlist; bounded queue polls |
+| Redis (in VM) | 0.7 GB | `maxmemory 512mb`, `maxmemory-policy allkeys-lru` |
+| Caddy | 0.1 GB | — |
+| PDF / media / Google import spikes | 2.0 GB | bounded concurrent publish/import workers |
+| Headroom | 1.1 GB | alert at 75% used |
+| **Total** | **8.0 GB** | |
+
+At **1,000 businesses**, that VM is only safe if most are dormant. 1,000 idle tenants cost a few MB of DB rows + ~1–2 MB of Redis sessions; ~50 *concurrently active* tenants at ~100–120 MB each already fills the app budget. With 1,000 active tenants polling Google/Meta, drafting replies and generating monthly PDFs, **one 8 GB VM with in-VM Redis is not enough** — move to 2–4 × `e2-standard-4` (16 GB each) behind a load balancer, external Memorystore Redis, Cloud SQL `db-custom-4-16384`, and managed Kafka. Scaling by tenant count should be driven by active concurrency and memory/CPU alerts, not a fixed MB-per-business number.
+
 ## Rough monthly estimate — 1 × `e2-standard-2` (on-demand, me-central2)
 
 Approximate, billed by the hour (~730 h/month); committed-use discounts can cut 20–37% once steady.
