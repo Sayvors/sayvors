@@ -1,0 +1,83 @@
+# Sayvors on Google Cloud — what to create
+
+Plain checklist for staging/pilot, sized so it runs without collapsing and can grow later.
+
+## Short answer
+
+| Need | Create | Starting size | Why |
+|---|---|---|---|
+| App + workers + Caddy + Redis | **Compute Engine VM** (`e2-standard-2`, Debian) | **2 vCPU / 8 GB RAM / 50 GB pd-balanced disk** | Sayvors runs long-lived background loops (`app.workers`), Caddy and Redis. **Cloud Run is not a good fit**: it is request-driven and times out long-running loops. This mirrors the current EC2 + Docker Compose setup. |
+| PostgreSQL | **Cloud SQL for PostgreSQL 15** (`db-custom-2-4096`, PostgreSQL 15 + pgvector) | **2 vCPU / 4 GB RAM / 20 GB SSD**, autogrow on to 100 GB | The 1 vCPU / 0.6 GB `db-f1-micro` is too small for migrations, pgvector and concurrent API + worker pools. `DB_POOL_SIZE=5` × `MAX_OVERFLOW=5` × 2 uvicorn workers ≈ 20 connections. |
+| Media + backups/documents | **Two Cloud Storage buckets**, `me-central2 (Dammam)`, Region, Standard | No capacity to pick — billed per GB used; set a **100 GB budget alert** | Buckets are not pre-provisioned. 10 GB of real data costs ~$0.30/month at $0.030/GB-month. |
+| Redis | **Memorystore for Redis** `basic` 1 GB, or Redis in the VM's Docker Compose for staging | 1 GB | Auth sessions, rate limits, job admission counters. |
+| Kafka | Skip for staging; **Managed Service for Apache Kafka** (smallest 1-broker) for pilot/prod | 1 broker | The API degrades gracefully when Kafka is absent (`KAFKA_BOOTSTRAP_SERVERS` unreachable); outbox rows still persist in Postgres. |
+| Frontend | Keep on **Vercel** (already there) | current | Set `NEXT_PUBLIC_API_URL=https://api.<env>.sayvors.com`. |
+
+If you truly want the smallest possible VM for a first test, `e2-small` (2 vCPU / 2 GB) works **only** if Redis and Kafka are managed outside the VM and `UVICORN_WORKERS=1`. For 2 uvicorn workers + `app.workers`, use 8 GB.
+
+## The GCS bucket form you are looking at — exact choices
+
+Create **two separate buckets** (never use one bucket for both public media and private backups):
+
+1. `sayvors-staging-media` (later `sayvors-prod-media`)
+2. `sayvors-staging-private` (later `sayvors-prod-private`) — admin backups, databank documents, exports
+
+For both:
+- **Name**: globally unique, no sensitive words. The `devstaging` name in your screenshot is fine only if nobody else owns it.
+- **Location**: `me-central2 (Dammam)`, **Region** (matches your existing Saudi region and $0.030/GB-month).
+- **Storage class**: `Standard`.
+- **Hierarchical namespace**: **Enabled** is fine for new buckets; leave **Disabled** if you may need to enable object versioning later (HNS + versioning rules are stricter). Simplest: **Disabled**.
+- **Prevent public access**:
+  - **Private bucket**: **Enforce public access prevention = ON**, Access control = **Uniform**. Turn **Object versioning = ON** and **Soft delete = 7 days**.
+  - **Media bucket**: keep **public access prevention OFF** if you serve cover/profile images directly from GCS; Access control = **Uniform**, then grant `allUsers` `roles/storage.objectViewer` only on this bucket. (Alternative: keep public access prevention ON on both and proxy media through the API.)
+
+One **service account** for the app with `roles/storage.objectAdmin` on both buckets; download its JSON key and mount it at `/run/secrets/gcs-key.json`, then set `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json`.
+
+## Env vars that must match
+
+See `deploy/env.prod.example` for the full list. The GCS-specific part:
+
+```env
+S3_MEDIA_BUCKET=                       # must be EMPTY so GCS takes effect
+GCS_PUBLIC_BUCKET=sayvors-staging-media
+GCS_PRIVATE_BUCKET=sayvors-staging-private
+GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json
+DATABASE_URL=postgresql+asyncpg://postgres:<pwd>@<cloud-sql-ip>:5432/sayvors?ssl=require
+REDIS_URL=redis://<redis-ip>:6379/0
+KAFKA_BOOTSTRAP_SERVERS=<kafka-ip>:9092   # optional in staging
+UVICORN_WORKERS=2
+DB_POOL_SIZE=5
+DB_POOL_MAX_OVERFLOW=5
+FRONTEND_URL=https://staging.sayvors.com
+```
+
+Admin backups (`services/api/app/modules/admin/backup.py`) prefer the private bucket; media reads/writes use the public bucket. No schema migration is needed to switch storage.
+
+## Minimal CLI equivalent (optional)
+
+```bash
+# Buckets
+gcloud storage buckets create gs://sayvors-staging-media \
+  --location=me-central2 --default-storage-class=STANDARD --uniform-bucket-level-access
+gcloud storage buckets create gs://sayvors-staging-private \
+  --location=me-central2 --default-storage-class=STANDARD --uniform-bucket-level-access
+gcloud storage buckets update gs://sayvors-staging-private --public-access-prevention
+gcloud storage buckets update gs://sayvors-staging-private --versioning
+
+# VM (Docker Compose host)
+gcloud compute instances create sayvors-staging \
+  --machine-type=e2-standard-2 --image-family=debian-12 --image-project=debian-cloud \
+  --boot-disk-size=50GB --boot-disk-type=pd-balanced
+
+# Cloud SQL
+gcloud sql instances create sayvors-staging-db \
+  --database-version=POSTGRES_15 --cpu=2 --memory=4GB \
+  --storage-size=20GB --storage-auto-increase --region=me-central2
+gcloud sql databases create sayvors --instance=sayvors-staging-db
+```
+
+## Scaling later
+
+- More traffic: `e2-standard-4` (4 vCPU / 16 GB), `UVICORN_WORKERS=3`.
+- More DB: Cloud SQL `db-custom-4-16384` + read replica; storage autogrows to 100 GB as needed (you only pay for what you use).
+- Same credentials/keys **can** be reused for production, but use **separate buckets, separate DB instance, and separate VM** — never point production at the staging bucket or database.
