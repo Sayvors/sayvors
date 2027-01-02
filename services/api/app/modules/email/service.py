@@ -490,9 +490,9 @@ async def send_welcome_email(email: str, name: str, language: str = "en") -> str
         privacy_url=_privacy_url(),
         language="ar" if is_ar else "en",
     )
-    subject = "أهلًا بك في Sayvors" if is_ar else "Welcome to Sayvors"
+    subject = "أهلًا بك في سايفورز" if is_ar else "Welcome to Sayvors"
     text = (
-        f"مرحبًا {display}، حسابك في Sayvors جاهز.\n"
+        f"مرحبًا {display}، حسابك في سايفورز جاهز.\n"
         f"افتح لوحة التحكم: {dashboard_url}\n"
         f"تحتاج مساعدة؟ {SUPPORT_EMAIL}"
         if is_ar

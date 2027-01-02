@@ -336,9 +336,9 @@ def welcome_email(
       </td>
     </tr></table>"""
         return shell(
-            title_ar="أهلًا بك في Sayvors",
+            title_ar="أهلًا بك في سايفورز",
             title_en="",
-            preheader="تم إنشاء حسابك بنجاح. ابدأ الآن مع Sayvors.",
+            preheader="تم إنشاء حسابك بنجاح. ابدأ الآن مع سايفورز.",
             hero_label_ar="تم التسجيل بنجاح",
             body_html=body,
             frontend_url=frontend_url,

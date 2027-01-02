@@ -53,7 +53,7 @@ def test_welcome_email_english_is_english_only():
     assert "Run every branch" in html
     assert "Know and connect" in html
     assert "Help center" in html
-    assert "أهلًا بك في Sayvors" not in html
+    assert "أهلًا بك في سايفورز" not in html
     assert "الرد والحماية" not in html
     assert "ثلاثة أمور تعمل اليوم" not in html
     assert "it@sayvors.com" in html
@@ -72,7 +72,7 @@ def test_welcome_email_arabic_is_arabic_only():
     )
 
     assert '<html lang="ar" dir="rtl"' in html
-    assert "أهلًا بك في Sayvors" in html
+    assert "أهلًا بك في سايفورز" in html
     assert f"{BASE}/dashboard" in html
     assert "{{" not in html
     assert templates.ARABIC_TAGLINE in html
@@ -139,14 +139,14 @@ def test_service_welcome_and_reset_use_the_new_templates(monkeypatch):
     import asyncio
 
     asyncio.run(service.send_welcome_email("a@b.com", "Sara", "ar"))
-    assert "أهلًا بك في Sayvors" in sent["html"]
+    assert "أهلًا بك في سايفورز" in sent["html"]
     assert "Welcome to Sayvors" not in sent["html"]
-    assert sent["subject"] == "أهلًا بك في Sayvors"
+    assert sent["subject"] == "أهلًا بك في سايفورز"
     assert "تحتاج مساعدة؟" in sent["text"]
 
     asyncio.run(service.send_welcome_email("a@b.com", "Sara", "en"))
     assert "Welcome to Sayvors" in sent["html"]
-    assert "أهلًا بك في Sayvors" not in sent["html"]
+    assert "أهلًا بك في سايفورز" not in sent["html"]
     assert sent["subject"] == "Welcome to Sayvors"
     assert "Need help?" in sent["text"]
 
