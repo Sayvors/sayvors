@@ -177,6 +177,6 @@ Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one th
 
 Budget Roughly: 2 × `e2-standard-2` (~$97/mo) + LB (~$18/mo) + Memorystore 1 GB (~$35/mo) + Cloud SQL `db-custom-2-4096` (~$100/mo) ≈ **$250/mo**, plus GCS usage/egress. To scale further, raise the MIG size to 3–5+; watch DB connections (~20–30 per VM), adding PgBouncer and a read replica at 4+ VMs.
 
-**Caveat about admin backups:** `app/modules/admin/backup.py` currently uses **S3/boto3** (`S3_BACKUP_BUCKET` / `S3_DOCS_BUCKET`), not GCS. GCS backs media (`GCS_PUBLIC_BUCKET`) and databank documents/exports (`GCS_PRIVATE_BUCKET`). To test admin DB backups on Google Cloud you need either an S3-compatible bucket (e.g. GCS interoperable HMAC keys via `boto3` endpoint override) or a small code change to add a GCS backup backend.
+**Admin backups:** `app/modules/admin/backup.py` now supports **both S3 and GCS**. With no S3 bucket set and `GCS_PRIVATE_BUCKET` configured, backups upload `pg_dump` gzip files to `gs://<GCS_PRIVATE_BUCKET>/backups/...`, list object versions, delete versions, and generate short-lived download URLs — using Application Default Credentials (no service-account JSON key). GCS media (`GCS_PUBLIC_BUCKET`) is served via `/media-files` from the same ADC identity.
 
 - Same credentials/keys **can** be reused for production, but use **separate buckets, separate DB instance, and separate VM** — never point production at the staging bucket or database.
