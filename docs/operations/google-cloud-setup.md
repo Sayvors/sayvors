@@ -31,7 +31,31 @@ For both:
   - **Private bucket**: **Enforce public access prevention = ON**, Access control = **Uniform**. Turn **Object versioning = ON** and **Soft delete = 7 days**.
   - **Media bucket**: keep **public access prevention OFF** if you serve cover/profile images directly from GCS; Access control = **Uniform**, then grant `allUsers` `roles/storage.objectViewer` only on this bucket. (Alternative: keep public access prevention ON on both and proxy media through the API.)
 
-One **service account** for the app with `roles/storage.objectAdmin` on both buckets; download its JSON key and mount it at `/run/secrets/gcs-key.json`, then set `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json`.
+### Where the credentials come from
+
+`app/core/storage.py` builds `google.cloud.storage.Client()` with **Application Default Credentials** — there are two ways to give it access:
+
+**Option A — VM service account (recommended on GCE, no key file):**
+1. IAM & Admin → Service Accounts → create `sayvors-app`.
+2. On each bucket → Permissions → Add → `sayvors-app@<project>.iam.gserviceaccount.com` → role **Storage Object Admin**.
+3. Create/Update the VM with that service account and `cloud-platform` scope:
+   ```bash
+   gcloud compute instances set-service-account sayvors-staging \
+     --service-account=sayvors-app@<project>.iam.gserviceaccount.com \
+     --scopes=https://www.googleapis.com/auth/cloud-platform
+   ```
+4. Set `GCS_PUBLIC_BUCKET` / `GCS_PRIVATE_BUCKET` in `.env.prod`. **Do not set `GOOGLE_APPLICATION_CREDENTIALS`** — the client uses the VM metadata identity automatically. Restart `api` + `workers`.
+
+**Option B — JSON key (for VMs outside GCP or explicit key):**
+1. Same service account + `Storage Object Admin` on both buckets.
+2. Keys → Add key → **JSON** → download `sayvors-app-xxx.json`.
+3. Copy to the VM as `~/sayvors/gcs-key.json`, `chmod 640` (readable by container uid 10001), and mount it on **both `api` and `workers`** in `docker-compose.prod.yml`:
+   ```yaml
+   - ./gcs-key.json:/run/secrets/gcs-key.json:ro
+   ```
+4. Set `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json` in `.env.prod` and recreate the containers.
+
+`deploy/env.prod.example` documents these variables; `docker-compose.prod.yml` currently has no `/run/secrets` mount, so Option A avoids editing Compose entirely.
 
 ## Env vars that must match
 
