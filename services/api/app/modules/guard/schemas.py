@@ -113,6 +113,8 @@ class GuardBrandOut(BaseModel):
     approved_domains: list[str] = []
     website_scan_enabled: bool = True
     region_codes: list[str] = []
+    region_codes_auto: bool = True
+    official_domains_auto: bool = True
     alert_email: str | None = None
     scan_enabled: bool = True
     scan_interval_hours: int = 12
@@ -224,8 +226,14 @@ class GuardAlertsSummaryOut(BaseModel):
     open_media: int = 0
 
 
+class GuardDetectedDefaultsOut(BaseModel):
+    region_codes: list[str] = []
+    official_domains: list[str] = []
+
+
 class GuardBrandOverviewOut(BaseModel):
     brand: GuardBrandOut
+    detected: GuardDetectedDefaultsOut = GuardDetectedDefaultsOut()
     keywords: list[GuardBrandKeywordOut] = []
     whitelist: list[GuardWhitelistLocationOut] = []
     scans: list[GuardBrandScanHistoryOut] = []

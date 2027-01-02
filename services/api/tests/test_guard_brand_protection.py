@@ -124,6 +124,92 @@ async def _seed_official(
     return channel
 
 
+async def _seed_extra_location(db, user_id, *, channel_id, place_id, country, website):
+    db.add(
+        Channel(
+            id=channel_id,
+            user_id=user_id,
+            platform="google_reviews",
+            platform_user_id="accounts/2",
+            listing_key=f"locations/{channel_id}",
+            display_name="Tamkeen HR Dubai",
+            status="active",
+            metadata_json=json.dumps({
+                "location_id": f"locations/{channel_id}",
+                "place_id": place_id,
+                "country": country,
+                "region_code": country,
+                "website": website,
+            }),
+        )
+    )
+    db.add(
+        GuardState(
+            id=str(uuid.uuid4()),
+            tenant_id=user_id,
+            channel_id=channel_id,
+            location_id=f"locations/{channel_id}",
+            monitor_enabled=True,
+            fields={
+                "place_id": place_id,
+                "title": "Tamkeen HR Dubai",
+                "website": website,
+                "region_code": country,
+                "address_lines": ["Sheikh Zayed Rd"],
+                "locality": "Dubai",
+            },
+        )
+    )
+    await db.commit()
+
+
+async def test_brand_defaults_follow_location_countries_and_websites(client, db, user_id):
+    """Multi-country locations auto-select every country and official website."""
+    await _seed_official(db, user_id)
+    await _seed_extra_location(
+        db, user_id,
+        channel_id="guard-brand-ch-ae",
+        place_id="ChIJ-official-2",
+        country="AE",
+        website="https://dubai.tamkeen.example/",
+    )
+
+    res = client.get("/api/v1/guard/brand")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert set(body["brand"]["region_codes"]) == {"SA", "AE"}
+    assert set(body["brand"]["official_domains"]) == {
+        "tamkeen.example", "dubai.tamkeen.example"
+    }
+    assert body["brand"]["region_codes_auto"] is True
+    assert body["brand"]["official_domains_auto"] is True
+    assert set(body["detected"]["region_codes"]) == {"SA", "AE"}
+    assert set(body["detected"]["official_domains"]) == {
+        "tamkeen.example", "dubai.tamkeen.example"
+    }
+    assert body["brand"]["region_code"] in {"SA", "AE"}
+
+    # Explicit operator choices are not overwritten by later location syncs.
+    res = client.put(
+        "/api/v1/guard/brand",
+        json={"region_codes": ["AE"], "official_domains": ["manual.example"]},
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["brand"]["region_codes_auto"] is False
+    assert res.json()["brand"]["official_domains_auto"] is False
+    await _seed_extra_location(
+        db, user_id,
+        channel_id="guard-brand-ch-us",
+        place_id="ChIJ-official-3",
+        country="US",
+        website="https://us.tamkeen.example",
+    )
+    after = client.get("/api/v1/guard/brand").json()
+    assert after["brand"]["region_codes"] == ["AE"]
+    assert after["brand"]["official_domains"] == ["manual.example"]
+    assert set(after["detected"]["region_codes"]) == {"SA", "AE", "US"}
+
+
 # ── pure normalization / matching ───────────────────────────────────────────
 
 
@@ -215,7 +301,10 @@ async def test_brand_api_auto_whitelists_connected_channel_and_manages_settings(
     assert updated["alert_email"] == "security@tamkeen.example"
     assert updated["scan_interval_hours"] == 6
     assert updated["official_domains"] == ["tamkeen.example"]
-    assert updated["region_codes"] == []
+    # Auto-derived from the connected Riyadh location; explicit edits below opt out.
+    assert updated["region_codes"] == ["SA"]
+    assert updated["region_codes_auto"] is True
+    assert updated["official_domains_auto"] is False
 
     # Multi-country scope is saved and validated.
     res = client.put(
@@ -686,6 +775,9 @@ async def test_brand_scan_creates_deduped_fake_and_tamper_alerts(
     await _seed_official(db, user_id)
     brand = await bp.ensure_brand(db, user_id)
     brand.alert_email = "security@tamkeen.example"
+    # This test exercises the worldwide fallback path explicitly.
+    brand.region_codes = []
+    brand.region_codes_manual = True
     db.add(brand)
     await db.commit()
 
@@ -942,6 +1034,9 @@ async def test_brand_scan_uses_free_maps_fallback_without_places_key(
 ):
     await _seed_official(db, user_id)
     brand = await bp.ensure_brand(db, user_id)
+    brand.region_codes = []
+    brand.region_codes_manual = True
+    await db.commit()
     monkeypatch.setattr("app.modules.guard.brand_protection.settings.GOOGLE_PLACES_API_KEY", "")
     monkeypatch.setattr(
         "app.modules.guard.brand_protection.settings.GUARD_BRAND_FREE_MAPS_FALLBACK",
@@ -2240,7 +2335,7 @@ async def test_website_scan_batches_alerts_and_whitelists_domain(
     body = settings_res.json()["brand"]
     assert body["approved_domains"] == ["partner.example", "tamkeen-login.xyz"]
     assert body["website_scan_enabled"] is False
-    assert body["region_codes"] == []
+    assert body["region_codes"] == ["SA"]
 
 
 async def test_scan_now_endpoint_runs_website_only_when_places_off(

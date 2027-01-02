@@ -86,6 +86,33 @@ describe("buildReviewDecisions", () => {
     expect(result).toEqual([]);
   });
 
+  it("uses reply review context when the insight is beyond the 200-row cap", () => {
+    const result = buildReviewDecisions({
+      channels,
+      insights: [],
+      replies: [
+        reply({
+          id: "failed-99",
+          status: "failed",
+          rating: 2,
+          review_text: "Coffee was cold",
+          reviewer_name: "Nouf",
+          review_url: "https://maps.google.com/?cid=99",
+          error: "Google rejected the reply",
+        }),
+      ],
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      rating: 2,
+      review_text: "Coffee was cold",
+      reviewer_name: "Nouf",
+      review_url: "https://maps.google.com/?cid=99",
+      error: "Google rejected the reply",
+      failed: true,
+    });
+  });
+
   it("sorts newest first", () => {
     const result = buildReviewDecisions({
       channels,

@@ -177,7 +177,15 @@ class GuardBrand(Base):
         Boolean, default=True, server_default="true", nullable=False
     )
     # Selected ISO country codes for brand-name scans; [] means worldwide.
+    # Auto-derived from the tenant's connected locations until the operator
+    # explicitly edits them (see *_manual flags).
     region_codes: Mapped[list] = mapped_column(JSON, default=list, server_default="[]", nullable=False)
+    region_codes_manual: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+    official_domains_manual: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
     alert_email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     scan_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     scan_interval_hours: Mapped[int] = mapped_column(Integer, default=12, server_default="12", nullable=False)

@@ -9,6 +9,7 @@ import {
   type MessagingOverview,
 } from "@/lib/api-analytics";
 import { useI18n } from "@/lib/i18n/I18nProvider";
+import { RIYADH_TIME_ZONE, toRiyadhHours } from "./riyadh-hours";
 
 /*
  * Messages & response speed across WhatsApp / Instagram / Facebook.
@@ -111,6 +112,8 @@ export default function MessagingSection({
   }
 
   const t = data.totals;
+  const byHour = data.by_hour_in ? toRiyadhHours(data.by_hour_in) : null;
+  const hasHourly = !!byHour && byHour.some((v) => v > 0);
 
   return (
     /* .team-ui scopes the --ui-* variables and paints the #F5F5F5 page, so
@@ -121,7 +124,11 @@ export default function MessagingSection({
         {t.as_of && (
           <p className={`text-[11.5px] ${INK2}`}>
             {fill(copy.updated, {
-              time: new Date(t.as_of).toLocaleTimeString(timeLocale, { hour: "numeric", minute: "2-digit" }),
+              time: new Date(t.as_of).toLocaleTimeString(timeLocale, {
+                hour: "numeric",
+                minute: "2-digit",
+                timeZone: RIYADH_TIME_ZONE,
+              }),
               days,
             })}
           </p>
@@ -130,7 +137,7 @@ export default function MessagingSection({
 
       <div className="mt-5 grid gap-5 sm:gap-6 lg:grid-cols-2">
         {/* Scorecard — volume per channel, previous period beside it */}
-        <div className={`ui-card p-5 ${data.by_hour_in && data.by_hour_in.some((v) => v > 0) ? "" : "lg:col-span-2"}`}>
+        <div className={`ui-card p-5 ${hasHourly ? "" : "lg:col-span-2"}`}>
           <h3 className={`text-[13px] font-bold ${INK}`}>{copy.byChannel}</h3>
           <ul className="mt-4 divide-y divide-[var(--ui-line)]">
             {data.channels.map((c) => {
@@ -167,16 +174,16 @@ export default function MessagingSection({
           </ul>
         </div>
 
-        {/* Best-time heatmap — inbound volume by hour of day */}
-        {data.by_hour_in && data.by_hour_in.some((v) => v > 0) && (
+        {/* Best-time heatmap — inbound volume by Riyadh hour of day */}
+        {byHour && hasHourly && (
           <div className="ui-card p-5">
             <h3 className={`text-[13px] font-bold ${INK}`}>{copy.bestTimeToReply}</h3>
             <p className={`mt-1 text-[11.5px] ${INK2}`}>
               {fill(copy.bestTimeHint, { days })}
             </p>
             <div className="mt-4 flex items-end gap-1" style={{ height: 64 }}>
-              {data.by_hour_in.map((count, hour) => {
-                const max = Math.max(...data.by_hour_in, 1);
+              {byHour.map((count, hour) => {
+                const max = Math.max(...byHour, 1);
                 const pct = (count / max) * 100;
                 return (
                   <div
@@ -266,6 +273,7 @@ export default function MessagingSection({
                 time: new Date(t.as_of).toLocaleTimeString(timeLocale, {
                   hour: "numeric",
                   minute: "2-digit",
+                  timeZone: RIYADH_TIME_ZONE,
                 }),
                 days,
               })

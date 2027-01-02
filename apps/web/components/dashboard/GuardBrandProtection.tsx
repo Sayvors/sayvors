@@ -246,7 +246,8 @@ const COPY = {
     alertEmailHint:
       "New alerts appear in the dashboard and are also queued to this address when email delivery is configured on the server.",
     domains: "Official website domains (comma separated)",
-    domainsHint: "Websites on these domains are treated as official and never flagged by website protection.",
+    domainsHint:
+      "Filled automatically from your Google locations' websites. Websites on these domains are treated as official and never flagged by website protection.",
     approvedDomains: "Approved partner / agency domains (comma separated)",
     approvedDomainsHint:
       "Partner or agency websites allowed to represent your brand. They are never flagged as impersonation and are ignored in website alerts.",
@@ -256,7 +257,7 @@ const COPY = {
     websiteOff: "Website protection is off for this brand.",
     searchCountries: "Search countries",
     searchCountriesHint:
-      "Brand protection searches worldwide by default with no area or radius limit. Add specific countries below to limit scans to them — each selected country runs every keyword separately.",
+      "Selected automatically from your locations' countries (all countries if you have branches in several). Choose Worldwide or edit the list to override — each selected country runs every keyword separately.",
     worldwide: "Worldwide",
     addCountry: "Add country…",
     addCountryAria: "Add a search country",
@@ -611,7 +612,8 @@ const COPY = {
     alertEmailHint:
       "تظهر التنبيهات الجديدة في لوحة التحكم وتُضاف أيضاً إلى هذا البريد عند تهيئة إرسال البريد على الخادم.",
     domains: "نطاقات الموقع الرسمي (مفصولة بفاصلة)",
-    domainsHint: "تُعتبر المواقع على هذه النطاقات رسمية ولا تُصنّفها حماية المواقع كمواقع منتحلة.",
+    domainsHint:
+      "تُملأ تلقائياً من مواقع فروعك في Google. تُعتبر المواقع على هذه النطاقات رسمية ولا تُصنّفها حماية المواقع كمواقع منتحلة.",
     approvedDomains: "نطاقات الشركاء / الوكلاء المعتمدين (مفصولة بفاصلة)",
     approvedDomainsHint:
       "مواقع الشركاء أو الوكلاء المسموح لها بتمثيل نشاطك. لا تُصنّف كمواقع منتحلة وتُستثنى من تنبيهات المواقع.",
@@ -621,7 +623,7 @@ const COPY = {
     websiteOff: "حماية المواقع متوقفة لهذا النشاط.",
     searchCountries: "دول البحث",
     searchCountriesHint:
-      "تبحث حماية النشاط في جميع أنحاء العالم افتراضياً بدون حد للمساحة أو النطاق. أضف دولاً محددة بالأسفل لتقييد البحث بها — كل دولة مختارة تُشغّل كل كلمة بحث بشكل منفصل.",
+      "تُختار الدول تلقائياً من دول فروعك (جميع الدول إذا كان لديك فروع في عدة دول). اختر «جميع أنحاء العالم» أو عدّل القائمة لتجاوز ذلك — كل دولة مختارة تُشغّل كل كلمة بحث بشكل منفصل.",
     worldwide: "جميع أنحاء العالم",
     addCountry: "إضافة دولة…",
     addCountryAria: "إضافة دولة للبحث",

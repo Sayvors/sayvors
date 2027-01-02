@@ -50,6 +50,7 @@ from .models import (
     GuardBrand,
     GuardBrandKeyword,
     GuardBrandScan,
+    GuardState,
     GuardWhitelistLocation,
 )
 
@@ -396,13 +397,18 @@ async def _create_brand_in_session(
         ).scalars().all()
     )
     name = _default_brand_name(user, channels)
+    countries, websites = await derive_location_defaults(db, tenant_id)
     now = _utcnow()
     brand = GuardBrand(
         id=str(uuid.uuid4()),
         tenant_id=tenant_id,
         name=name,
         normalized_name=normalize_name(name) or "business",
-        region_code="SA",
+        region_code=countries[0] if countries else "SA",
+        region_codes=countries,
+        official_domains=websites,
+        region_codes_manual=False,
+        official_domains_manual=False,
         radius_meters=max(
             1000,
             min(
@@ -410,7 +416,6 @@ async def _create_brand_in_session(
                 int(getattr(settings, "GUARD_BRAND_DEFAULT_RADIUS_METERS", 15000) or 15000),
             ),
         ),
-        official_domains=[],
         alert_email=(str(user.email).strip()[:254] if user and getattr(user, "email", None) else None),
         scan_enabled=bool(getattr(settings, "GUARD_BRAND_SCANNING_ENABLED", True)),
         scan_interval_hours=max(
@@ -523,6 +528,101 @@ def _official_values_from_channel(
         "lat": lat,
         "lng": lng,
     }
+
+
+_COUNTRY_CODE_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def _iso_country(*values: Any) -> str | None:
+    """First valid ISO-3166 alpha-2 country code from location fields."""
+    for value in values:
+        code = str(value or "").strip().upper()
+        if _COUNTRY_CODE_RE.fullmatch(code):
+            return code
+    return None
+
+
+async def derive_location_defaults(db: AsyncSession, tenant_id: str) -> tuple[list[str], list[str]]:
+    """Derive brand search countries and official domains from tenant locations.
+
+    Google-synced channel metadata (the Locations page source of truth) and
+    GuardState snapshots carry `country`/`region_code` and `website`. Whitelist
+    rows cover manually added locations too. All countries are returned (up to
+    MAX_SEARCH_COUNTRIES) so a multi-country chain is protected in every
+    country it operates in, not just the first branch's country.
+    """
+    channels = list(
+        (
+            await db.execute(
+                select(Channel)
+                .where(
+                    Channel.user_id == tenant_id,
+                    Channel.platform == "google_reviews",
+                    Channel.status.in_(("active", "expired")),
+                )
+                .order_by(Channel.created_at)
+            )
+        ).scalars().all()
+    )
+    states: dict[str, GuardState] = {}
+    if channels:
+        rows = (
+            await db.execute(
+                select(GuardState).where(
+                    GuardState.channel_id.in_([c.id for c in channels])
+                )
+            )
+        ).scalars().all()
+        states = {row.channel_id: row for row in rows}
+    whitelist = list(
+        (
+            await db.execute(
+                select(GuardWhitelistLocation)
+                .join(GuardBrand, GuardWhitelistLocation.brand_id == GuardBrand.id)
+                .where(
+                    GuardBrand.tenant_id == tenant_id,
+                    GuardWhitelistLocation.is_active.is_(True),
+                )
+            )
+        ).scalars().all()
+    )
+
+    countries: list[str] = []
+    websites: list[str] = []
+
+    def add_country(code: str | None) -> None:
+        if code and code not in countries and len(countries) < MAX_SEARCH_COUNTRIES:
+            countries.append(code)
+
+    def add_website(value: Any) -> None:
+        raw = str(value or "").strip()
+        if raw and "://" not in raw:
+            raw = "https://" + raw
+        host = web_protection.normalize_host(raw)
+        if host and host not in websites and len(websites) < 20:
+            websites.append(host[:255])
+
+    for channel in channels:
+        meta = _channel_meta(channel)
+        fields = _snapshot_fields(states.get(channel.id))
+        add_country(_iso_country(
+            fields.get("region_code"),
+            fields.get("country"),
+            meta.get("country"),
+            meta.get("region_code"),
+        ))
+        for site in (
+            fields.get("website"),
+            meta.get("website"),
+            meta.get("website_uri"),
+        ):
+            add_website(site)
+    for row in whitelist:
+        # Build-address appends the Google region_code as the last ", CC" part.
+        tail = str(row.address or "").rsplit(",", 1)[-1] if row.address else ""
+        add_country(_iso_country(tail))
+        add_website(row.official_website)
+    return countries, websites
 
 
 async def sync_whitelist_from_channels(
@@ -653,6 +753,16 @@ async def sync_whitelist_from_channels(
             keyword_row.normalized_keyword, brand.normalized_name
         ) or keyword_row.normalized_keyword in branch_norms:
             await db.delete(keyword_row)
+    # Keep country and website protection in sync with connected locations
+    # until the operator explicitly chooses their own values.
+    if not brand.region_codes_manual or not brand.official_domains_manual:
+        countries, websites = await derive_location_defaults(db, brand.tenant_id)
+        if not brand.region_codes_manual:
+            brand.region_codes = countries
+            if countries:
+                brand.region_code = countries[0]
+        if not brand.official_domains_manual:
+            brand.official_domains = websites
     if commit:
         await db.commit()
     else:
@@ -692,6 +802,7 @@ async def update_brand(
         brand.official_domains = _normalize_domain_list(
             data["official_domains"], limit=20
         )
+        brand.official_domains_manual = True
     if "approved_domains" in data and data["approved_domains"] is not None:
         brand.approved_domains = _normalize_domain_list(
             data["approved_domains"], limit=MAX_APPROVED_DOMAINS
@@ -709,6 +820,7 @@ async def update_brand(
         if len(codes) > MAX_SEARCH_COUNTRIES:
             raise ValueError(f"At most {MAX_SEARCH_COUNTRIES} search countries are allowed.")
         brand.region_codes = codes
+        brand.region_codes_manual = True
         if codes:
             brand.region_code = codes[0]
     if "scan_enabled" in data and data["scan_enabled"] is not None:
@@ -1121,6 +1233,8 @@ def serialize_brand(brand: GuardBrand) -> dict[str, Any]:
         "approved_domains": _approved_domains(brand),
         "website_scan_enabled": bool(getattr(brand, "website_scan_enabled", True)),
         "region_codes": list(brand.region_codes or []),
+        "region_codes_auto": not bool(getattr(brand, "region_codes_manual", False)),
+        "official_domains_auto": not bool(getattr(brand, "official_domains_manual", False)),
         "alert_email": brand.alert_email,
         "scan_enabled": bool(brand.scan_enabled),
         "scan_interval_hours": int(brand.scan_interval_hours or 12),
@@ -1298,8 +1412,13 @@ async def brand_overview(db: AsyncSession, tenant_id: str) -> dict[str, Any]:
             ).where(GuardAlert.brand_id == brand.id)
         )
     ).one()
+    detected_countries, detected_domains = await derive_location_defaults(db, tenant_id)
     return {
         "brand": serialize_brand(brand),
+        "detected": {
+            "region_codes": detected_countries,
+            "official_domains": detected_domains,
+        },
         "keywords": [serialize_keyword(row) for row in keywords],
         "whitelist": [serialize_whitelist(row) for row in whitelist],
         "scans": [serialize_scan(row) for row in scans],

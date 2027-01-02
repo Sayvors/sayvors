@@ -92,7 +92,9 @@ async def _seed(db, user_id: str):
     brand.name = "Sayvors"
     brand.normalized_name = "sayvors"
     brand.official_domains = ["sayvors.com"]
+    brand.official_domains_manual = True
     brand.region_codes = []
+    brand.region_codes_manual = True
     brand.alert_email = "alerts@sayvors.com"
     brand.scan_enabled = True
     await db.commit()

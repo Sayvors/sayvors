@@ -89,6 +89,8 @@ const COPY = {
     reviewDraft: "AI-drafted reply",
     reviewNeedsHuman: "Reply is not drafted (low confidence)",
     reviewNotPublished: "Reply is not published",
+    reviewFailure: "Publish failed",
+    openReview: "Open review",
     retryDraft: "Regenerate draft",
     approvePublish: "Approve & publish",
     discard: "Discard",
@@ -166,6 +168,8 @@ const COPY = {
     reviewDraft: "رد مسوّد بالذكاء الاصطناعي",
     reviewNeedsHuman: "الرد غير مُصاغ (ثقة منخفضة)",
     reviewNotPublished: "الرد غير منشور",
+    reviewFailure: "فشل النشر",
+    openReview: "فتح التقييم",
     retryDraft: "إعادة صياغة المسودة",
     approvePublish: "موافقة ونشر",
     discard: "تجاهل",
@@ -719,7 +723,7 @@ export default function ApprovalsPage({
                       key={row.review_id}
                       className="rounded-[12px] border border-ink/[0.08] bg-white p-4 dark:border-fog/[0.1] dark:bg-ink"
                     >
-                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-ink/65 dark:text-fog/65">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-ink/65 dark:text-fog/65">
                         <span className="rounded-full bg-deep-violet/10 px-2 py-0.5 text-deep-violet">
                           {row.draft
                             ? copy.reviewDraft
@@ -729,12 +733,35 @@ export default function ApprovalsPage({
                         </span>
                         {row.branch && <span>{row.branch}</span>}
                         {row.reviewer_name && <span>· {row.reviewer_name}</span>}
-                        {row.rating != null && <span>· {row.rating} ★</span>}
-                        <span className="ms-auto">{formatWhen(row.created_at, locale)}</span>
+                        {row.rating != null && (
+                          <span aria-label={`${row.rating} / 5`} className="text-amber-600 dark:text-amber-400">
+                            {"★".repeat(Math.max(1, Math.min(5, row.rating)))}
+                          </span>
+                        )}
+                        {row.created_at && (
+                          <span className="text-[10.5px] font-medium opacity-75">
+                            · {formatWhen(row.created_at, locale)}
+                          </span>
+                        )}
+                        {row.review_url && (
+                          <a
+                            href={row.review_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ms-auto text-[11px] font-semibold text-deep-violet underline underline-offset-2 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-deep-violet/40"
+                          >
+                            {copy.openReview}
+                          </a>
+                        )}
                       </div>
                       {row.review_text && (
-                        <p className="mt-2 text-[12.5px] text-ink dark:text-fog">
+                        <blockquote className="mt-2.5 rounded-[8px] border-s-[3px] border-deep-violet/30 bg-[var(--ui-surface)] px-3 py-2 text-[12.5px] leading-relaxed text-ink dark:text-fog">
                           {row.review_text}
+                        </blockquote>
+                      )}
+                      {row.failed && row.error && (
+                        <p className="mt-2 text-[11.5px] font-medium text-red-700 dark:text-red-300">
+                          {copy.reviewFailure}: {row.error}
                         </p>
                       )}
                       {row.draft && (

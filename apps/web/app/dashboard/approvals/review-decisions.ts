@@ -5,6 +5,11 @@
  * carry a sticky `meaning.needs_human` flag), the reply list (pending, failed,
  * or already posted), and branch metadata. Kept pure so the exclusion rules
  * are testable without network mocks.
+ *
+ * Review context (rating, review_text, reviewer_name, review_url) can come
+ * from either source: insights are capped at 200 rows, while reply rows carry
+ * the same context from Google, so the reply is the fallback when no insight
+ * matched. Without that fallback most cards are blank.
  */
 
 export interface ReviewInsightRow {
@@ -24,7 +29,12 @@ export interface ReviewReplyRow {
   id: string;
   review_id: string;
   channel_id: string;
+  rating?: number | null;
+  review_text?: string | null;
+  reviewer_name?: string | null;
+  review_url?: string | null;
   reply_text?: string | null;
+  error?: string | null;
   created_at?: string | null;
   status?: string | null;
 }
@@ -37,6 +47,8 @@ export interface ReviewDecision {
   rating: number | null;
   reviewer_name: string | null;
   review_text: string | null;
+  review_url: string | null;
+  error: string | null;
   draft: ReviewReplyRow | null;
   needs_human: boolean;
   failed: boolean;
@@ -84,24 +96,31 @@ export function buildReviewDecisions({
   }
 
   const byReview = new Map<string, ReviewDecision>();
-  const makeBase = (reviewId: string, channelId: string, createdAt: string) => {
+  const makeBase = (
+    reviewId: string,
+    channelId: string,
+    createdAt: string,
+    reply?: ReviewReplyRow,
+  ): Omit<ReviewDecision, "draft" | "needs_human" | "failed" | "failedReplyId"> => {
     const insight = insightOf.get(reviewId);
     return {
       review_id: reviewId,
       insight_id: insight?.id ?? null,
       channel_id: channelId,
       branch: branchOf.get(channelId) ?? null,
-      rating: insight?.rating ?? null,
-      reviewer_name: insight?.reviewer_name ?? null,
-      review_text: insight?.review_text ?? null,
-      created_at: createdAt || insight?.created_at || "",
+      rating: insight?.rating ?? reply?.rating ?? null,
+      reviewer_name: insight?.reviewer_name ?? reply?.reviewer_name ?? null,
+      review_text: insight?.review_text ?? reply?.review_text ?? null,
+      review_url: reply?.review_url ?? null,
+      error: reply?.error ?? null,
+      created_at: createdAt || insight?.created_at || reply?.created_at || "",
     };
   };
 
   for (const [reviewId, reply] of drafts) {
     if (answered.has(reviewId)) continue;
     byReview.set(reviewId, {
-      ...makeBase(reviewId, reply.channel_id, reply.created_at || ""),
+      ...makeBase(reviewId, reply.channel_id, reply.created_at || "", reply),
       draft: reply,
       needs_human: false,
       failed: false,
@@ -111,7 +130,7 @@ export function buildReviewDecisions({
   for (const [reviewId, reply] of failures) {
     if (answered.has(reviewId) || byReview.has(reviewId)) continue;
     byReview.set(reviewId, {
-      ...makeBase(reviewId, reply.channel_id, reply.created_at || ""),
+      ...makeBase(reviewId, reply.channel_id, reply.created_at || "", reply),
       draft: null,
       needs_human: false,
       failed: true,
