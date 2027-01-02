@@ -873,7 +873,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
             data.score >= 85
               ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
               : data.score >= 70
-                ? "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
+                ? "bg-amber-50 text-amber-600 ring-1 ring-amber-200"
                 : "bg-red-50 text-red-600 ring-1 ring-red-200"
           }`}
         >
@@ -912,7 +912,7 @@ function CompletenessCard({ profile }: { profile: LocationSnapshot }) {
                   className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                     c.status === "missing"
                       ? "bg-red-500/15 text-red-600"
-                      : "bg-amber-100 text-amber-700"
+                      : "bg-amber-100 text-amber-600"
                   }`}
                 >
                   {c.status === "missing" ? "✕" : "!"}
