@@ -29,9 +29,6 @@ def _isolated_profile_state(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "MEDIA_PUBLIC_PATH", "/media-files")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
 
     async def _no_cache(_key):
         return None

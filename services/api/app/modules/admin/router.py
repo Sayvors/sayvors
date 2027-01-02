@@ -3024,9 +3024,11 @@ async def admin_config_health(_admin=Depends(require_admin)):
         {"group": "X (Twitter)", "items": [
             item("X_CONNECT_ENABLED", "true" if settings.X_CONNECT_ENABLED else ""),
         ]},
-        {"group": "Storage", "items": [
-            item("AWS_S3_BUCKET", settings.AWS_S3_BUCKET),
-            item("AWS_S3_ENDPOINT_URL", settings.AWS_S3_ENDPOINT_URL),
+        {"group": "Storage (GCS / ADC)", "items": [
+            item("GCS_PUBLIC_BUCKET", settings.GCS_PUBLIC_BUCKET),
+            item("GCS_PRIVATE_BUCKET", settings.GCS_PRIVATE_BUCKET),
+            item("GCS_ARCHIVE_BUCKET", settings.GCS_ARCHIVE_BUCKET),
+            item("GCS_BACKUP_BUCKET", settings.GCS_BACKUP_BUCKET),
         ]},
     ]
 

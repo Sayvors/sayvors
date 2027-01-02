@@ -60,21 +60,24 @@ def _safe_filename(value: str) -> str:
 
 
 def _storage_upload_error(error: Exception) -> HTTPException:
-    """Return actionable AWS failure information without exposing secrets."""
-    response = getattr(error, "response", {}) or {}
-    aws_error = response.get("Error", {}) if isinstance(response, dict) else {}
-    code = str(aws_error.get("Code") or "")
-    message = str(aws_error.get("Message") or "")
-    if code in {"NoCredentialsError", "PartialCredentialsError", "CredentialRetrievalError"}:
-        detail = "AWS credentials are missing in the API process. Set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in the same shell that starts Uvicorn, then restart it."
-    elif code in {"InvalidAccessKeyId", "SignatureDoesNotMatch", "ExpiredToken", "TokenRefreshRequired"}:
-        detail = f"AWS rejected the credentials ({code}). Replace or activate a valid access key, then restart Uvicorn."
-    elif code in {"AccessDenied", "AllAccessDisabled", "AuthorizationHeaderMalformed"}:
-        detail = f"AWS denied the S3 upload ({code}). Check s3:PutObject on the bucket's media/* path and confirm AWS_REGION is eu-north-1."
-    elif code in {"NoSuchBucket", "PermanentRedirect", "301"}:
-        detail = f"AWS could not use the configured S3 bucket ({code}). Verify the bucket name and AWS_REGION."
+    """Return actionable GCS failure information without exposing secrets."""
+    code = type(error).__name__
+    message = str(error)
+    if code in {"DefaultCredentialsError", "RefreshError"}:
+        detail = (
+            "Google Cloud ADC credentials are unavailable to this API process. "
+            "Run `gcloud auth application-default login` locally, or attach a "
+            "service account with cloud-platform scope to the GCE VM, then restart."
+        )
+    elif code in {"Forbidden", "PermissionDenied"}:
+        detail = (
+            "Google Cloud Storage denied the upload. Grant Storage Object Admin "
+            "on GCS_PUBLIC_BUCKET to the active ADC identity and retry."
+        )
+    elif code == "NotFound":
+        detail = "The configured GCS_PUBLIC_BUCKET does not exist; verify GCS_PUBLIC_BUCKET."
     else:
-        detail = f"S3 upload failed ({code or type(error).__name__})"
+        detail = f"GCS upload failed ({code})"
         if message:
             detail += f": {message[:180]}"
     return HTTPException(status_code=502, detail=detail)
@@ -104,8 +107,8 @@ async def upload_object(
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
         detail = str(e)
-        if "credentials" in detail.lower() or "boto3" in detail.lower():
-            detail = "S3 storage is selected, but boto3 or AWS credentials are unavailable to this API process. Install API dependencies and set AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY where Uvicorn is launched, then restart it."
+        if "google-cloud-storage" in detail.lower() or "credentials" in detail.lower():
+            detail = "GCS storage is selected, but google-cloud-storage or Google Cloud ADC credentials are unavailable to this API process. See docs/operations/google-cloud-setup.md."
         raise HTTPException(status_code=503, detail=detail[:500]) from e
     except Exception as e:
         raise _storage_upload_error(e) from e
@@ -208,11 +211,37 @@ async def presign_private_document(
 
     from ...core.storage import presign_doc
 
-    try:
-        url = presign_doc(bank, filename, body.expires_seconds)
-    except RuntimeError as e:
-        raise HTTPException(status_code=501, detail=str(e)) from e
+    url = presign_doc(bank, filename, body.expires_seconds)
     return {"url": url, "expires_in": body.expires_seconds}
+
+
+@router.get("/documents/{databank_id}/{filename}")
+async def download_private_document(
+    databank_id: str,
+    filename: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Stream a tenant-owned private document through the authenticated API."""
+    from ...core.storage import get_doc
+
+    owner = (await db.execute(select(Databank.id).where(
+        Databank.id == databank_id, Databank.user_id == tenant_id_of(user),
+    ))).scalar_one_or_none()
+    if not owner:
+        raise HTTPException(status_code=404, detail="Databank not found")
+    doc = (await db.execute(select(Document.id).where(
+        Document.databank_id == owner,
+        Document.user_id == tenant_id_of(user),
+        Document.filename == filename,
+    ))).scalar_one_or_none()
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    try:
+        content = get_doc(owner, f"{doc.id}.{doc.file_type}")
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail="Document file not found") from e
+    return Response(content=content, media_type="application/octet-stream")
 
 
 def _owned_key(key: str, user_id: str) -> str:

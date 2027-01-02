@@ -1131,8 +1131,6 @@ async def test_consumer_inbound_voice_is_stored_and_transcribed_once(
     from app.config import settings
 
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
     await _seed_voice_tenant(db, user_id, voice_replies="off")
     adapter = _VoiceAdapter()

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Database restore script for Sayvors production backup rehearsal.
 
-Downloads a PostgreSQL dump from S3 and restores it into a scratch database.
+Downloads a PostgreSQL dump from GCS and restores it into a scratch database.
 
 Usage:
 
-    # Restore from S3 to a local scratch database
+    # Restore from GCS to a local scratch database
     DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/sayvors_test \
-    S3_BACKUP_BUCKET=my-backups-bucket \
+    GCS_BACKUP_BUCKET=my-backups-bucket \
     BACKUP_KEY=backups/sayvors-db-2026-10-21T02-00-00.sql.gz \
     RESTORE_CONFIRM=drop-and-restore \
     python scripts/db_restore.py
@@ -16,14 +16,11 @@ Environment variables:
 
     DATABASE_URL          Target PostgreSQL connection string (required;
                           SQLAlchemy/asyncpg URLs are normalised for libpq)
-    S3_BACKUP_BUCKET      Private backup bucket (preferred)
-    S3_DOCS_BUCKET        Legacy fallback bucket
-    AWS_S3_BUCKET         Final fallback bucket
-    BACKUP_KEY            S3 key of the backup to restore (required)
+    GCS_BACKUP_BUCKET     Private backup bucket (preferred)
+    GCS_PRIVATE_BUCKET    Fallback private GCS bucket
+    BACKUP_KEY            GCS object key of the backup to restore (required)
     RESTORE_CONFIRM       Must be exactly ``drop-and-restore`` (required;
                           refuses to drop anything otherwise)
-    AWS_REGION            AWS region (default eu-north-1)
-    AWS_S3_ENDPOINT_URL   Optional S3-compatible endpoint override
 
 Exit codes:
 
@@ -120,24 +117,11 @@ def _url_with_database(libpq_url: str, db_name: str) -> str:
     ))
 
 
-async def _download_from_s3(
-    bucket: str,
-    s3_key: str,
-    dest: Path,
-    region: str,
-    endpoint_url: str | None,
-) -> None:
-    """Download a file from S3."""
-    import boto3
-    from botocore.config import Config
+async def _download_from_gcs(bucket: str, object_key: str, dest: Path) -> None:
+    """Download a file from GCS using Application Default Credentials."""
+    from google.cloud import storage as gcs
 
-    s3_client = boto3.client(
-        "s3",
-        config=Config(retries={"max_attempts": 3}),
-        endpoint_url=endpoint_url,
-        region_name=region,
-    )
-    s3_client.download_file(Bucket=bucket, Key=s3_key, Filename=str(dest))
+    dest.write_bytes(gcs.Client().bucket(bucket).blob(object_key).download_as_bytes())
 
 
 async def _gunzip(path: Path) -> Path:
@@ -213,7 +197,7 @@ async def _pg_restore(libpq_url: str, db_name: str, sql_path: Path) -> None:
 
 
 async def restore_once() -> int:
-    """Download a backup from S3 and restore it. Returns exit code."""
+    """Download a backup from GCS and restore it. Returns exit code."""
     try:
         _require_restore_confirmation()
     except RuntimeError as e:
@@ -225,31 +209,23 @@ async def restore_once() -> int:
     except ValueError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 1
-    bucket = (
-        _env("S3_BACKUP_BUCKET")
-        or _env("S3_DOCS_BUCKET")
-        or _env("AWS_S3_BUCKET")
-        or ""
-    )
+    bucket = _env("GCS_BACKUP_BUCKET") or _env("GCS_PRIVATE_BUCKET") or ""
     if not bucket:
         print(
-            "ERROR: S3_BACKUP_BUCKET, S3_DOCS_BUCKET or AWS_S3_BUCKET "
+            "ERROR: GCS_BACKUP_BUCKET or GCS_PRIVATE_BUCKET "
             "environment variable is required",
             file=sys.stderr,
         )
         return 1
-    s3_key = _require_env("BACKUP_KEY")
-
-    region = _env("AWS_REGION", "eu-north-1")
-    endpoint_url = _env("AWS_S3_ENDPOINT_URL") or None
+    object_key = _require_env("BACKUP_KEY")
 
     with tempfile.TemporaryDirectory() as tmpdir:
-        gz_path = Path(tmpdir) / Path(s3_key).name
-        print(f"Downloading s3://{bucket}/{s3_key} ...")
+        gz_path = Path(tmpdir) / Path(object_key).name
+        print(f"Downloading gs://{bucket}/{object_key} ...")
         try:
-            await _download_from_s3(bucket, s3_key, gz_path, region, endpoint_url)
+            await _download_from_gcs(bucket, object_key, gz_path)
         except Exception as e:
-            print(f"S3 download failed: {e}", file=sys.stderr)
+            print(f"GCS download failed: {e}", file=sys.stderr)
             return 1
 
         print("Decompressing ...")

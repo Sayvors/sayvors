@@ -28,3 +28,6 @@ cj*.txt
 .mentee/
 # Locally downloaded secret-scan binary (scripts/scan_secrets.py)
 .tools/
+
+# Local presentation/screenshot working directory — never commit
+deck/

@@ -1,8 +1,7 @@
 """Shared file storage: local backend roundtrips + GCS selection logic.
 
 GCS itself is never touched here (no credentials in tests): selection is
-verified by flags, and the google-cloud-storage import stays lazy so this
-suite passes without the package installed.
+verified by flags and a fake client, so this suite passes without ADC.
 """
 import pytest
 
@@ -16,9 +15,6 @@ def _dirs(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path / "uploads" / "media"))
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
     return tmp_path
 
 
@@ -67,26 +63,6 @@ def test_public_media_base_uses_frontend_origin_when_api_is_local(monkeypatch):
     )
 
 
-def test_integrations_bootstrap_restores_repo_root_path(monkeypatch):
-    """Regression: starting the API from services/api left the repo-root
-    `integrations` package off sys.path, so even local-disk media uploads
-    died with ModuleNotFoundError: No module named 'integrations'."""
-    import sys
-    from pathlib import Path
-
-    root = next(
-        p for p in Path(storage.__file__).resolve().parents
-        if (p / "integrations" / "storage" / "s3.py").is_file()
-    )
-    monkeypatch.setattr(sys, "path", [p for p in sys.path if p != str(root)])
-    for name in ("integrations", "integrations.storage", "integrations.storage.s3"):
-        monkeypatch.delitem(sys.modules, name, raising=False)
-
-    storage._ensure_integrations_importable()
-    assert str(root) in sys.path
-    import integrations.storage.s3  # noqa: F401  (must not raise)
-
-
 def test_docs_roundtrip_local(_dirs, tmp_path):
     storage.put_doc("bank1", "doc1.txt", b"hello world")
     assert storage.get_doc("bank1", "doc1.txt") == b"hello world"
@@ -106,9 +82,6 @@ def test_get_missing_doc_raises(_dirs):
 
 
 def test_backend_selection(monkeypatch):
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
     assert storage.media_configured() is False
@@ -122,153 +95,22 @@ def test_backend_selection(monkeypatch):
     assert status["media_bucket_set"] is True and status["docs_bucket_set"] is True
 
 
-def test_s3_backend_selection(monkeypatch):
-    monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "")
-    monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "sayvorsstorage-221201452822-eu-north-1-an")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "")
-    monkeypatch.setattr(settings, "AWS_REGION", "eu-north-1")
-
-    assert storage.storage_status()["media"] == "s3"
-    assert storage.storage_status()["docs"] == "local"
-    assert storage.storage_status()["s3_media_bucket"] == "sayvorsstorage-221201452822-eu-north-1-an"
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "private-docs")
-    assert storage.storage_status()["docs"] == "s3"
-    assert storage.storage_status()["s3_docs_bucket"] == "private-docs"
-
-
-def test_media_force_local_overrides_buckets(monkeypatch, tmp_path):
+def test_media_force_local_overrides_only_media(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "sayvors-media")
     monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "sayvors-private")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "media-bucket")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "docs-bucket")
     monkeypatch.setattr(settings, "MEDIA_DIR", str(tmp_path / "media"))
     monkeypatch.setattr(settings, "MEDIA_FORCE_LOCAL", True)
 
     assert storage.storage_status()["media"] == "local"
-    assert storage.storage_status()["docs"] == "s3"  # docs unaffected
+    assert storage.storage_status()["docs"] == "gcs"  # docs unaffected
     key, public_url = storage.put_media("u1", "photo.jpg", b"jpeg", "image/jpeg")
     assert public_url == ""
     assert (tmp_path / "media" / "u1" / key).read_bytes() == b"jpeg"
 
 
-def test_s3_storage_operations_return_metadata(monkeypatch):
-    from integrations.storage import s3
-
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "bucket-test")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "private-test")
-    monkeypatch.setattr(settings, "AWS_REGION", "eu-north-1")
-    monkeypatch.setattr(settings, "AWS_S3_ENDPOINT_URL", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_PUBLIC_BASE_URL", "")
-
-    class _Body:
-        def read(self):
-            return b"downloaded"
-
-        def close(self):
-            pass
-
-    class _Client:
-        def __init__(self):
-            self.puts = []
-            self.deletes = []
-
-        def put_object(self, **kwargs):
-            self.puts.append(kwargs)
-            return {"ETag": '"etag-123"', "VersionId": "v1"}
-
-        def get_object(self, **kwargs):
-            return {"Body": _Body(), "ContentLength": 10, "ContentType": "text/plain",
-                    "ETag": '"etag-123"', "VersionId": "v1"}
-
-        def delete_object(self, **kwargs):
-            self.deletes.append(kwargs)
-            return {"VersionId": "v2", "DeleteMarker": True}
-
-        def head_object(self, **kwargs):
-            return {"ContentLength": 5, "ContentType": "image/jpeg",
-                    "ETag": '"etag-123"', "VersionId": "v1"}
-
-        def get_paginator(self, name):
-            class _Paginator:
-                def paginate(self, **kwargs):
-                    return [{"Contents": [{"Key": "media/u1/image.jpg", "Size": 5,
-                                            "ETag": '"etag-123"'}]}]
-            return _Paginator()
-
-        def delete_objects(self, **kwargs):
-            return {"Deleted": kwargs["Delete"]["Objects"]}
-
-        def generate_presigned_url(self, operation, Params, ExpiresIn):
-            return f"https://signed.test/{Params['Key']}?expires={ExpiresIn}"
-
-    client = _Client()
-    monkeypatch.setattr(s3, "_client", lambda: client)
-
-    uploaded = s3.put("media", "u1/image.jpg", b"photo", "image/jpeg")
-    assert uploaded == {
-        "operation": "upload", "bucket": "bucket-test", "key": "media/u1/image.jpg",
-        "url": "https://bucket-test.s3.eu-north-1.amazonaws.com/media/u1/image.jpg",
-        "content_type": "image/jpeg", "size": 5, "etag": "etag-123",
-        "version_id": "v1",
-    }
-    assert s3.get("docs", "bank1/doc.txt") == b"downloaded"
-    downloaded = s3.get_with_metadata("docs", "bank1/doc.txt")
-    assert downloaded["content"] == b"downloaded"
-    assert downloaded["bucket"] == "private-test"
-    assert downloaded["operation"] == "download"
-    assert s3.update("media", "u1/image.jpg", b"new", "image/jpeg")["operation"] == "update"
-    assert s3.head("media", "u1/image.jpg")["url"].endswith("media/u1/image.jpg")
-    assert s3.list_objects("media", "u1")["count"] == 1
-    assert s3.presign_get("docs", "bank1/doc.txt", 30).endswith("expires=30")
-    assert s3.delete("media", "u1/image.jpg")["deleted"] is True
-    assert client.deletes[-1]["Key"] == "media/u1/image.jpg"
-    assert s3.delete_prefix("media", "u1")["deleted"] == 1
-
-
-def test_s3_missing_object_becomes_file_not_found(monkeypatch):
-    from integrations.storage import s3
-
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "bucket-test")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_DOCS_BUCKET", "private-test")
-
-    class _Client:
-        def get_object(self, **kwargs):
-            error = RuntimeError("missing")
-            error.response = {"Error": {"Code": "NoSuchKey"}}
-            raise error
-
-    monkeypatch.setattr(s3, "_client", lambda: _Client())
-    with pytest.raises(FileNotFoundError):
-        s3.get("docs", "bank1/missing.txt")
-
-
-def test_s3_upload_error_reports_actionable_aws_code(monkeypatch):
-    from integrations.storage import s3
-
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "bucket-test")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
-
-    class _Client:
-        def put_object(self, **kwargs):
-            error = RuntimeError("put failed")
-            error.response = {"Error": {"Code": "InvalidAccessKeyId", "Message": "The AWS Access Key Id you provided does not exist"}}
-            raise error
-
-    monkeypatch.setattr(s3, "_client", lambda: _Client())
-    with pytest.raises(RuntimeError, match="InvalidAccessKeyId") as exc:
-        s3.put("media", "u1/image.jpg", b"x", "image/jpeg")
-    assert "does not exist" in str(exc.value)
-
-
 def test_gcs_without_package_raises_clear_error(monkeypatch):
     """Without google-cloud-storage installed, GCS use fails loudly —
     never silently writes locally instead."""
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "sayvors-media")
     try:
         import google.cloud.storage  # noqa: F401
@@ -281,10 +123,6 @@ def test_gcs_without_package_raises_clear_error(monkeypatch):
 
 def test_gcs_media_uses_private_proxy_urls(monkeypatch):
     """No public IAM or signed URLs: media is served via /media-files."""
-    from app.core import storage
-
-    monkeypatch.setattr(settings, "AWS_S3_BUCKET", "")
-    monkeypatch.setattr(settings, "S3_MEDIA_BUCKET", "")
     monkeypatch.setattr(settings, "GCS_PUBLIC_BUCKET", "sayvors-media")
     calls = []
 
@@ -294,14 +132,18 @@ def test_gcs_media_uses_private_proxy_urls(monkeypatch):
             self.size = 3
             self.etag = "e"
             self.updated = None
-            self.downloaded = False
 
         def upload_from_string(self, data, content_type=None):
             calls.append(("upload", self.name, content_type))
 
+        def upload_from_filename(self, filename, content_type=None):
+            calls.append(("upload_file", self.name, filename))
+
         def download_as_bytes(self):
-            self.downloaded = True
             return b"jpeg"
+
+        def delete(self):
+            calls.append(("delete", self.name))
 
     class _Bucket:
         def blob(self, name):
@@ -322,5 +164,58 @@ def test_gcs_media_uses_private_proxy_urls(monkeypatch):
         f"https://api.example.com/media-files/u1/{key}"
     )
     assert storage.get_media("u1", key) == b"jpeg"
+    assert storage.update_media("u1", key, b"new", "image/jpeg")["bucket"] == "sayvors-media"
     assert storage.list_media_objects("u1")["items"][0]["url"] is None
+    assert storage.delete_media("u1", key)["deleted"] is True
     assert ("upload", key, "image/jpeg") in calls
+
+
+def test_gcs_private_docs_use_authenticated_proxy(monkeypatch):
+    """Private docs and backups never need signBlob rights or a JSON key."""
+    monkeypatch.setattr(settings, "GCS_PRIVATE_BUCKET", "sayvors-private")
+    calls = []
+
+    class _Blob:
+        def __init__(self, name):
+            self.name = name
+            self.size = 5
+            self.content_type = "application/octet-stream"
+            self.etag = "e"
+            self.updated = None
+
+        def upload_from_string(self, data, content_type=None):
+            calls.append(("upload", self.name, data))
+
+        def download_as_bytes(self):
+            return b"hello"
+
+        def reload(self):
+            pass
+
+        def delete(self):
+            calls.append(("delete", self.name))
+
+    class _Bucket:
+        def blob(self, name):
+            return _Blob(name)
+
+        def list_blobs(self, prefix):
+            return [_Blob(prefix + "doc1.txt")]
+
+    class _Client:
+        def bucket(self, name):
+            calls.append(("bucket", name))
+            return _Bucket()
+
+    monkeypatch.setattr(storage, "_gcs_client", lambda: _Client())
+    assert storage.put_doc("bank1", "doc1.txt", b"hello")["key"] == "docs/bank1/doc1.txt"
+    assert storage.get_doc("bank1", "doc1.txt") == b"hello"
+    assert storage.get_doc_with_metadata("bank1", "doc1.txt")["content"] == b"hello"
+    assert storage.doc_download_url("bank1", "doc1.txt") == (
+        "/api/v1/storage/documents/bank1/doc1.txt"
+    )
+    assert storage.presign_doc("bank1", "doc1.txt") == (
+        "/api/v1/storage/documents/bank1/doc1.txt"
+    )
+    assert storage.delete_doc("bank1", "doc1.txt")["deleted"] is True
+    assert storage.delete_bank("bank1")["deleted"] is True

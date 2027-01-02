@@ -2,8 +2,9 @@
 """Uploads volume backup script for Sayvors production.
 
 Archives ``UPLOAD_DIR`` (the Docker ``uploadsdata`` volume: private databank
-documents, generated media artifacts and other files not stored in S3) into
-a gzip-compressed tar stream and uploads it to the private backup bucket.
+documents and other files not stored in GCS) into a gzip-compressed tar stream
+and uploads it to a private GCS backup bucket via Application Default
+Credentials (no JSON key).
 
 Usage:
 
@@ -12,23 +13,15 @@ Usage:
 
 Environment variables:
 
-    UPLOADS_DIR          Directory to archive (default ``UPLOAD_DIR`` or
-                         ``./data/uploads``)
-    S3_BACKUP_BUCKET     Private S3 backup bucket (preferred)
-    S3_DOCS_BUCKET       Legacy fallback bucket if S3_BACKUP_BUCKET is unset
-    AWS_S3_BUCKET        Final fallback bucket if both above are unset
-    AWS_REGION           AWS region (default eu-north-1)
-    AWS_S3_ENDPOINT_URL  Optional S3-compatible endpoint override
+    UPLOADS_DIR         Directory to archive (default ``UPLOAD_DIR`` or
+                        ``./data/uploads``)
+    GCS_BACKUP_BUCKET   Private backup bucket (preferred)
+    GCS_PRIVATE_BUCKET  Fallback private GCS bucket
 
 Exit codes:
 
     0   Backup uploaded successfully
     1   Backup failed (missing directory/env, archive or upload failed)
-
-The default bucket order keeps this script compatible with deployments that
-have not yet set a dedicated S3_BACKUP_BUCKET; production should point
-S3_BACKUP_BUCKET at a private, versioned bucket separate from tenant docs and
-the public media bucket.
 """
 from __future__ import annotations
 
@@ -53,12 +46,7 @@ def _uploads_dir() -> Path:
 
 
 def _backup_bucket() -> str:
-    return (
-        _env("S3_BACKUP_BUCKET")
-        or _env("S3_DOCS_BUCKET")
-        or _env("AWS_S3_BUCKET")
-        or ""
-    )
+    return _env("GCS_BACKUP_BUCKET") or _env("GCS_PRIVATE_BUCKET") or ""
 
 
 def _archive_uploads(upload_dir: Path, dest: Path) -> None:
@@ -67,32 +55,16 @@ def _archive_uploads(upload_dir: Path, dest: Path) -> None:
         archive.add(str(upload_dir), arcname=".")
 
 
-async def _upload_to_s3(
-    file_path: Path,
-    bucket: str,
-    s3_key: str,
-    region: str,
-    endpoint_url: str | None,
-) -> None:
-    import boto3
-    from botocore.config import Config
+async def _upload_to_gcs(file_path: Path, bucket: str, object_key: str) -> None:
+    from google.cloud import storage as gcs
 
-    s3_client = boto3.client(
-        "s3",
-        config=Config(retries={"max_attempts": 3}),
-        endpoint_url=endpoint_url,
-        region_name=region,
-    )
-    s3_client.upload_file(
-        Filename=str(file_path),
-        Bucket=bucket,
-        Key=s3_key,
-        ExtraArgs={"ServerSideEncryption": "AES256"},
+    gcs.Client().bucket(bucket).blob(object_key).upload_from_filename(
+        str(file_path), content_type="application/gzip"
     )
 
 
 async def backup_once() -> int:
-    """Archive the uploads directory and upload it to S3. Returns exit code."""
+    """Archive the uploads directory and upload it to GCS. Returns exit code."""
     upload_dir = _uploads_dir()
     if not upload_dir.is_dir():
         print(
@@ -104,14 +76,12 @@ async def backup_once() -> int:
     bucket = _backup_bucket()
     if not bucket:
         print(
-            "ERROR: S3_BACKUP_BUCKET, S3_DOCS_BUCKET or AWS_S3_BUCKET "
+            "ERROR: GCS_BACKUP_BUCKET or GCS_PRIVATE_BUCKET "
             "environment variable is required",
             file=sys.stderr,
         )
         return 1
 
-    region = _env("AWS_REGION", "eu-north-1")
-    endpoint_url = _env("AWS_S3_ENDPOINT_URL") or None
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
     archive_name = f"sayvors-uploads-{timestamp}.tar.gz"
 
@@ -126,15 +96,15 @@ async def backup_once() -> int:
         size_mb = archive_path.stat().st_size / (1024 * 1024)
         print(f"Archived {upload_dir} ({size_mb:.2f} MB compressed)")
 
-        s3_key = f"uploads/{archive_name}"
-        print(f"Uploading to s3://{bucket}/{s3_key} ...")
+        object_key = f"uploads/{archive_name}"
+        print(f"Uploading to gs://{bucket}/{object_key} ...")
         try:
-            await _upload_to_s3(archive_path, bucket, s3_key, region, endpoint_url)
+            await _upload_to_gcs(archive_path, bucket, object_key)
         except Exception as e:
-            print(f"S3 upload failed: {e}", file=sys.stderr)
+            print(f"GCS upload failed: {e}", file=sys.stderr)
             return 1
 
-        print(f"Uploads backup complete: s3://{bucket}/{s3_key}")
+        print(f"Uploads backup complete: gs://{bucket}/{object_key}")
         return 0
 
 

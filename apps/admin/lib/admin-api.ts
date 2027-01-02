@@ -977,7 +977,21 @@ export async function downloadBackup(key: string, versionId?: string): Promise<s
   const params = new URLSearchParams({ key });
   if (versionId) params.set("version_id", versionId);
   const data = await adminFetch<{ url: string }>(`/api/v1/admin/backups/download?${params.toString()}`);
-  return data.url;
+  return data.url.startsWith("http") ? data.url : `${API}${data.url}`;
+}
+
+/** Fetch a backup object through the admin-authenticated GCS proxy. */
+export async function fetchBackupBlob(key: string, versionId?: string): Promise<Blob> {
+  const url = await downloadBackup(key, versionId);
+  const res = await fetch(url, {
+    credentials: "include",
+    headers: { ...ADMIN_HEADERS },
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(extractDetail(text, res.status));
+  }
+  return res.blob();
 }
 
 export type BenchmarkWindowDays = 30 | 60 | 90 | 365;

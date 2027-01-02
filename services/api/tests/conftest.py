@@ -130,6 +130,27 @@ _SQLITE_INTERNAL_TABLES = {"sqlite_sequence", "sqlite_stat1"}
 
 
 @pytest.fixture(autouse=True)
+def _hermetic_storage(monkeypatch):
+    """Keep tests on the local storage backend even when dev .env sets GCS.
+
+    A developer's ``services/api/.env`` normally configures real GCS buckets
+    for local testing; tests must never hit those buckets. Individual tests
+    that need GCS selection set the bucket fields themselves via monkeypatch
+    after this fixture runs.
+    """
+    from app.config import settings
+
+    for field in (
+        "GCS_PUBLIC_BUCKET",
+        "GCS_PRIVATE_BUCKET",
+        "GCS_ARCHIVE_BUCKET",
+        "GCS_BACKUP_BUCKET",
+    ):
+        monkeypatch.setattr(settings, field, "", raising=False)
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _test_billing_sessions(monkeypatch):
     """Point background billing/metering writes at the in-memory test DB.
 

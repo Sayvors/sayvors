@@ -420,10 +420,20 @@ async def update_policy(db=None, **values) -> None:
         await _write(session)
 
 
-def _s3_put(kind, key, data, content_type):
-    from integrations.storage import s3
+def _gcs_put(kind, key, data, content_type):
+    """Upload a private archive object using ADC (no JSON key)."""
+    from ...config import settings
+    from ..core.storage import _gcs_client
 
-    return s3.put(kind, key, data, content_type)
+    bucket = (
+        settings.GCS_ARCHIVE_BUCKET.strip()
+        if kind == "archive" and settings.GCS_ARCHIVE_BUCKET.strip()
+        else settings.GCS_PRIVATE_BUCKET.strip()
+    )
+    if not bucket:
+        raise RuntimeError("No GCS archive bucket configured (set GCS_ARCHIVE_BUCKET or GCS_PRIVATE_BUCKET)")
+    _gcs_client().bucket(bucket).blob(key).upload_from_string(data, content_type=content_type)
+    return {"bucket": bucket, "key": key, "size": len(data)}
 
 
 async def _archive_before_delete(
@@ -438,7 +448,7 @@ async def _archive_before_delete(
 ) -> bool:
     """Archive lead-window rows once, advancing a high-water mark.
 
-    Returns False if S3 failed — the caller must then skip deletion entirely.
+    Returns False if GCS failed — the caller must then skip deletion entirely.
     """
     from .retention_archive import archive_rows
 
@@ -456,7 +466,7 @@ async def _archive_before_delete(
                 return True
             try:
                 await archive_rows(
-                    db, kind=kind, rows=list(rows), trigger=trigger, s3_put=_s3_put
+                    db, kind=kind, rows=list(rows), trigger=trigger, object_put=_gcs_put
                 )
             except Exception as e:  # noqa: BLE001 - fail closed on deletion
                 logger.warning("Retention archive failed for %s: %s", kind, e)

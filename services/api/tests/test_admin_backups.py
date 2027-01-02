@@ -93,17 +93,17 @@ async def test_backup_run_starts_background(client, admin_csrf, monkeypatch):
 
 
 @pytest.fixture
-def no_s3_bucket(monkeypatch):
+def no_gcs_bucket(monkeypatch):
     """These tests assert the no-bucket behavior; the dev .env may configure
-    S3 buckets, so blank them out for hermeticity."""
+    GCS buckets, so blank them out for hermeticity."""
     from app.modules.admin import backup as backup_mod
 
-    monkeypatch.setattr(backup_mod.settings, "S3_DOCS_BUCKET", "", raising=False)
-    monkeypatch.setattr(backup_mod.settings, "AWS_S3_BUCKET", "", raising=False)
+    monkeypatch.setattr(backup_mod.settings, "GCS_PRIVATE_BUCKET", "", raising=False)
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
 
 
 @pytest.mark.asyncio
-async def test_backup_list_empty_without_bucket(client, admin_csrf, no_s3_bucket):
+async def test_backup_list_empty_without_bucket(client, admin_csrf, no_gcs_bucket):
     r = client.get("/api/v1/admin/backups", headers=admin_csrf)
     assert r.status_code == 200
     body = r.json()
@@ -112,13 +112,13 @@ async def test_backup_list_empty_without_bucket(client, admin_csrf, no_s3_bucket
 
 
 @pytest.mark.asyncio
-async def test_backup_delete_requires_bucket(client, admin_csrf, no_s3_bucket):
+async def test_backup_delete_requires_bucket(client, admin_csrf, no_gcs_bucket):
     r = client.delete("/api/v1/admin/backups?key=backups/x.sql.gz", headers=admin_csrf)
     assert r.status_code == 400
 
 
 @pytest.mark.asyncio
-async def test_backup_content_requires_bucket(client, admin_csrf, no_s3_bucket):
+async def test_backup_content_requires_bucket(client, admin_csrf, no_gcs_bucket):
     r = client.get("/api/v1/admin/backups/content?key=backups/x.sql.gz", headers=admin_csrf)
     assert r.status_code == 400
 
@@ -150,9 +150,7 @@ async def test_gcs_backend_uploads_lists_and_deletes_backups(
 
     monkeypatch.setattr(backup_mod.tempfile, "TemporaryDirectory", _tmpdir)
 
-    monkeypatch.setattr(backup_mod.settings, "S3_DOCS_BUCKET", "", raising=False)
-    monkeypatch.setattr(backup_mod.settings, "AWS_S3_BUCKET", "", raising=False)
-    monkeypatch.setenv("S3_BACKUP_BUCKET", "")
+    monkeypatch.delenv("GCS_BACKUP_BUCKET", raising=False)
     monkeypatch.setattr(backup_mod.settings, "GCS_PRIVATE_BUCKET", "sayvors-private-test", raising=False)
     async def _dump(path):
         return _write(path / "dump.sql", b"dump")

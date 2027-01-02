@@ -29,13 +29,13 @@ For both:
 - **Hierarchical namespace**: **Enabled** is fine for new buckets; leave **Disabled** if you may need to enable object versioning later (HNS + versioning rules are stricter). Simplest: **Disabled**.
 - **Prevent public access**: **ON for both buckets**, Access control = **Uniform**. Sayvors serves GCS media through its own authenticated **`/media-files`** route (no `allUsers` binding, no signed URLs, no service-account JSON key needed). This satisfies org policies like Domain Restricted Sharing and `iam.managed.disableServiceAccountKeyCreation`.
   - **Private bucket**: also turn **Object versioning = ON** and **Soft delete = 7 days**.
-  - **Local testing**: grant **your own Google user email** `Storage Object Admin` on the bucket, run `gcloud auth application-default login`, and set `GCS_PUBLIC_BUCKET` (+ empty `S3_MEDIA_BUCKET`). No key file, no `GOOGLE_APPLICATION_CREDENTIALS`.
+  - **Local testing**: grant **your own Google user email** `Storage Object Admin` on the bucket, run `gcloud auth application-default login`, and set `GCS_PUBLIC_BUCKET` / `GCS_PRIVATE_BUCKET`. No key file, no `GOOGLE_APPLICATION_CREDENTIALS`.
 
 ### Where the credentials come from
 
-`app/core/storage.py` builds `google.cloud.storage.Client()` with **Application Default Credentials** — there are two ways to give it access:
+`app/core/storage.py` and `app/modules/admin/backup.py` build `google.cloud.storage.Client()` with **Application Default Credentials** (no JSON key):
 
-**Option A — VM service account (recommended on GCE, no key file):**
+**Local or GCE VM service account (no key file):**
 1. IAM & Admin → Service Accounts → create `sayvors-app`.
 2. On each bucket → Permissions → Add → `sayvors-app@<project>.iam.gserviceaccount.com` → role **Storage Object Admin**.
 3. Create/Update the VM with that service account and `cloud-platform` scope:
@@ -46,26 +46,16 @@ For both:
    ```
 4. Set `GCS_PUBLIC_BUCKET` / `GCS_PRIVATE_BUCKET` in `.env.prod`. **Do not set `GOOGLE_APPLICATION_CREDENTIALS`** — the client uses the VM metadata identity automatically. Restart `api` + `workers`.
 
-**Option B — JSON key (for VMs outside GCP or explicit key):**
-1. Same service account + `Storage Object Admin` on both buckets.
-2. Keys → Add key → **JSON** → download `sayvors-app-xxx.json`.
-3. Copy to the VM as `~/sayvors/gcs-key.json`, `chmod 640` (readable by container uid 10001), and mount it on **both `api` and `workers`** in `docker-compose.prod.yml`:
-   ```yaml
-   - ./gcs-key.json:/run/secrets/gcs-key.json:ro
-   ```
-4. Set `GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json` in `.env.prod` and recreate the containers.
-
-`deploy/env.prod.example` documents these variables; `docker-compose.prod.yml` currently has no `/run/secrets` mount, so Option A avoids editing Compose entirely.
+Locally, `gcloud auth application-default login` supplies the same ADC identity from your Google user account (grant it `Storage Object Admin` on both buckets). No JSON key is used in any environment, so `docker-compose.prod.yml` needs no secret mount.
 
 ## Env vars that must match
 
 See `deploy/env.prod.example` for the full list. The GCS-specific part:
 
 ```env
-S3_MEDIA_BUCKET=                       # must be EMPTY so GCS takes effect
 GCS_PUBLIC_BUCKET=sayvors-staging-media
 GCS_PRIVATE_BUCKET=sayvors-staging-private
-GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcs-key.json
+GCS_BACKUP_BUCKET=sayvors-staging-private   # optional dedicated backup bucket
 DATABASE_URL=postgresql+asyncpg://postgres:<pwd>@<cloud-sql-ip>:5432/sayvors?ssl=require
 REDIS_URL=redis://<redis-ip>:6379/0
 KAFKA_BOOTSTRAP_SERVERS=<kafka-ip>:9092   # optional in staging
@@ -153,7 +143,7 @@ Cheaper first test: `db-custom-1-3840` (1 vCPU / 3.75 GB) instead of 2/4 saves ~
 
 If storage, Postgres and Redis are **external** (Cloud SQL + Memorystore + GCS), cutting over is just infrastructure config — no DB migration and no file copy:
 
-1. Create the `e2-standard-4` VM with the same Docker Compose image and `.env` (same `DATABASE_URL`, `REDIS_URL`, `GCS_*`, `GOOGLE_APPLICATION_CREDENTIALS`). Bump `UVICORN_WORKERS=3`.
+1. Create the `e2-standard-4` VM with the same Docker Compose image and `.env` (same `DATABASE_URL`, `REDIS_URL`, `GCS_*`) and the same attached service account. Bump `UVICORN_WORKERS=3`.
 2. Point `https://api.<env>.sayvors.com` (DNS or load balancer backend) at the new VM.
 3. `NEXT_PUBLIC_API_URL` is read at **frontend build time** — if the API hostname changes, redeploy the Vercel frontend with the new URL. If the hostname stays the same (DNS/LB swap), no frontend redeploy is needed.
 
@@ -169,7 +159,7 @@ During any overlap, run background workers (`RUN_BACKGROUND_WORKERS=true`) on **
 Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one thing is a hard requirement beyond the single-VM setup:
 
 1. **Move Redis out of the VM to Memorystore (1 GB).** If Redis runs inside VM #1's Docker Compose, sessions, CSRF tokens, rate limits and job admission counters split between the two VMs and users get random logouts / 403s. Both VMs must share the same Redis URL.
-2. **Share Cloud SQL and GCS** (already external): same `DATABASE_URL`, same two bucket names, same service account JSON on both VMs.
+2. **Share Cloud SQL and GCS** (already external): same `DATABASE_URL`, same bucket names, same attached service account on both VMs.
 3. **Identical VM image** with the Docker Compose stack and `.env` (no VM-local state). Add both VMs to a **Managed Instance Group (size 2)** with a `/health` check.
 4. **HTTP(S) Load Balancer** with a managed SSL certificate: terminate TLS at the LB and forward HTTP to port 8000 on the VMs. Caddy can be removed on the backend or kept as a plain proxy without its own TLS.
 5. **Kafka is optional in staging** (the app degrades gracefully when unreachable); if used, both VMs must point at the same managed Kafka broker.
@@ -177,6 +167,6 @@ Two VMs is the **minimum** for horizontal scaling (not the maximum). Only one th
 
 Budget Roughly: 2 × `e2-standard-2` (~$97/mo) + LB (~$18/mo) + Memorystore 1 GB (~$35/mo) + Cloud SQL `db-custom-2-4096` (~$100/mo) ≈ **$250/mo**, plus GCS usage/egress. To scale further, raise the MIG size to 3–5+; watch DB connections (~20–30 per VM), adding PgBouncer and a read replica at 4+ VMs.
 
-**Admin backups:** `app/modules/admin/backup.py` now supports **both S3 and GCS**. With no S3 bucket set and `GCS_PRIVATE_BUCKET` configured, backups upload `pg_dump` gzip files to `gs://<GCS_PRIVATE_BUCKET>/backups/...`, list object versions, delete versions, and generate short-lived download URLs — using Application Default Credentials (no service-account JSON key). GCS media (`GCS_PUBLIC_BUCKET`) is served via `/media-files` from the same ADC identity.
+**Admin backups:** `app/modules/admin/backup.py` and `scripts/db_backup.py`, `db_restore.py`, `uploads_backup.py` are GCS-only via ADC. Backups upload `pg_dump` gzip files to `gs://<GCS_BACKUP_BUCKET or GCS_PRIVATE_BUCKET>/backups/...`, list object versions, delete versions, and download through the admin-authenticated `/api/v1/admin/backups/content` proxy — no service-account JSON key and no `signBlob` permission needed. GCS media (`GCS_PUBLIC_BUCKET`) and private documents are served via `/media-files` and `/api/v1/storage/documents` from the same ADC identity.
 
 - Same credentials/keys **can** be reused for production, but use **separate buckets, separate DB instance, and separate VM** — never point production at the staging bucket or database.

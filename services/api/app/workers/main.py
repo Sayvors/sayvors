@@ -75,7 +75,7 @@ async def _amain() -> None:
 
     if not docs_configured():
         logging.getLogger(__name__).warning(
-            "S3_DOCS_BUCKET is not set — documents use LOCAL disk; "
+            "GCS_PRIVATE_BUCKET is not set — documents use LOCAL disk; "
             "crawled markdown may be unreadable by the ingest worker"
         )
 

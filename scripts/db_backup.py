@@ -2,14 +2,15 @@
 """Database backup script for Sayvors production.
 
 Dumps the production PostgreSQL database (configured via DATABASE_URL) and
-uploads the compressed SQL dump to an S3 bucket.
+uploads the compressed SQL dump to a private GCS bucket via Application
+Default Credentials (no service-account JSON key).
 
 Usage:
 
     # One-off backup
     python scripts/db_backup.py
 
-    # Scheduled (cron / ECS scheduled task / Lambda)
+    # Scheduled (cron / systemd timer on the GCE VM)
     0 2 * * * /usr/bin/python3 /opt/sayvors/scripts/db_backup.py
 
 Environment variables:
@@ -17,12 +18,8 @@ Environment variables:
     DATABASE_URL        PostgreSQL connection string (required; SQLAlchemy
                         asyncpg/psycopg URLs and ``ssl=require`` are
                         normalised to a libpq URL for pg_dump)
-    S3_BACKUP_BUCKET    Private S3 bucket for backups (preferred; never the
-                        public media bucket)
-    S3_DOCS_BUCKET      Legacy fallback bucket if S3_BACKUP_BUCKET is unset
-    AWS_S3_BUCKET       Final fallback bucket if both above are unset
-    AWS_REGION          AWS region (default eu-north-1)
-    AWS_S3_ENDPOINT_URL Optional S3-compatible endpoint override
+    GCS_BACKUP_BUCKET   Private GCS bucket for backups (preferred)
+    GCS_PRIVATE_BUCKET  Fallback private GCS bucket
 
 Exit codes:
 
@@ -124,50 +121,26 @@ async def _gzip(path: Path) -> Path:
     return gz_path
 
 
-async def _upload_to_s3(
-    file_path: Path,
-    bucket: str,
-    s3_key: str,
-    region: str,
-    endpoint_url: str | None,
-) -> None:
-    """Upload a file to S3."""
-    import boto3
-    from botocore.config import Config
+async def _upload_to_gcs(file_path: Path, bucket: str, object_key: str) -> None:
+    """Upload one file to GCS using Application Default Credentials."""
+    from google.cloud import storage as gcs
 
-    s3_client = boto3.client(
-        "s3",
-        config=Config(retries={"max_attempts": 3}),
-        endpoint_url=endpoint_url,
-        region_name=region,
-    )
-    s3_client.upload_file(
-        Filename=str(file_path),
-        Bucket=bucket,
-        Key=s3_key,
-        ExtraArgs={"ServerSideEncryption": "AES256"},
+    gcs.Client().bucket(bucket).blob(object_key).upload_from_filename(
+        str(file_path), content_type="application/gzip"
     )
 
 
 async def backup_once() -> int:
-    """Run one pg_dump -> S3 backup cycle. Returns exit code."""
+    """Run one pg_dump -> GCS backup cycle. Returns exit code."""
     _require_env("DATABASE_URL")
-    bucket = (
-        _env("S3_BACKUP_BUCKET")
-        or _env("S3_DOCS_BUCKET")
-        or _env("AWS_S3_BUCKET")
-        or ""
-    )
+    bucket = _env("GCS_BACKUP_BUCKET") or _env("GCS_PRIVATE_BUCKET") or ""
     if not bucket:
         print(
-            "ERROR: S3_BACKUP_BUCKET, S3_DOCS_BUCKET or AWS_S3_BUCKET "
+            "ERROR: GCS_BACKUP_BUCKET or GCS_PRIVATE_BUCKET "
             "environment variable is required",
             file=sys.stderr,
         )
         return 1
-
-    region = _env("AWS_REGION", "eu-north-1")
-    endpoint_url = _env("AWS_S3_ENDPOINT_URL") or None
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
     dump_name = f"sayvors-db-{timestamp}.sql.gz"
@@ -188,15 +161,15 @@ async def backup_once() -> int:
             print(f"{e}", file=sys.stderr)
             return 1
 
-        s3_key = f"backups/{gz_path.name}"
-        print(f"Uploading to s3://{bucket}/{s3_key} ...")
+        object_key = f"backups/{gz_path.name}"
+        print(f"Uploading to gs://{bucket}/{object_key} ...")
         try:
-            await _upload_to_s3(gz_path, bucket, s3_key, region, endpoint_url)
+            await _upload_to_gcs(gz_path, bucket, object_key)
         except Exception as e:
-            print(f"S3 upload failed: {e}", file=sys.stderr)
+            print(f"GCS upload failed: {e}", file=sys.stderr)
             return 1
 
-        print(f"Backup complete: s3://{bucket}/{s3_key}")
+        print(f"Backup complete: gs://{bucket}/{object_key}")
         return 0
 
 

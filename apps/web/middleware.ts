@@ -90,11 +90,9 @@ export function middleware(request: NextRequest) {
   // match an https:// host source against a wss:// URL, so connect-src
   // carries the API host in both spellings.
   const wsApiUrl = apiUrl.replace(/^http/, "ws");
-  // Uploaded media (avatars, covers, post photos) is served by the object
-  // store, whose host is deployment-specific: S3 virtual-hosted URLs
-  // (<bucket>.s3.<region>.amazonaws.com), a custom CDN base
-  // (S3_MEDIA_PUBLIC_BASE_URL), or GCS. Local dev serves /media-files/*
-  // straight from the API instead. Mirrors the image remotePatterns in
+  // Uploaded media (avatars, covers, post photos) is served through the
+  // API's /media-files/* proxy backed by a private GCS bucket. Mirrors the
+  // image remotePatterns in
   // next.config.ts — keep the two lists in step. img-src cannot execute
   // script, so a host wildcard here is far cheaper than a broken avatar.
   // `https:` allows any HTTPS image host. Thumbnails can legitimately come
