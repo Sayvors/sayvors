@@ -1250,7 +1250,7 @@ function ReviewsInner() {
                 <div className="flex items-start gap-3 px-4 pt-4">
                   <ReviewAvatar name={active.reviewer} photoUrl={active.reviewerPhoto} />
                   <div className="min-w-0 flex-1">
-                    <h2 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
+                    <h2 dir="auto" className="block w-fit max-w-full truncate text-[14px] font-medium leading-5 text-[#202124]">{active.reviewer}</h2>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
                       <span className="inline-flex items-center gap-1">
                         <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3.5 w-3.5">

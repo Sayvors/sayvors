@@ -309,7 +309,7 @@ export default function GoogleReviewCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <h3 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">{review.reviewer}</h3>
+              <h3 dir="auto" className="block w-fit max-w-full truncate text-[14px] font-medium leading-5 text-[#202124]">{review.reviewer}</h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
                 <GoogleStars rating={review.rating} />
                 <span title={exact(review.createdAt)}>{rel(review.createdAt)}</span>
@@ -526,7 +526,7 @@ export function GoogleReviewCompact({
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <h3 dir="auto" className="truncate text-[14px] font-medium leading-5 text-[#202124]">
+              <h3 dir="auto" className="block w-fit max-w-full truncate text-[14px] font-medium leading-5 text-[#202124]">
                 {review.reviewer}
               </h3>
               <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] leading-4 text-[#5F6368]">
